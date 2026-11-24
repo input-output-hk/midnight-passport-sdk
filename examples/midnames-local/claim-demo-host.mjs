@@ -43,9 +43,16 @@ else
     !process.env.PASSPORT_BINDING_ID || process.env.PASSPORT_BINDING_ID === 'acc-s3r1.1',
     'Unknown local claim ACC binding.',
   );
-// The ordinary 0.35 registry uses its owned compatibility sidecar. The
-// isolated 0.36.1 registry uses the release prover at the same dedicated port.
-const proverUrl = 'http://127.0.0.1:16320';
+// The ordinary 0.35 registry uses its owned compatibility sidecar. A candidate
+// ACC on the shared stack uses the release prover; isolated 0.36.1 keeps its
+// dedicated release prover at the compatibility port.
+const proverUrl =
+  candidateBinding && !isolated0361 ? 'http://127.0.0.1:6300' : 'http://127.0.0.1:16320';
+assert.equal(
+  process.env.MN_PROOF_SERVER_URL,
+  proverUrl,
+  'Claim prover route differs from its pin.',
+);
 const origin = 'http://localhost:5173';
 const claimProtocolVersion = Number(process.env.VITE_MIDNAMES_CLAIM_PROTOCOL_VERSION);
 assert.equal(claimProtocolVersion, 2001100, 'Pin the shared Ledger 9 claim protocol.');
@@ -225,7 +232,7 @@ try {
         ? fileURLToPath(new URL('./registry-0361-client/', import.meta.url))
         : reference,
       registryProfile,
-      ...(isolated0361 && { proverUrl }),
+      ...(candidateBinding && { proverUrl, candidateBinding: true }),
     },
     {
       networkId,

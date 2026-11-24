@@ -528,7 +528,7 @@ async function startClaimHost(options, claim, env) {
   // its Node grandchild still holds the sponsor wallet and claim journal.
   const child = spawn('node', args, {
     cwd: join(root, 'apps/passport-dapp'),
-    env: { ...env, MN_PROOF_SERVER_URL: 'http://127.0.0.1:16320' },
+    env,
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   let output = '';

@@ -1001,7 +1001,8 @@ finalized one mixed payment and recovered a second after its deposit proof was
 interrupted. This remains a provisional local route; fresh candidate funding,
 physical passkey, online and installed-package support remain open.
 The candidate ACC and standalone name claims prove through the shared Ledger 9
-release prover on port 6300. Candidate mode does not start or reconcile the
+release prover on port 6300; the claim sponsor and owner-proof relay check that
+same route at startup. Candidate mode does not start or reconcile the
 stable demo's separate Compact 0.35 compatibility prover on port 16320; its
 recorded container and the shared stack's volumes stay untouched.
 The [local candidate claim receipt](../examples/midnames-local/evidence/candidate-acc-combined-local-claim-20261122.json)
