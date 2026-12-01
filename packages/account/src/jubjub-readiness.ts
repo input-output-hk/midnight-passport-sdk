@@ -134,10 +134,11 @@ export async function awaitJubjubAdvance(
 export async function awaitJubjubActivation(
   host: JubjubReadinessHost,
   record: JubjubHint,
+  attempts = RETRIES,
 ): Promise<InboxLedgerView> {
   const { read, sleep } = host;
 
-  for (let attempt = 0; attempt < RETRIES; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     const view = await read(record);
     if (view.booted) return view;
     await sleep(1000);
@@ -215,36 +216,52 @@ export async function finishJubjubReadiness(
       throw new PassportConnectorError('AccountNotFound', 'The active ACC is not booted.');
     if (record.salt?.length !== 32)
       throw new PassportConnectorError('AccountNotFound', 'The pending boot salt is missing.');
-    let observedAfterLostAnswer: InboxLedgerView | undefined;
-    await flow.step('activate', async () => {
+    if (record.activationAttempted) {
+      // The durable directory fence survives reloads. A pending activation may still land;
+      // opening the same passkey must never submit a second transaction on a stale read.
       try {
-        await (
-          await readChain()
-        ).call({
-          address: record.address,
-          circuit: 'activate_initial_device_with_jubjub',
-          args: [record.publicKey, record.salt],
-          ...flow.ports,
-        });
-      } catch (error) {
-        // A dropped submit WebSocket can lose the answer after the chain accepted this exact
-        // activation. Read the original ACC before reporting failure; never dispatch it twice
-        // from the same attempt. An unavailable or still-unbooted read leaves the deployed
-        // hint intact for a later passkey-backed open to reconcile.
-        try {
-          const observed = await host.read(record);
-          if (observed.booted) {
-            flow.checkpoint();
-            observedAfterLostAnswer = observed;
-            return;
-          }
-        } catch {
-          // Keep the original submission failure and pending record.
-        }
-        throw error;
+        view = await awaitJubjubActivation(host, record, 8);
+      } catch (cause) {
+        throw new PassportConnectorError(
+          'MutationUnsettled',
+          'The original ACC activation is unconfirmed. Keep this passkey and check it again later.',
+          { cause },
+        );
       }
-    });
-    view = observedAfterLostAnswer ?? (await awaitJubjubActivation(host, record));
+    } else {
+      // Persist the fence before dispatch. If this write fails, no activation is sent.
+      await flow.step('directory.write', () =>
+        directory.put(networkId, { ...record, activationAttempted: true }),
+      );
+      let observedAfterLostAnswer: InboxLedgerView | undefined;
+      await flow.step('activate', async () => {
+        try {
+          await (
+            await readChain()
+          ).call({
+            address: record.address,
+            circuit: 'activate_initial_device_with_jubjub',
+            args: [record.publicKey, record.salt],
+            ...flow.ports,
+          });
+        } catch (cause) {
+          // A dropped submit WebSocket can lose the answer after this exact activation
+          // was accepted. Poll only the original ACC; the fence bars a second send.
+          try {
+            observedAfterLostAnswer = await awaitJubjubActivation(host, record, 8);
+            flow.checkpoint();
+            return;
+          } catch {
+            throw new PassportConnectorError(
+              'MutationUnsettled',
+              'The original ACC activation is unconfirmed. Keep this passkey and check it again later.',
+              { cause },
+            );
+          }
+        }
+      });
+      view = observedAfterLostAnswer ?? (await awaitJubjubActivation(host, record));
+    }
   }
   if (findJubjubCounter(host, record, view) === undefined)
     throw new PassportConnectorError('AccountNotFound', 'This passkey has no live ACC entry.');
@@ -255,7 +272,8 @@ export async function finishJubjubReadiness(
     }
   }
   await verifyJubjubKeyring(host, record, view, false);
-  const active: JubjubHint = { ...record, status: 'active' };
+  const { activationAttempted: _activationAttempted, ...confirmed } = record;
+  const active: JubjubHint = { ...confirmed, status: 'active' };
   recordPure.set(active, pure);
   if (pending) await flow.step('directory.write', () => directory.put(networkId, active), 'always');
   // Grant APIs require the same verified local record as address-based opening.

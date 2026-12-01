@@ -49,6 +49,26 @@ function point(value: unknown): ServiceWire.PointBody {
   return { x: value.x, y: value.y };
 }
 
+function activationFenceOf(
+  value: Record<string, unknown>,
+  scheme: ServiceWire.AccountHintBody['scheme'],
+): true | undefined {
+  if (value.activationAttempted === undefined) return undefined;
+  if (
+    value.activationAttempted !== true ||
+    scheme !== 'jubjub-schnorr' ||
+    value.status !== 'deployed'
+  )
+    throw new HttpError(400, 'invalid activation fence');
+  return true;
+}
+
+function statusOf(value: unknown): ServiceWire.AccountHintBody['status'] {
+  if (value !== 'deployed' && value !== 'active')
+    throw new HttpError(400, 'invalid directory status');
+  return value;
+}
+
 /** Project only wire fields; never persist unexpected or secret request members. */
 function hintOf(value: unknown, key: string): ServiceWire.AccountHintBody {
   if (!record(value) || !ADDRESS.test(String(value.address)) || value.credentialId !== key)
@@ -56,8 +76,8 @@ function hintOf(value: unknown, key: string): ServiceWire.AccountHintBody {
   const scheme = value.scheme;
   if (scheme !== 'p256-webauthn' && scheme !== 'jubjub-schnorr' && scheme !== 'k256-ecdsa')
     throw new HttpError(400, 'invalid directory scheme');
-  if (value.status !== 'deployed' && value.status !== 'active')
-    throw new HttpError(400, 'invalid directory status');
+  const status = statusOf(value.status);
+  const activationAttempted = activationFenceOf(value, scheme);
   if (
     (value.salt !== undefined && (typeof value.salt !== 'string' || !ADDRESS.test(value.salt))) ||
     (value.status === 'deployed' && value.salt === undefined)
@@ -96,7 +116,8 @@ function hintOf(value: unknown, key: string): ServiceWire.AccountHintBody {
     ...(policy === undefined ? {} : { policy }),
     ...(value.salt === undefined ? {} : { salt: value.salt as string }),
     ...(keyEntries === undefined ? {} : { keyEntries }),
-    status: value.status,
+    ...(activationAttempted === true ? { activationAttempted } : {}),
+    status,
   };
 }
 
@@ -132,6 +153,20 @@ function proofOf(
   if (scheme === 'jubjub-schnorr' && typeof value.sigS === 'string' && COORDINATE.test(value.sigS))
     return { scheme, challenge: value.challenge, sigR: point(value.sigR), sigS: value.sigS };
   throw new HttpError(400, 'invalid directory Schnorr proof');
+}
+
+function assertHintTransition(
+  current: ServiceWire.AccountHintBody,
+  next: ServiceWire.AccountHintBody,
+): void {
+  const identity = (hint: ServiceWire.AccountHintBody) =>
+    JSON.stringify({ ...hint, status: undefined, activationAttempted: undefined });
+  if (
+    identity(current) !== identity(next) ||
+    (current.status === 'active' && next.status === 'deployed') ||
+    (current.activationAttempted && next.status === 'deployed' && !next.activationAttempted)
+  )
+    throw new HttpError(409, 'account hint is write-once');
 }
 
 /** A directory hint is an untrusted pointer; the account core verifies it against the ACC. */
@@ -176,14 +211,11 @@ export function directoryRoute(options: DirectoryRouteOptions): Route {
         }
       }
       if (current) {
-        const identity = (hint: ServiceWire.AccountHintBody) =>
-          JSON.stringify({ ...hint, status: undefined });
+        assertHintTransition(current, next);
         if (
-          identity(current) !== identity(next) ||
-          (current.status === 'active' && next.status === 'deployed')
-        )
-          throw new HttpError(409, 'account hint is write-once');
-        if (current.status === next.status) {
+          current.status === next.status &&
+          current.activationAttempted === next.activationAttempted
+        ) {
           res.writeHead(204);
           res.end();
           return true;

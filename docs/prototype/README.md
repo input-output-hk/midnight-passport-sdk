@@ -286,7 +286,9 @@ before access and retain their separate blocking consent dialog.
 After deployment, a lost activation submission answer triggers a read of the
 original ACC. If its device is already active, setup continues without another
 activation send. Otherwise the deployed record is retained and ordinary **Log in**
-with the same passkey rechecks chain state before finishing setup. Activity marks
+with the same passkey rechecks chain state before finishing setup. A durable
+marker set before dispatch prevents login from submitting a second activation
+while the original outcome is unknown. Activity marks
 the failed creation as an unknown outcome rather than implying the ACC was absent.
 
 

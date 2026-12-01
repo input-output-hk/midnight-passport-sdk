@@ -326,6 +326,15 @@ browser profile if either leg becomes uncertain; do not initiate a new send.
 The launcher rejects `--night-send` outside this candidate local profile.
 The sponsor's single claim journal may still be occupied by a completed earlier
 name; named sending can use that confirmed name without requesting a new claim.
+When two browsers register names against the same local sponsor, their account
+sessions remain independent but the sponsor wallet prepares one claim at a time.
+An occupied quote request does not prepare or send a claim for the second browser.
+After the original is canonically confirmed, or an expired prepared original is
+proved unsent and unregistered, the next quote request archives that exact journal
+and reuses the sponsor lane. An unconfirmed send keeps the lane occupied. Both
+browsers retain their own passkeys and receipts; never clear either browser's
+site data or the sponsor journal to force a new quote. Separate funded sponsor
+lanes for genuinely overlapping preparations are tracked in issue #381.
 For a **new** account/name on the same chain, select a new, explicit
 `--claim-journal-id` when starting the demo. The launcher retains the earlier
 journal and uses a separate private directory under `--state-dir`; restart with

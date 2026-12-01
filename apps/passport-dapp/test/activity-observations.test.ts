@@ -66,6 +66,13 @@ test('a failed creation after deployment is unknown and keeps its original flow'
   const beforeDeploy = log.start('create');
   log.fail({ code: 'UnsupportedAuthenticator', message: 'no PRF', hint: 'use a PRF passkey' });
   assert.equal(operationForRun(log, beforeDeploy, 1000).phase, 'failed');
+  const login = log.start('open');
+  log.fail({
+    code: 'MutationUnsettled',
+    message: 'activation not yet visible',
+    hint: 'check later',
+  });
+  assert.equal(operationForRun(log, login, 1000).phase, 'unknown');
 });
 
 test('unknown issue, spend and revoke keep their controller begin identity despite foreign updates', () => {

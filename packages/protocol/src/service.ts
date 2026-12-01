@@ -99,6 +99,8 @@ export interface AccountHintBody {
   readonly salt?: Hex;
   /** Sealed 192-byte creation entries; directory data alone cannot authorise their use. */
   readonly keyEntries?: readonly Hex[];
+  /** Set before a JubJub activation submit; only chain-confirmed activation clears it. */
+  readonly activationAttempted?: true;
   readonly status: 'deployed' | 'active';
 }
 /** An `OwnershipProof` of account/ports. */

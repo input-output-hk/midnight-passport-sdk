@@ -62,6 +62,13 @@ export function claimFailedArchivePath(directory: string, receipt: ClaimReceipt)
   );
 }
 
+export function claimCompletedArchivePath(directory: string, receipt: ClaimReceipt): string {
+  return join(
+    dirname(directory),
+    `claim-journal-completed-${claimReceipt(receipt).transaction.sha256}`,
+  );
+}
+
 export interface ClaimSponsorPreparationPorts {
   issue(destination: ClaimDestination): Promise<ClaimQuote>;
   /** Recheck the approved price, payee, sponsor, target and availability before any balance. */
@@ -75,6 +82,8 @@ export interface ClaimSponsorPreparationPorts {
   retireIndexedFailure?: (
     receipt: ClaimReceipt,
   ) => Promise<{ reason: 'failed' | 'claim-failed'; finalizedHash: string }>;
+  /** Confirm exact canonical success and the name-to-ACC binding before freeing this wallet lane. */
+  confirmIndexedSuccess?: (receipt: ClaimReceipt) => Promise<{ finalizedHash: string }>;
 }
 
 function recordOnce(path: string, record: unknown): boolean {
@@ -115,7 +124,7 @@ export function createClaimPreparationJournal(
     const parent = dirname(directory);
     const archived = includeArchives
       ? readdirSync(parent, { withFileTypes: true }).filter((entry) =>
-          /^claim-journal-(?:retired|unprepared|failed)-[a-f0-9]{64}$/.test(entry.name),
+          /^claim-journal-(?:retired|unprepared|failed|completed)-[a-f0-9]{64}$/.test(entry.name),
         )
       : [];
     if (archived.length > archiveLimit)
@@ -267,6 +276,55 @@ export function createClaimPreparationJournal(
     if (receipt && (receipt.quoteSha256 !== digest || receipt.ownerCommitment !== ownerCommitment))
       throw new Error('The original prepared receipt differs from its intent.');
     return { receipt };
+  }
+
+  async function archiveConfirmedSuccess(receipt: ClaimReceipt): Promise<void> {
+    if (!ports.confirmIndexedSuccess || !dispatch.hasFence(receipt))
+      throw new Error('The original claim is not confirmed.');
+    const intent = readClaimRecord(intentPath, claimReceiptLimit);
+    if (
+      !intent ||
+      typeof intent !== 'object' ||
+      !('quoteId' in intent) ||
+      !claimHex(intent.quoteId)
+    )
+      throw new Error('The original claim intent is unavailable.');
+    const quote = claimQuote(readClaimRecord(quotePath(intent.quoteId), claimReceiptLimit));
+    const digest = await claimQuoteDigest(quote);
+    const archive = claimCompletedArchivePath(directory, receipt);
+    if (
+      existsSync(archive) ||
+      receipt.quoteSha256 !== digest ||
+      !matchesDestination(receipt, quote) ||
+      !find(quote.id, digest, receipt.ownerCommitment)?.receipt ||
+      JSON.stringify(dispatch.preparedReceipt()) !== JSON.stringify(receipt)
+    )
+      throw new Error('The confirmed claim differs from its original journal.');
+    const confirmed = await ports.confirmIndexedSuccess(receipt);
+    if (
+      !claimHex(confirmed.finalizedHash) ||
+      !dispatch.hasFence(receipt) ||
+      JSON.stringify(dispatch.preparedReceipt()) !== JSON.stringify(receipt)
+    )
+      throw new Error('The confirmed claim changed during archival.');
+    const markerPath = join(directory, 'claim-indexed-success.json');
+    const marker = {
+      receipt,
+      finalizedHash: confirmed.finalizedHash,
+    };
+    if (
+      !recordOnce(markerPath, marker) &&
+      JSON.stringify(readClaimRecord(markerPath, claimReceiptLimit)) !== JSON.stringify(marker)
+    )
+      throw new Error('The confirmed claim marker differs from its original.');
+    renameSync(directory, archive);
+    mkdirSync(directory, { mode: 0o700 });
+    const parent = openSync(dirname(directory), 'r');
+    try {
+      fsyncSync(parent);
+    } finally {
+      closeSync(parent);
+    }
   }
 
   return {
@@ -528,6 +586,17 @@ export function createClaimPreparationJournal(
       const busy = () =>
         readClaimRecord(intentPath, claimReceiptLimit) !== undefined ||
         dispatch.preparedReceipt() !== undefined;
+      if (busy()) {
+        const prior = dispatch.preparedReceipt();
+        if (prior) {
+          try {
+            if (dispatch.hasFence(prior)) await archiveConfirmedSuccess(prior);
+            else await this.retireExpiredUnsent(prior);
+          } catch {
+            // An unconfirmed, unexpired or unavailable original retains this lane.
+          }
+        }
+      }
       if (busy()) throw new ClaimSponsorBusy('The sponsor has an unresolved original claim.');
       const quote = claimQuote(await ports.issue(destination));
       if (busy()) throw new ClaimSponsorBusy('The sponsor has an unresolved original claim.');

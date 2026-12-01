@@ -53,6 +53,7 @@ function world(
   /** @type {import('../packages/account/dist/ports/index.js').CallRequest[]} */
   const shieldedCalls = [];
   let booted = false;
+  let activationReadLag = 0;
   let nonce = 0n;
   let grantGeneration = 0n;
   let specVersion = 3;
@@ -128,9 +129,11 @@ function world(
         0n,
         counter,
       );
-      const devices = booted ? [entry, ...remoteEntries] : [];
+      const indexedBooted = booted && activationReadLag === 0;
+      if (booted && activationReadLag > 0) activationReadLag--;
+      const devices = indexedBooted ? [entry, ...remoteEntries] : [];
       return {
-        booted,
+        booted: indexedBooted,
         authNonce: nonce,
         deviceEpoch: 0n,
         entryCount: devices.length,
@@ -408,6 +411,8 @@ function world(
       return createPassportAccounts(without);
     },
     interruptActivation: () => (failActivation = true),
+    confirmActivation: () => (booted = true),
+    delayActivationRead: (/** @type {number} */ count) => (activationReadLag = count),
     loseActivationAnswer: () => (loseActivationAnswer = true),
     interruptSecondAppend: () => (failSecondAppend = true),
     interruptRemoval: () => (failRemoval = true),
@@ -429,7 +434,7 @@ test('JubJub creation appends sealed keys, then opens from the live inbox', asyn
     'append_inbox_with_jubjub',
     'append_inbox_with_jubjub',
   ]);
-  assert.deepEqual(w.writes, ['deployed', 'active']);
+  assert.deepEqual(w.writes, ['deployed', 'deployed', 'active']);
   assert.equal(w.inbox.length, 2);
   assert.equal((await account.state()).authNonce, 2n);
   assert.deepEqual(w.sessionFlows[0], { kind: 'create-account', lockAccount: true });
@@ -923,9 +928,19 @@ test('JubJub read grant rotates before issue and publishes the new grantee seal'
 test('JubJub open resumes activation and sealed entries after an interrupted create', async () => {
   const w = world();
   w.interruptActivation();
-  await assert.rejects(w.accounts.createAccount({ userName: 'alice', retireAuthority: true }));
+  await assert.rejects(w.accounts.createAccount({ userName: 'alice', retireAuthority: true }), {
+    code: 'MutationUnsettled',
+  });
   assert.equal(w.hint()?.status, 'deployed');
+  assert.equal(w.hint()?.activationAttempted, true);
   assert.equal(w.inbox.length, 0);
+  await assert.rejects(w.accounts.openAccount(), { code: 'MutationUnsettled' });
+  assert.equal(
+    w.calls.filter((circuit) => circuit === 'activate_initial_device_with_jubjub').length,
+    1,
+    'ordinary Log in must not replay an unknown activation',
+  );
+  w.confirmActivation();
   const recovered = await w.accounts.openAccount();
   assert.equal(recovered.address, address);
   assert.equal(w.inbox.length, 2);
@@ -935,6 +950,7 @@ test('JubJub open resumes activation and sealed entries after an interrupted cre
 test('JubJub creation reads the original ACC after a lost activation submit answer', async () => {
   const w = world();
   w.loseActivationAnswer();
+  w.delayActivationRead(2);
   const account = await w.accounts.createAccount({ userName: 'alice', retireAuthority: true });
   assert.equal(account.address, address);
   assert.equal(w.hint()?.status, 'active');

@@ -29,6 +29,7 @@ function toWire(hint: AccountHint): Wire.AccountHintBody {
     }),
     ...(hint.salt && { salt: toHex(hint.salt) }),
     ...(hint.keyEntries && { keyEntries: hint.keyEntries.map(toHex) }),
+    ...(hint.activationAttempted && { activationAttempted: true }),
     status: hint.status,
   };
 }

@@ -19,6 +19,7 @@ import {
   claimStatusPath,
 } from '../../apps/passport-dapp/src/midnames/claim-preparation-transport.ts';
 import {
+  claimCompletedArchivePath,
   claimRetiredArchivePath,
   claimPrepareLimit,
   createClaimPreparationJournal,
@@ -127,6 +128,13 @@ export function createClaimSponsorHandler(
           if (JSON.stringify(archived) !== JSON.stringify(receipt))
             throw new Error('The retired local original differs.');
           sendJson(response, { status: 'retired' });
+        } else if (existsSync(claimCompletedArchivePath(directory, receipt))) {
+          const archived = openClaimDispatch(
+            claimCompletedArchivePath(directory, receipt),
+          ).preparedReceipt();
+          if (JSON.stringify(archived) !== JSON.stringify(receipt))
+            throw new Error('The completed local original differs.');
+          sendJson(response, { status: 'sent-or-unknown' });
         } else {
           throw new Error('The local sponsor has no matching prepared original.');
         }

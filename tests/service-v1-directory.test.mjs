@@ -62,6 +62,18 @@ test('v1 directory stores sealed P-256 and JubJub hints with write-once status t
     await directory.get(networkId, { kind: 'credential-id', credentialId: jubjub.credentialId }),
     jubjub,
   );
+  const attempted = { ...jubjub, activationAttempted: /** @type {const} */ (true) };
+  await directory.put(networkId, attempted);
+  assert.deepEqual(
+    await directory.get(networkId, { kind: 'credential-id', credentialId: jubjub.credentialId }),
+    attempted,
+  );
+  await assert.rejects(directory.put(networkId, jubjub), /409/);
+  await directory.put(networkId, { ...jubjub, status: 'active' });
+  assert.deepEqual(
+    await directory.get(networkId, { kind: 'credential-id', credentialId: jubjub.credentialId }),
+    { ...jubjub, status: 'active' },
+  );
   const bad = await fetch(`${base}/v1/accounts/${networkId}/02`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },

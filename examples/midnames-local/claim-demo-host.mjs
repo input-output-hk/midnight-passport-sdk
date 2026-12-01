@@ -168,10 +168,10 @@ try {
     );
   const reader = makeReader(indexer);
   const profile = { networkId, registryAddress, namespace: 'night' };
-  await assertOtherClaimJournalsSettled(journalDir, async (receipt) => {
+  const confirmSuccess = async (receipt) => {
     if (receipt.networkId !== networkId || receipt.registryAddress !== registryAddress)
-      return false;
-    await verifyIndexedClaimSuccess({
+      throw new Error('The confirmed claim differs from this sponsor profile.');
+    const confirmed = await verifyIndexedClaimSuccess({
       receipt,
       nodeUrl,
       indexerUrl,
@@ -189,6 +189,10 @@ try {
         };
       },
     });
+    return { finalizedHash: confirmed.finalizedRead.hash };
+  };
+  await assertOtherClaimJournalsSettled(journalDir, async (receipt) => {
+    await confirmSuccess(receipt);
     return true;
   });
   async function live(destination) {
@@ -260,6 +264,7 @@ try {
     {
       async issue(destination) {
         const terms = await live(destination);
+        await walletModule.syncWallet(wallet, 'local Midnames claim sponsor quote');
         await inventory(terms.night);
         return {
           ...claimDestination(destination),
@@ -302,6 +307,7 @@ try {
           profile,
         });
       },
+      confirmIndexedSuccess: confirmSuccess,
       async retireExpiredUnprepared(quote) {
         if (
           (await reader.hasDomain(quote.name, profile)) ||

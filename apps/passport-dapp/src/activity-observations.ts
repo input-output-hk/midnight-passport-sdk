@@ -71,7 +71,7 @@ export function operationForRun(log: EventLog, run: LogRun, now: number) {
     (run.error &&
       (run.error.submission !== undefined ||
         lastSessionState?.details.phase === 'blocked' ||
-        /unknown|pending|FundingRejected|reconcile|SessionBlocked|NightDepositInterrupted/i.test(
+        /unknown|pending|FundingRejected|reconcile|SessionBlocked|NightDepositInterrupted|MutationUnsettled/i.test(
           run.error.code,
         )));
   const pendingNamed =
