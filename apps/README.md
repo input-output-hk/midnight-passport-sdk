@@ -268,6 +268,11 @@ After an indeterminate submit error, inspect the live ACC and recipient before t
 The signed-out entry offers **Sign up** and **Log in**. There is no Overview
 navigation item. Home returns an already-open account to **Balances** without
 requesting credentials or resetting its state; in a fresh document it opens login.
+If the activation submission loses its response, account creation checks the
+original ACC for a confirmed device before reporting failure. A failed setup
+after deployment keeps its passkey, ACC address and activation salt; **Log in**
+with that passkey reads the same account and finishes any incomplete activation
+or sealed-key publication. Do not select **Sign up** to repair that account.
 All four multi-page workspaces use consistent page links in a persistent left rail.
 Midnight wallet separates Built-in wallet and Lace Wallet. Audit separates Event log,
 Requests & responses and Export JSON. Content and navigation scroll independently;

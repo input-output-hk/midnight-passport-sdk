@@ -6,6 +6,12 @@ import type {
 import type { EventLog, LogRun } from './event-log.js';
 import { operationStatus } from './progress.js';
 
+/** A completed deploy is durable even if activation, publication, or local adoption fails. */
+export const deployedCreationNeedsRecovery = (run: LogRun): boolean =>
+  run.action === 'create' &&
+  run.state === 'failed' &&
+  run.events.some((event) => event.step === 'deploy' && event.phase === 'end');
+
 export function operationForRun(log: EventLog, run: LogRun, now: number) {
   const index = log.runs.indexOf(run);
   if (index < 0) throw new TypeError('Operation does not belong to this log.');
@@ -61,12 +67,13 @@ export function operationForRun(log: EventLog, run: LogRun, now: number) {
       ownTrace.some((entry) => entry.kind === 'action.declined' || /cancelled$/i.test(entry.kind)));
   const lastSessionState = [...ownTrace].reverse().find((entry) => entry.kind === 'session.state');
   const uncertain =
-    run.error &&
-    (run.error.submission !== undefined ||
-      lastSessionState?.details.phase === 'blocked' ||
-      /unknown|pending|FundingRejected|reconcile|SessionBlocked|NightDepositInterrupted/i.test(
-        run.error.code,
-      ));
+    deployedCreationNeedsRecovery(run) ||
+    (run.error &&
+      (run.error.submission !== undefined ||
+        lastSessionState?.details.phase === 'blocked' ||
+        /unknown|pending|FundingRejected|reconcile|SessionBlocked|NightDepositInterrupted/i.test(
+          run.error.code,
+        )));
   const pendingNamed =
     run.action === 'sendNamedNight' &&
     ownTrace.some((entry) => entry.kind === 'namedNight.pending');

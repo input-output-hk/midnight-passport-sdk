@@ -215,15 +215,36 @@ export async function finishJubjubReadiness(
       throw new PassportConnectorError('AccountNotFound', 'The active ACC is not booted.');
     if (record.salt?.length !== 32)
       throw new PassportConnectorError('AccountNotFound', 'The pending boot salt is missing.');
-    await flow.step('activate', async () =>
-      (await readChain()).call({
-        address: record.address,
-        circuit: 'activate_initial_device_with_jubjub',
-        args: [record.publicKey, record.salt],
-        ...flow.ports,
-      }),
-    );
-    view = await awaitJubjubActivation(host, record);
+    let observedAfterLostAnswer: InboxLedgerView | undefined;
+    await flow.step('activate', async () => {
+      try {
+        await (
+          await readChain()
+        ).call({
+          address: record.address,
+          circuit: 'activate_initial_device_with_jubjub',
+          args: [record.publicKey, record.salt],
+          ...flow.ports,
+        });
+      } catch (error) {
+        // A dropped submit WebSocket can lose the answer after the chain accepted this exact
+        // activation. Read the original ACC before reporting failure; never dispatch it twice
+        // from the same attempt. An unavailable or still-unbooted read leaves the deployed
+        // hint intact for a later passkey-backed open to reconcile.
+        try {
+          const observed = await host.read(record);
+          if (observed.booted) {
+            flow.checkpoint();
+            observedAfterLostAnswer = observed;
+            return;
+          }
+        } catch {
+          // Keep the original submission failure and pending record.
+        }
+        throw error;
+      }
+    });
+    view = observedAfterLostAnswer ?? (await awaitJubjubActivation(host, record));
   }
   if (findJubjubCounter(host, record, view) === undefined)
     throw new PassportConnectorError('AccountNotFound', 'This passkey has no live ACC entry.');

@@ -64,6 +64,7 @@ function world(
   /** @type {Uint8Array} */
   let boot = new Uint8Array(32);
   let failActivation = false;
+  let loseActivationAnswer = false;
   let failSecondAppend = false;
   let failRemoval = false;
   let failGrantRevoke = false;
@@ -160,6 +161,10 @@ function world(
           hex(boot),
         );
         booted = true;
+        if (loseActivationAnswer) {
+          loseActivationAnswer = false;
+          throw new Error('Transaction submission error: WebSocket disconnected after acceptance');
+        }
       } else if (request.circuit === 'append_inbox_with_jubjub') {
         if (failSecondAppend && inbox.length === 1) {
           failSecondAppend = false;
@@ -403,6 +408,7 @@ function world(
       return createPassportAccounts(without);
     },
     interruptActivation: () => (failActivation = true),
+    loseActivationAnswer: () => (loseActivationAnswer = true),
     interruptSecondAppend: () => (failSecondAppend = true),
     interruptRemoval: () => (failRemoval = true),
     interruptGrantRevoke: () => (failGrantRevoke = true),
@@ -924,6 +930,24 @@ test('JubJub open resumes activation and sealed entries after an interrupted cre
   assert.equal(recovered.address, address);
   assert.equal(w.inbox.length, 2);
   assert.equal(w.hint()?.status, 'active');
+});
+
+test('JubJub creation reads the original ACC after a lost activation submit answer', async () => {
+  const w = world();
+  w.loseActivationAnswer();
+  const account = await w.accounts.createAccount({ userName: 'alice', retireAuthority: true });
+  assert.equal(account.address, address);
+  assert.equal(w.hint()?.status, 'active');
+  assert.equal(
+    w.calls.filter((circuit) => circuit === 'activate_initial_device_with_jubjub').length,
+    1,
+  );
+  assert.equal(w.inbox.length, 2);
+  assert.equal((await w.accounts.openAccount()).address, address);
+  assert.equal(
+    w.calls.filter((circuit) => circuit === 'activate_initial_device_with_jubjub').length,
+    1,
+  );
 });
 
 test('JubJub open resumes a partially appended key delivery without duplicating the first', async () => {

@@ -283,6 +283,11 @@ is not account recovery. Navigation/disclosure changes preserve the address draf
 and start no credential or transaction. Activity starts collapsed with its trigger
 beside the workspace title; approved credential requests reveal their explanation
 before access and retain their separate blocking consent dialog.
+After deployment, a lost activation submission answer triggers a read of the
+original ACC. If its device is already active, setup continues without another
+activation send. Otherwise the deployed record is retained and ordinary **Log in**
+with the same passkey rechecks chain state before finishing setup. Activity marks
+the failed creation as an unknown outcome rather than implying the ACC was absent.
 
 
 ## Authenticated owner policy update (local source)

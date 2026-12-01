@@ -48,6 +48,11 @@ accessible name; no additional SDK UI dependency is required. See the
   account controls and blocking consent are reused; successful account access
   opens Balances. It does not unlock a JubJub owner or connect a wallet. Other
   workspace navigation and unknown-intent guards remain independent.
+- After a deployed creation loses its activation response, the account flow
+  checks the same ACC and continues when activation is visible. An unresolved
+  attempt retains the pending record and is marked unknown in Activity; ordinary
+  **Log in** with the same passkey rechecks and finishes setup. The entry button
+  stays **Log in**.
 - Passport account uses **Balances / Deposit / Withdraw** tabs, a shared open-ACC
   identity and one operation form at a time. Contract state is expandable; refresh
   and explicit shielded reads stay in Balances. Tab/keyboard/deep-link navigation

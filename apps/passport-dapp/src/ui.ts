@@ -4,7 +4,7 @@ import type { PassportEvent, PassportGrantRoster } from '@input-output-hk/mn-pas
 
 import { type ActionId, FLOWS, plainError } from './flows.js';
 
-import { operationForRun } from './activity-observations.js';
+import { deployedCreationNeedsRecovery, operationForRun } from './activity-observations.js';
 
 import type { OperationTraceEntry } from './operation-trace.js';
 import { ACTIONS, byId } from './ui-dom.js';
@@ -211,8 +211,11 @@ class DemoUi {
           const outcome =
             this.model.log.last &&
             operationForRun(this.model.log, this.model.log.last, Date.now()).phase;
-          const explanation =
-            outcome === 'unknown'
+          const deployedCreation =
+            this.model.log.last && deployedCreationNeedsRecovery(this.model.log.last);
+          const explanation = deployedCreation
+            ? 'The account was deployed, but setup is incomplete or unconfirmed. Log in with the same passkey to check the original account before continuing. Do not sign up again.'
+            : outcome === 'unknown'
               ? 'The transaction outcome is unknown. Keep the original IDs and reconcile in Audit.'
               : outcome === 'cancelled'
                 ? 'The attempt was cancelled. Earlier effects may remain; inspect Audit.'
