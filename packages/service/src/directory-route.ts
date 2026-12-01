@@ -164,7 +164,7 @@ function assertHintTransition(
   if (
     identity(current) !== identity(next) ||
     (current.status === 'active' && next.status === 'deployed') ||
-    (current.activationAttempted && next.status === 'deployed' && !next.activationAttempted)
+    (current.activationAttempted && next.status === 'deployed')
   )
     throw new HttpError(409, 'account hint is write-once');
 }

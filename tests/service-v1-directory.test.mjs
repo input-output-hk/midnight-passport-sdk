@@ -63,11 +63,20 @@ test('v1 directory stores sealed P-256 and JubJub hints with write-once status t
     jubjub,
   );
   const attempted = { ...jubjub, activationAttempted: /** @type {const} */ (true) };
-  await directory.put(networkId, attempted);
+  const activationClaims = await Promise.allSettled([
+    directory.put(networkId, attempted),
+    directory.put(networkId, attempted),
+  ]);
+  assert.equal(activationClaims.filter((claim) => claim.status === 'fulfilled').length, 1);
+  assert.match(
+    String(activationClaims.find((claim) => claim.status === 'rejected')?.reason),
+    /409/,
+  );
   assert.deepEqual(
     await directory.get(networkId, { kind: 'credential-id', credentialId: jubjub.credentialId }),
     attempted,
   );
+  await assert.rejects(directory.put(networkId, attempted), /409/);
   await assert.rejects(directory.put(networkId, jubjub), /409/);
   await directory.put(networkId, { ...jubjub, status: 'active' });
   assert.deepEqual(
