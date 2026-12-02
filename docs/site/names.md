@@ -863,7 +863,10 @@ qualification.
 For the connected browser preview, the built-in wallet must have usable DUST to
 pay the withdrawal fee. Holding NIGHT alone does not produce DUST: the wallet's
 **Enable DUST generation** action registers its own NIGHT output in a separate
-transaction. Fund the displayed wallet address, register, verify finality, then
+transaction. For a fresh synthetic wallet on the shared local stack, the
+[operator funding command](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/README.md#prepare-a-synthetic-browser-wallet-for-named-sends)
+can fund its displayed address after the demo stops and releases the sponsor
+lease. Register the output, verify finality, then
 wait for the DUST balance to become positive. The browser saves the registration
 transaction identity before dispatch and retains an uncertain original for
 reconciliation. The fee-only service sponsor refuses value-bearing offers.

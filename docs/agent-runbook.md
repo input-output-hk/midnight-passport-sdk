@@ -135,9 +135,13 @@ nix develop -c pnpm demo up --funding
 
 Add `--mock-passkey` for a development-only credential or `--arm jubjub` for that authoriser arm.
 For a presentation use a real PRF-capable provider at exactly `http://localhost:5173/`.
-Create/open an ACC, connect the built-in wallet, deposit `10`, withdraw `1` to that wallet's
-unshielded address and choose **Refresh wallet balance**. Expect ACC `9` and recipient balance to increase by `1`
-after indexer sync, in **smallest units**, not whole NIGHT. Refresh reuses the wallet without
+On the stable `acc-s3r1.1` profile, create/open an ACC, connect the built-in wallet,
+deposit `10`, withdraw `1` to that wallet's unshielded address and choose
+**Refresh wallet balance**. Expect ACC `9` and recipient balance to increase by `1`
+after indexer sync, in **smallest units**, not whole NIGHT. The candidate
+`acc-s3r1.1-zkir036` profile hides this generic wallet-address action because
+its funding backend refuses candidate value calls. Use its separately enabled
+named NIGHT route for an ACC-to-ACC payment. Refresh reuses the wallet without
 a passkey prompt. **Refresh ACC state** updates the separate contract view; **Copy full log**
 exports public evidence. Preserve an uncertain funding request ID and use the operator inspection
 and reconciliation tools before retrying. Do not start a second transfer under a new ID.

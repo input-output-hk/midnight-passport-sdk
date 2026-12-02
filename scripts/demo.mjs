@@ -497,6 +497,13 @@ async function up(options) {
       });
       await waitForKeyService(keys);
     }
+    if (options.funding) {
+      // Do not expose a page that advertises funding until its wallet is ready.
+      console.log('demo: starting the dedicated ACC funding wallet');
+      funding = spawnOwned('pnpm', ['prototype:funding-service'], env);
+      await waitForFundingService(funding);
+      console.log(`demo: funding service ready at http://127.0.0.1:${fundingPort}`);
+    }
     const url = `http://localhost:5173/${options.mockPasskey ? '?mockPasskey' : ''}`;
     console.log('demo: starting localnet, backend and page');
     if (options.keyService)
@@ -528,12 +535,6 @@ async function up(options) {
       console.log(
         `demo: old recipient proof service ready at http://127.0.0.1:${oldRecipientPort}`,
       );
-    }
-    if (options.funding) {
-      console.log('demo: starting the dedicated ACC funding wallet');
-      funding = spawnOwned('pnpm', ['prototype:funding-service'], env);
-      await waitForFundingService(funding);
-      console.log(`demo: funding service ready at http://127.0.0.1:${fundingPort}`);
     }
     console.log(`demo: ready at ${url}`);
     if (options.open) {

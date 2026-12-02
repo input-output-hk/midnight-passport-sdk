@@ -228,6 +228,14 @@ test('browser seam keeps token server-side and funds only a registered deployed 
     wrongManifest = true;
     assert.equal((await post(accountAddress, config.corsOrigin)).status, 503);
     assert.equal(forwarded, 2, 'a binding mismatch never reaches the funding wallet');
+    wrongManifest = false;
+    await new Promise<void>((resolve) => backend.close(() => resolve()));
+    const starting = await fetch(`${url}?accountAddress=${accountAddress}`);
+    assert.equal(starting.status, 503, 'a stopped backend is a retryable outage, not a 500');
+    const startingBody = (await starting.json()) as { error: string };
+    assert.match(startingBody.error, /starting or unavailable/);
+    await new Promise<void>((resolve) => backend.listen(backendPort, '127.0.0.1', resolve));
+    assert.equal((await fetch(`${url}?accountAddress=${accountAddress}`)).status, 200);
   } finally {
     server.close();
     backend.close();

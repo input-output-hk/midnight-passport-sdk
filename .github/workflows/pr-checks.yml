@@ -141,6 +141,11 @@ jobs:
         env:
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
         run: pnpm --filter passport-dapp test:midnames-handoff
+      - name: Named NIGHT page and recovery guard
+        if: matrix.arm == 'p256' && matrix.group == 'presentation'
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
+        run: pnpm --filter passport-dapp test:midnames-night-page
       - name: Browser worker and IndexedDB contracts
         if: matrix.arm == 'p256' && matrix.group == 'presentation'
         env:

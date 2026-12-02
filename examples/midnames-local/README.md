@@ -437,6 +437,42 @@ optional and can be done in a later session with the same account credential.
 The separate **Deposit** page offers the configured NIGHT amount. Each deposit
 requires the funding wallet's allowlisted asset and available balance.
 
+### Prepare a synthetic browser wallet for named sends
+
+ACC funding does not fund the separate built-in browser wallet. A fresh wallet
+needs its own NIGHT output before **Enable DUST generation** can register that
+output and pay a named-send fee. For an isolated synthetic browser profile,
+connect the built-in wallet and copy its displayed unshielded
+`mn_addr_undeployed1…` address. Stop the Passport demo through its launcher and
+wait for the shared sponsor lease to be released; leave the shared Midnight
+stack running. Then make one explicit local transfer from the public genesis
+wallet:
+
+```sh
+nix develop -c pnpm --filter passport-dapp exec node \
+  --experimental-import-meta-resolve --import tsx \
+  ../../scripts/midnames-browser-wallet-fund.mjs \
+  "$HOME/.local/share/midnight-passport/local-demo" \
+  /absolute/path/to/prepared/acc/contract \
+  'mn_addr_undeployed1…' --send
+```
+
+Replace the example address with the exact displayed synthetic wallet address.
+The command attaches to the existing Ledger 9 node, API v4 indexer and prover,
+checks the candidate registry's chain anchor and holds the shared genesis
+sponsor lease. It sends fixed outputs of `100000000` and `5000000000000` NIGHT
+smallest units to that one wallet, records the finalized transaction bytes and
+identifiers in private files, and waits for canonical success. One recipient
+address has one receipt name; even a completed transfer cannot be sent again by
+rerunning the command. An uncertain transfer retains its original receipt and
+lease for reconciliation. The script never starts or stops the shared stack.
+
+Restart the same Passport demo, reconnect that wallet, choose **Enable DUST
+generation**, and wait for a positive DUST balance before sending by name.
+The browser retains an uncertain registration ID and must reconcile it before
+another attempt. This command is a local synthetic-demo operator action, not
+an automatic wallet faucet or online funding route.
+
 The launcher enables claim controls only when the funded sponsor and pinned
 owner bundle are ready. It retains one original claim journal in this demo state
 directory. Reusing that journal for a different name or account refuses; preserve

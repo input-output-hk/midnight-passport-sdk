@@ -125,6 +125,8 @@ headless account capabilities with their own brand, layout and consent host.
 - **Withdraw** shows one form for the asset, amount in smallest units and an
   explicit unshielded Midnight recipient. The subsequent review chooses the
   applicable scoped-session or fresh-owner route; selecting a tab grants nothing.
+  The provisional local candidate hides that generic form because its backend
+  cannot submit a wallet-address value call; the page explains that limit.
   In the opt-in local Midnames source preview, a separate named NIGHT form
   resolves a `.night` contract target and reviews a two-leg ACC payment. It
   keeps pending original IDs visible across reloads; it is not a wallet-address

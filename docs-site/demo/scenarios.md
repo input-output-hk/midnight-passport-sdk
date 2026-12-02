@@ -15,6 +15,11 @@ named NIGHT guards admit only the exact local candidate pin. The combined
 account creation, paid claim and named payment passed in a
 [one-head local synthetic-passkey run](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/candidate-onehead-create-claim-pay-20261122.json).
 Physical passkey, online naming and released binding remain separate gates.
+The candidate page explains that generic wallet-address withdrawal is unavailable;
+use its opt-in named NIGHT route for an ACC-to-ACC payment. A fresh device wallet
+needs its own NIGHT output and DUST registration before paying that route's fee.
+The [synthetic local funding command](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/README.md#prepare-a-synthetic-browser-wallet-for-named-sends)
+is a one-time operator step while the demo's shared sponsor lease is free.
 For a candidate sender and an activated old-binding recipient on the same local
 chain, the launcher offers `--mixed-recipient` with `--night-send`. It starts a
 separate pinned proof service on port 8788; the payment review displays both
