@@ -1002,6 +1002,12 @@ it does not activate for an ordinary demo or online binding.
 The candidate page hides the generic wallet-address withdrawal because its
 dedicated funding backend refuses candidate value calls. The named NIGHT route
 retains its own reviewed two-leg withdrawal and deposit when enabled.
+The named NIGHT Playwright fixture runs two separate headless Chrome processes
+with distinct development mock passkeys and ACC scopes. It checks that a saved
+payment original in one browser does not block the other, and that each browser
+recovers only its own original after reload. The account connector, registry and
+payment legs are synthetic in this fast test; a funded local-chain payment is a
+separate native acceptance.
 For a candidate source and an older `acc-s3r1.1` named recipient on the same
 local chain, add `--mixed-recipient`. This starts a separate old-binding proof
 service on loopback port 8788. The page independently checks each ACC's full

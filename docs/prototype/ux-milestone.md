@@ -119,6 +119,9 @@ unavailable before an owner review. Its separately enabled named NIGHT form
 remains the supported local ACC-to-ACC route. The demo launcher waits for its
 dedicated funding wallet before showing a ready page, and transient funding
 reads can be retried without creating another deposit.
+The fast named NIGHT browser check uses two separate Chromium processes with
+independent mock passkeys and saved originals to catch cross-profile recovery
+leaks. It does not establish a funded two-account transfer on Ledger 9.
 A source-preview **Open this Passport account** button appears only for an
 external provider result. It rechecks the operation-specific contract target
 and unchanged address/provider/namespace before entering the existing exact
