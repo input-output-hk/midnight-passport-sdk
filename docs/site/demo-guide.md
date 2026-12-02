@@ -56,8 +56,9 @@ if a matching demo is already running, open it instead of launching a second one
 asset policy first, then use `nix develop -c pnpm demo up --funding`. The wallet
 must hold each asset on that chain. See the
 [funding operations guide](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/apps/passport-funding-service/README.md).
-The launcher waits for funding health before printing the page URL. A later
-temporary outage returns a retryable `503` for ACC funding reads; refresh the
+The launcher starts the owned stack and page, then waits for funding health
+before printing the ready URL. An early read or later temporary outage returns
+a retryable `503` for ACC funding reads; refresh the
 availability after the wallet service recovers. No new deposit is started by a read.
 Do not run a second wallet on occupied ports or delete existing state to repair a
 restart. An existing configured demo may already be ready to use.

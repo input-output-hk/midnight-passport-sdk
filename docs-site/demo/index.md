@@ -35,8 +35,9 @@ using `PASSPORT_FUNDING_SEED_FILE`, plus the protected token and asset allowlist
 the [funding operations guide](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/apps/passport-funding-service/README.md).
 The CLI forwards that configuration to `demo up --funding`. Funding then listens
 on `127.0.0.1:8789`; its token stays server-side and deposits remain bounded.
-The launcher waits for funding health before exposing the page. A later
-temporary backend outage returns a retryable `503` for an ACC funding read;
+The launcher starts the owned stack and page, then waits for funding health
+before declaring the demo ready. An early read or temporary backend outage
+returns a retryable `503` for an ACC funding read;
 **Refresh availability** can read again without submitting another deposit.
 In the current source preview, **Fund Passport account** saves one request ID
 before the funding wallet starts its proof. The page checks that original's

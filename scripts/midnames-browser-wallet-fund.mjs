@@ -4,7 +4,17 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  existsSync,
+  fsyncSync,
+  lstatSync,
+  openSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -118,7 +128,23 @@ try {
     sha256: createHash('sha256').update(bytes).digest('hex'),
   };
   receipt.transaction = transaction;
-  writeFileSync(plan.bytesPath, bytes, { flag: 'wx', mode: 0o600 });
+  const bytesFd = openSync(
+    plan.bytesPath,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+    0o600,
+  );
+  try {
+    writeFileSync(bytesFd, bytes);
+    fsyncSync(bytesFd);
+  } finally {
+    closeSync(bytesFd);
+  }
+  const parentFd = openSync(dirname(plan.bytesPath), 'r');
+  try {
+    fsyncSync(parentFd);
+  } finally {
+    closeSync(parentFd);
+  }
   receipt.status = 'fenced';
   saveIsolationReceipt(plan.receiptPath, receipt);
   fenced = true;
