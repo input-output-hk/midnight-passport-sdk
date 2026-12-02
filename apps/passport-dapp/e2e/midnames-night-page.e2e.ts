@@ -1,9 +1,11 @@
-// Synthetic page wiring and original-ID presentation; no chain, passkey or wallet payment.
+// Synthetic page wiring with two real dev mock passkeys and isolated originals;
+// connector, name registry, chain, and wallet payment remain fixtures.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, webkit } from 'playwright-core';
 import { createServer } from 'vite';
+import { reveal } from './journeys/ui.js';
 
 const candidate = process.env.PASSPORT_NIGHT_PAGE_CANDIDATE === '1';
 const engine = process.env.PASSPORT_NIGHT_PAGE_BROWSER ?? 'chromium';
@@ -24,16 +26,20 @@ const connector = `
   export const ARTEFACT_URL = SERVICE_URL + '/v1/zk/' + BINDING_ID;
   export const MANIFEST_SHA256 = ${JSON.stringify(manifest)};
   export const exportDemoGrantOpening = async () => { throw Error('Outside page fixture'); };
-  const account = {
+  const account = () => ({
     scheme: 'jubjub-schnorr', networkId: NETWORK_ID, bindingId: BINDING_ID,
-    address: ${JSON.stringify(account)}, credentialId: new Uint8Array(32).fill(1),
+    address: new URLSearchParams(location.search).has('peer') ? ${JSON.stringify('35'.repeat(32))} : ${JSON.stringify(account)},
+    credentialId: (() => {
+      const saved = localStorage.getItem('fixture-credential-id');
+      return saved ? Uint8Array.from(saved.match(/../g), (byte) => parseInt(byte, 16)) : new Uint8Array(32).fill(1);
+    })(),
     async state() {
       return { specVersion: 3, booted: true, authNonce: 0n, deviceEpoch: 0n, entryCount: 1 };
     },
-  };
+  });
   export const connect = async () => ({
-    async createAccount() { return account; },
-    async openAccount() { return account; },
+    async createAccount() { return account(); },
+    async openAccount() { return account(); },
   });
   export function installShim() { window.midnight = { passport: { connect } }; }
 `;
@@ -287,8 +293,187 @@ try {
       .screenshot({ path: join(screenshots, 'mobile.png') });
     await page.locator('#named-night-status').screenshot({ path: join(screenshots, 'status.png') });
   }
+  if (engine === 'chromium') {
+    // Two Chrome processes and two mock-passkey stores: one user's original
+    // must not suppress the other user's named payment or survive as its ID.
+    const peerBrowser = await chromium.launch({
+      executablePath:
+        process.env.CHROME_BIN ??
+        process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ??
+        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      headless: true,
+    });
+    const sender = await browser.newPage();
+    const receiver = await peerBrowser.newPage();
+    const pairOrigin = 'http://localhost:5173';
+    for (const profile of [sender, receiver])
+      await profile.context().route(`${pairOrigin}/**`, async (route) => {
+        const request = new URL(route.request().url());
+        const response = await route.fetch({
+          url: `${origin}${request.pathname}${request.search}`,
+        });
+        await route.fulfill({ response });
+      });
+    sender.on('pageerror', (error) => errors.push(`sender: ${error.message}`));
+    receiver.on('pageerror', (error) => errors.push(`receiver: ${error.message}`));
+    const senderAddress = '34'.repeat(32);
+    const receiverAddress = '35'.repeat(32);
+    const openMockAccount = async (profile: typeof sender, peer: boolean) => {
+      const url = `${pairOrigin}/?mockPasskey${peer ? '&peer' : ''}`;
+      await profile.goto(url);
+      await profile
+        .locator('#status')
+        .filter({ hasText: /^Ready\./ })
+        .waitFor({ state: 'attached' });
+      const credential = await profile.evaluate(async () => {
+        const created = await navigator.credentials.create({
+          publicKey: {
+            challenge: new Uint8Array(32).fill(7),
+            rp: { id: location.hostname, name: 'Passport synthetic browser test' },
+            user: {
+              id: new Uint8Array(16).fill(3),
+              name: 'synthetic user',
+              displayName: 'Synthetic user',
+            },
+            pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+            authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+            attestation: 'none',
+          },
+        });
+        if (!created || !(navigator.credentials as CredentialsContainer & { mock?: boolean }).mock)
+          throw new Error('The dev mock passkey was not installed.');
+        const id = Array.from(new Uint8Array((created as PublicKeyCredential).rawId), (byte) =>
+          byte.toString(16).padStart(2, '0'),
+        ).join('');
+        const assertion = (await navigator.credentials.get({
+          publicKey: {
+            challenge: new Uint8Array(32).fill(8),
+            rpId: location.hostname,
+            allowCredentials: [{ type: 'public-key', id: (created as PublicKeyCredential).rawId }],
+            userVerification: 'required',
+            extensions: { prf: { eval: { first: new Uint8Array(32).fill(9) } } },
+          },
+        })) as PublicKeyCredential | null;
+        const prf = assertion?.getClientExtensionResults().prf?.results?.first;
+        if (!prf || !(assertion.response as AuthenticatorAssertionResponse).signature.byteLength)
+          throw new Error('The dev mock did not sign and derive a PRF output.');
+        localStorage.setItem('fixture-credential-id', id);
+        const prfBytes =
+          prf instanceof ArrayBuffer
+            ? new Uint8Array(prf)
+            : new Uint8Array(prf.buffer, prf.byteOffset, prf.byteLength);
+        return { id, prf: Array.from(prfBytes).join(',') };
+      });
+      await profile.locator('#create').click();
+      await profile.locator('#account-tab-withdraw').click();
+      await profile.locator('#account-named-night').waitFor({ state: 'visible' });
+      return { credential, url };
+    };
+    const saveOriginal = async (
+      profile: typeof sender,
+      source: string,
+      target: string,
+      credentialId: string,
+      name: string,
+      requestId: string,
+    ) =>
+      profile.evaluate(
+        async ({ source, target, credentialId, name, requestId, binding, manifest, registry }) => {
+          const journalUrl = '/src/midnames/night-send-journal.ts';
+          const { openBrowserNightSendJournal } = (await import(
+            journalUrl
+          )) as typeof import('../src/midnames/night-send-journal.js');
+          const journal = await openBrowserNightSendJournal(indexedDB, {
+            networkId: 'undeployed',
+            source,
+            credentialId,
+            ...(binding === 'acc-s3r1.1-zkir036' && {
+              bindingId: binding,
+              manifestSha256: manifest,
+            }),
+          });
+          try {
+            await journal.createIntent({
+              requestId,
+              networkId: 'undeployed',
+              source,
+              bridge: '56'.repeat(32),
+              target,
+              asset: 'NIGHT',
+              amount: '4',
+              name,
+              providerId: `midnames:${registry}`,
+              namespace: 'night',
+              operations: ['withdraw_unshielded_with_jubjub', 'deposit_unshielded'],
+            });
+          } finally {
+            journal.close();
+          }
+        },
+        { source, target, credentialId, name, requestId, binding, manifest, registry },
+      );
+    try {
+      const first = await openMockAccount(sender, false);
+      const second = await openMockAccount(receiver, true);
+      assert.notEqual(first.credential.id, second.credential.id);
+      assert.notEqual(first.credential.prf, second.credential.prf);
+      const stores = await Promise.all(
+        [sender, receiver].map((profile) =>
+          profile.evaluate(
+            () => JSON.parse(localStorage.getItem('passport-dev:mock-passkey:v1') ?? '[]').length,
+          ),
+        ),
+      );
+      assert.deepEqual(stores, [1, 1]);
+      await saveOriginal(
+        sender,
+        senderAddress,
+        receiverAddress,
+        first.credential.id,
+        'receiver.night',
+        '12345678-1234-1234-1234-123456789abc',
+      );
+      assert.match(
+        await receiver.locator('#named-night-status').innerText(),
+        /No named NIGHT payment/,
+      );
+      assert.equal(await receiver.locator('#sendNamedNight').isEnabled(), true);
+      await saveOriginal(
+        receiver,
+        receiverAddress,
+        senderAddress,
+        second.credential.id,
+        'sender.night',
+        '22345678-1234-1234-1234-123456789abc',
+      );
+      for (const [profile, expected, other] of [
+        [sender, 'receiver.night', 'sender.night'],
+        [receiver, 'sender.night', 'receiver.night'],
+      ] as const) {
+        await profile.reload();
+        await profile
+          .locator('#status')
+          .filter({ hasText: /^Ready\./ })
+          .waitFor({ state: 'attached' });
+        await reveal(profile, '#open');
+        await profile.locator('#open').click();
+        await profile.locator('#account-tab-withdraw').click();
+        const saved = await profile.locator('#named-night-status').innerText();
+        assert.match(saved, new RegExp(expected.replace('.', '\\.')));
+        assert.doesNotMatch(saved, new RegExp(other.replace('.', '\\.')));
+        assert.match(saved, /no saved transaction ID/);
+        assert.equal(await profile.locator('#sendNamedNight').isDisabled(), true);
+      }
+    } finally {
+      await sender.close();
+      await receiver.close();
+      await peerBrowser.close();
+    }
+  }
   assert.deepEqual(errors, []);
-  console.log(`Midnames named NIGHT ${binding} ${engine} page and no-ID recovery guard: PASS`);
+  console.log(
+    `Midnames named NIGHT ${binding} ${engine} page and original recovery${engine === 'chromium' ? ' with two-Chrome mock-passkey isolation' : ''}: PASS`,
+  );
 } finally {
   await browser?.close();
   await server.close();
