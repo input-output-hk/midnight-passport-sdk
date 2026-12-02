@@ -258,8 +258,9 @@ open an ACC before clicking it. The Passport service forwards a fixed deposit of
 units of the selected asset while keeping its bearer token out of the browser.
 The account card reads unshielded NIGHT and test-token balances separately. The button shows the
 confirmed balance and keeps a separate request ID per asset across retries.
-The launcher waits for the funding wallet's health before exposing the page. A
-temporary backend outage returns a retryable `503` on account balance reads;
+The launcher starts the owned stack and page, then waits for funding health
+before declaring the demo ready. An early read or temporary backend outage
+returns a retryable `503` on account balance reads;
 **Refresh availability** checks again without starting another deposit.
 With funding enabled, **Withdraw from Passport account** uses the account SDK's owner-authorised
 unshielded flow. Enter a positive smallest-unit amount and a full `mn_addr_…` user address for the
