@@ -16,6 +16,8 @@ export interface EvidenceHeader {
   readonly serviceUrl: string;
   readonly pinnedManifestSha256: string;
   readonly apiVersion?: string;
+  /** Host value-call capability, separate from the ACC circuit inventory. */
+  readonly genericWithdrawalSupported?: boolean;
 }
 export interface AccountView {
   readonly address: string;

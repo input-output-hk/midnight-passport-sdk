@@ -21,6 +21,10 @@ ceiling is not a refactoring strategy. The all-file package coverage gate requir
 **80% lines, functions and branches globally and in each of the nine packages**.
 Generated artifacts, type-only modules and test helpers have explicit exclusions;
 app, native and provider coverage are separate measurements.
+The named NIGHT page fixture now runs in the Chromium PR browser job with
+synthetic chain and wallet state. Candidate assets and WebKit remain local opt-in
+checks; a live two-ACC, two-leg Ledger 9 payment is a separate native acceptance
+and cannot be inferred from that fixture.
 
 The P-256 and JubJub account entry points compose private operation modules. The
 reference demo separates controllers from per-instance presentation state; a

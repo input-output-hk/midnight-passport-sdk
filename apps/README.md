@@ -258,6 +258,9 @@ open an ACC before clicking it. The Passport service forwards a fixed deposit of
 units of the selected asset while keeping its bearer token out of the browser.
 The account card reads unshielded NIGHT and test-token balances separately. The button shows the
 confirmed balance and keeps a separate request ID per asset across retries.
+The launcher waits for the funding wallet's health before exposing the page. A
+temporary backend outage returns a retryable `503` on account balance reads;
+**Refresh availability** checks again without starting another deposit.
 With funding enabled, **Withdraw from Passport account** uses the account SDK's owner-authorised
 unshielded flow. Enter a positive smallest-unit amount and a full `mn_addr_…` user address for the
 current network. The page fetches the live ACC balance, rejects an amount above it, then displays
@@ -996,6 +999,9 @@ verifier keys do not grant application support for all 52 operations.
 Candidate funding is separately provisioned. Candidate named NIGHT sending
 requires the local launcher's explicit `--night-send` with `--claim --funding`;
 it does not activate for an ordinary demo or online binding.
+The candidate page hides the generic wallet-address withdrawal because its
+dedicated funding backend refuses candidate value calls. The named NIGHT route
+retains its own reviewed two-leg withdrawal and deposit when enabled.
 For a candidate source and an older `acc-s3r1.1` named recipient on the same
 local chain, add `--mixed-recipient`. This starts a separate old-binding proof
 service on loopback port 8788. The page independently checks each ACC's full

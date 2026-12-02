@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { chromium, webkit } from 'playwright-core';
 import { createServer } from 'vite';
 
 const candidate = process.env.PASSPORT_NIGHT_PAGE_CANDIDATE === '1';
+const engine = process.env.PASSPORT_NIGHT_PAGE_BROWSER ?? 'chromium';
+assert.ok(engine === 'chromium' || engine === 'webkit');
 const registryProfile = process.env.PASSPORT_NIGHT_PAGE_REGISTRY_PROFILE ?? 'standalone-0.35';
 assert.ok(registryProfile === 'standalone-0.35' || registryProfile === 'standalone-0.36.1');
 if (registryProfile === 'standalone-0.36.1') assert.equal(candidate, true);
@@ -84,13 +86,16 @@ assert.ok(address && typeof address !== 'string');
 const origin = `http://127.0.0.1:${address.port}`;
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 try {
-  browser = await chromium.launch({
-    executablePath:
-      process.env.CHROME_BIN ??
-      process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ??
-      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    headless: true,
-  });
+  browser =
+    engine === 'webkit'
+      ? await webkit.launch({ headless: true })
+      : await chromium.launch({
+          executablePath:
+            process.env.CHROME_BIN ??
+            process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ??
+            '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+          headless: true,
+        });
   const page = await browser.newPage();
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -106,6 +111,14 @@ try {
     await page.locator('#sendNamedNight').waitFor({ state: 'visible' });
   };
   await openAccount();
+  if (candidate) {
+    assert.equal(await page.locator('#withdraw').isVisible(), false);
+    assert.equal(await page.locator('#withdraw').isDisabled(), true);
+    assert.match(
+      await page.locator('#account-withdraw-unavailable').innerText(),
+      /does not offer a wallet-address withdrawal/,
+    );
+  }
   await page
     .locator('#named-night-status')
     .getByText(/No named NIGHT payment/)
@@ -275,7 +288,7 @@ try {
     await page.locator('#named-night-status').screenshot({ path: join(screenshots, 'status.png') });
   }
   assert.deepEqual(errors, []);
-  console.log(`Midnames named NIGHT ${binding} page and no-ID recovery guard: PASS`);
+  console.log(`Midnames named NIGHT ${binding} ${engine} page and no-ID recovery guard: PASS`);
 } finally {
   await browser?.close();
   await server.close();

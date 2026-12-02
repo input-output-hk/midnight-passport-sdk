@@ -102,6 +102,7 @@ const ui = createUi(
     network,
     serviceUrl: SERVICE_URL,
     pinnedManifestSha256: MANIFEST_SHA256,
+    genericWithdrawalSupported: BINDING_ID === 'acc-s3r1.1',
     ...(apiVersion !== undefined && { apiVersion }),
   },
   ARM,

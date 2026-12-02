@@ -56,6 +56,9 @@ if a matching demo is already running, open it instead of launching a second one
 asset policy first, then use `nix develop -c pnpm demo up --funding`. The wallet
 must hold each asset on that chain. See the
 [funding operations guide](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/apps/passport-funding-service/README.md).
+The launcher waits for funding health before printing the page URL. A later
+temporary outage returns a retryable `503` for ACC funding reads; refresh the
+availability after the wallet service recovers. No new deposit is started by a read.
 Do not run a second wallet on occupied ports or delete existing state to repair a
 restart. An existing configured demo may already be ready to use.
 
@@ -66,6 +69,9 @@ checks the existing Ledger 9 chain and name claim before opening this page. If
 the shared stack is absent, its `stack` command starts a separate Passport-owned
 project from the pinned template; a fresh chain needs ACC and name setup before
 the named control is enabled. The launcher does not fund a new sender account.
+The candidate page hides the ordinary wallet-address withdrawal, which its
+dedicated funding backend refuses. Its opt-in named NIGHT form uses a separate
+reviewed withdrawal and deposit route.
 
 The same source launcher can opt into **Register a .night name** after ACC
 activation and **Deposit** with two separately funded local wallets. Follow its

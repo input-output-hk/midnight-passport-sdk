@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import {
+  BROWSER_WALLET_FUND_AMOUNTS,
+  browserWalletFundingPlan,
+} from '../scripts/midnames-browser-wallet-fund-policy.mjs';
+
+test('one local recipient has one bounded original, regardless of status', () => {
+  const state = mkdtempSync(join(tmpdir(), 'passport-browser-wallet-fund-'));
+  const address = `mn_addr_undeployed1${'a'.repeat(60)}`;
+  try {
+    const plan = browserWalletFundingPlan(state, state, address, '--send');
+    assert.deepEqual(plan.amounts, [100_000_000n, 5_000_000_000_000n]);
+    assert.equal(
+      BROWSER_WALLET_FUND_AMOUNTS.reduce((sum, amount) => sum + amount),
+      5_000_100_000_000n,
+    );
+    writeFileSync(plan.receiptPath, JSON.stringify({ status: 'complete' }));
+    assert.throws(
+      () => browserWalletFundingPlan(state, state, address, '--send'),
+      /Original transfer exists/,
+    );
+    assert.throws(
+      () => browserWalletFundingPlan(state, state, address, '--check'),
+      /Expected --send/,
+    );
+    assert.throws(
+      () => browserWalletFundingPlan(state, state, 'mn_addr_preview1' + 'a'.repeat(60), '--send'),
+      /local unshielded/,
+    );
+  } finally {
+    rmSync(state, { recursive: true, force: true });
+  }
+});
