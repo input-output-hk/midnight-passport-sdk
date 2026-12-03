@@ -16,7 +16,7 @@ import {
   matchesDestination,
   type ClaimDestination,
 } from '../../apps/passport-dapp/src/midnames/claim-quote.ts';
-import { claimReceipt } from '../../apps/passport-dapp/src/midnames/claim-receipt.ts';
+import { claimHex, claimReceipt } from '../../apps/passport-dapp/src/midnames/claim-receipt.ts';
 import {
   claimPreparePath,
   claimPreparedPath,
@@ -94,22 +94,54 @@ function quoteOnlyJournal(assignment: Assignment, lane: ClaimLane): boolean {
     throw new Error('Claim lane journal owner differs.');
   const entries = readdirSync(lane.journalDirectory);
   if (!entries.length || entries.length > 256) return false;
-  let quotes = 0;
+  const quoteIds = new Set<string>();
+  let currentQuotes = 0;
   for (const entry of entries) {
     if (/^quote-[0-9a-f]{64}\.json$/.test(entry)) {
       const observed = claimQuote(readClaimRecord(join(lane.journalDirectory, entry), 8192));
       if (
-        observed.accountAddress !== assignment.accountAddress ||
+        entry !== `quote-${observed.id}.json` ||
         observed.registryAddress !== assignment.registryAddress ||
         observed.expiresAt >= Date.now()
       )
         return false;
-      quotes++;
-    } else if (!/^quote-(?:decision|unprepared-retired)-[0-9a-f]{64}\.json$/.test(entry)) {
+      quoteIds.add(observed.id);
+      if (observed.accountAddress === assignment.accountAddress) currentQuotes++;
+    } else if (/^quote-decision-[0-9a-f]{64}\.json$/.test(entry)) {
+      const marker = readClaimRecord(join(lane.journalDirectory, entry), 8192);
+      if (
+        !marker ||
+        typeof marker !== 'object' ||
+        !('kind' in marker) ||
+        !['refused', 'archive-refused'].includes(String(marker.kind)) ||
+        !('digest' in marker) ||
+        !claimHex(marker.digest) ||
+        Object.keys(marker).sort().join(',') !== 'digest,kind'
+      )
+        return false;
+    } else if (/^quote-unprepared-retired-[0-9a-f]{64}\.json$/.test(entry)) {
+      const marker = readClaimRecord(join(lane.journalDirectory, entry), 8192);
+      if (
+        !marker ||
+        typeof marker !== 'object' ||
+        !('digest' in marker) ||
+        !claimHex(marker.digest) ||
+        !('ownerCommitment' in marker) ||
+        !claimHex(marker.ownerCommitment) ||
+        Object.keys(marker).sort().join(',') !== 'digest,ownerCommitment'
+      )
+        return false;
+    } else {
       return false;
     }
   }
-  return quotes > 0;
+  return (
+    currentQuotes > 0 &&
+    entries.every((entry) => {
+      const id = /^quote-(?:decision|unprepared-retired)-([0-9a-f]{64})\.json$/.exec(entry)?.[1];
+      return !id || quoteIds.has(id);
+    })
+  );
 }
 
 function retireQuoteOnlyAssignment(directory: string, assignment: Assignment): void {

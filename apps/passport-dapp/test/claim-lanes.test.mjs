@@ -180,12 +180,25 @@ test('a lost first quote response releases its lane only after all quotes expire
     readdirSync(root).filter((entry) => entry.startsWith('claim-lane-assignment-retired-')).length,
     1,
   );
+  const restarted = createClaimLaneRouting(root, registryAddress, configured);
+  const second = restarted.route(claimQuotePath, destination(accounts[1], 'bob.night'));
+  assert.equal(second.lane.id, 'alice');
+  const secondIssued = {
+    ...quote(accounts[1], 'bob.night'),
+    id: 'c4'.repeat(32),
+    expiresAt: Date.now() + 100,
+  };
+  writeFileSync(join(journal, `quote-${secondIssued.id}.json`), JSON.stringify(secondIssued), {
+    mode: 0o600,
+  });
+  second.completeQuote(secondIssued); // A second browser loses its first response on the reused lane.
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  const recoveredAgain = restarted.route(claimQuotePath, destination(accounts[1], 'bob.night'));
+  assert.equal(recoveredAgain.lane.id, 'alice');
+  recoveredAgain.cancelQuote();
   assert.equal(
-    createClaimLaneRouting(root, registryAddress, configured).route(
-      claimQuotePath,
-      destination(accounts[1], 'bob.night'),
-    ).lane.id,
-    'alice',
+    readdirSync(root).filter((entry) => entry.startsWith('claim-lane-assignment-retired-')).length,
+    2,
   );
 });
 
@@ -203,8 +216,22 @@ test('an expired quote never releases a lane after preparation has begun', async
   const issued = { ...quote(accounts[0], 'alice.night'), expiresAt: Date.now() + 100 };
   writeFileSync(join(journal, `quote-${issued.id}.json`), JSON.stringify(issued), { mode: 0o600 });
   first.completeQuote(issued);
-  writeFileSync(join(journal, 'claim-prepare-intent.json'), '{}', { mode: 0o600 });
+  writeFileSync(
+    join(journal, `quote-decision-${issued.id}.json`),
+    JSON.stringify({
+      kind: 'intent',
+      digest: 'd5'.repeat(32),
+      ownerCommitment: 'e6'.repeat(32),
+      proofSha256: 'f7'.repeat(32),
+    }),
+    { mode: 0o600 },
+  );
   await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.throws(
+    () => routing.route(claimQuotePath, destination(accounts[0], 'alice.night')),
+    /cookie is missing/,
+  );
+  writeFileSync(join(journal, 'claim-prepare-intent.json'), '{}', { mode: 0o600 });
   assert.throws(
     () => routing.route(claimQuotePath, destination(accounts[0], 'alice.night')),
     /cookie is missing/,
