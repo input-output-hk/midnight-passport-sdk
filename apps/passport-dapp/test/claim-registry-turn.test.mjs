@@ -9,6 +9,7 @@ import {
   createClaimRegistryTurn,
 } from '../../../examples/midnames-local/claim-registry-turn.mts';
 import { openClaimDispatch } from '../../../examples/midnames-local/claim-dispatch.mts';
+import { claimRetiredArchivePath } from '../../../examples/midnames-local/claim-preparation.mts';
 import { claimQuoteDigest } from '../src/midnames/claim-quote.ts';
 
 const registryAddress = '12'.repeat(32);
@@ -64,10 +65,14 @@ test('one durable registry turn admits only its exact lane and original until in
     ownerCommitment: '45'.repeat(32),
     quoteSha256: await claimQuoteDigest(quotes[0]),
     transaction: {
-      identifiers: ['00' + '78'.repeat(32)],
+      identifiers: Array.from(
+        { length: 64 },
+        (_, index) => '00' + index.toString(16).padStart(64, '0'),
+      ),
       sha256: createHash('sha256').update(bytes).digest('hex'),
     },
   };
+  assert.ok(JSON.stringify(receipt).length > 2048, 'Exercise the full valid receipt bound.');
   openClaimDispatch(lanes[0].journalDirectory).retain(bytes, receipt);
   assert.throws(
     () =>
@@ -129,4 +134,46 @@ test('simultaneous admission leaves exactly one durable winner', async (t) => {
   const rejected = results.find((result) => result.status === 'rejected');
   assert.ok(rejected.reason instanceof ClaimRegistryTurnBusy);
   registry.assertOwner(lanes[results.findIndex((result) => result.status === 'fulfilled')]);
+});
+
+test('a pre-fence dispatch sidecar releases only after exact expired-unsent sponsor retirement', async (t) => {
+  const { root, lanes, quotes } = fixture(t);
+  const registry = createClaimRegistryTurn(root, registryAddress, lanes);
+  await registry.admit(quotes[0], lanes[0]);
+  const bytes = Uint8Array.of(7, 11, 13);
+  const receipt = {
+    networkId: 'undeployed',
+    registryAddress,
+    accountAddress: accounts[0],
+    name: quotes[0].name,
+    ownerCommitment: '45'.repeat(32),
+    quoteSha256: await claimQuoteDigest(quotes[0]),
+    transaction: {
+      identifiers: ['00' + '78'.repeat(32)],
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+    },
+  };
+  openClaimDispatch(lanes[0].journalDirectory).retain(bytes, receipt);
+  registry.beginDispatch(receipt, lanes[0])();
+  const now = Date.now;
+  Date.now = () => quotes[0].expiresAt + 1;
+  try {
+    assert.equal(registry.settle(), false, 'A sidecar alone cannot prove no send occurred.');
+    const archive = claimRetiredArchivePath(lanes[0].journalDirectory, receipt);
+    renameSync(lanes[0].journalDirectory, archive);
+    mkdirSync(lanes[0].journalDirectory, { mode: 0o700 });
+    writeFileSync(
+      join(archive, `quote-${quotes[0].id}.json`),
+      JSON.stringify({ ...quotes[0], name: 'changed.night' }),
+      { mode: 0o600 },
+    );
+    assert.throws(() => registry.settle(), /exact unfenced sponsor archive/);
+    writeFileSync(join(archive, `quote-${quotes[0].id}.json`), JSON.stringify(quotes[0]), {
+      mode: 0o600,
+    });
+    assert.equal(registry.settle(), true);
+  } finally {
+    Date.now = now;
+  }
+  await registry.admit(quotes[1], lanes[1]);
 });

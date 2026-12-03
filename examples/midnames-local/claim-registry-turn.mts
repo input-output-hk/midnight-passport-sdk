@@ -3,19 +3,26 @@ import { join } from 'node:path';
 import {
   claimHex,
   claimReceipt,
+  claimReceiptLimit,
   type ClaimReceipt,
 } from '../../apps/passport-dapp/src/midnames/claim-receipt.ts';
 import {
   claimQuote,
   claimQuoteDigest,
+  matchesDestination,
   type ClaimQuote,
 } from '../../apps/passport-dapp/src/midnames/claim-quote.ts';
 import { openClaimDispatch, readClaimRecord } from './claim-dispatch.mts';
-import { claimCompletedArchivePath, claimFailedArchivePath } from './claim-preparation.mts';
+import {
+  claimCompletedArchivePath,
+  claimFailedArchivePath,
+  claimRetiredArchivePath,
+} from './claim-preparation.mts';
 import { createOnce } from './create-once.mts';
 import type { ClaimLane } from './claim-lane-routing.mts';
 
 const turnLimit = 2048;
+const markerLimit = claimReceiptLimit + 1024;
 
 interface RegistryTurn {
   readonly version: 1;
@@ -77,7 +84,7 @@ function archivedFinality(turn: RegistryTurn, lane: ClaimLane, receipt: ClaimRec
   ] as const) {
     if (!existsSync(archive)) continue;
     const journal = openClaimDispatch(archive);
-    const marker = readClaimRecord(join(archive, markerName), turnLimit);
+    const marker = readClaimRecord(join(archive, markerName), markerLimit);
     if (
       JSON.stringify(journal.preparedReceipt()) !== JSON.stringify(receipt) ||
       !journal.hasFence(receipt) ||
@@ -94,6 +101,27 @@ function archivedFinality(turn: RegistryTurn, lane: ClaimLane, receipt: ClaimRec
     return true;
   }
   return false;
+}
+
+function archivedUnsentRetirement(
+  turn: RegistryTurn,
+  lane: ClaimLane,
+  receipt: ClaimReceipt,
+): boolean {
+  if (!lane.journalDirectory || !exactOriginal(turn, receipt)) return false;
+  const archive = claimRetiredArchivePath(lane.journalDirectory, receipt);
+  if (!existsSync(archive)) return false;
+  const journal = openClaimDispatch(archive);
+  const quote = claimQuote(readClaimRecord(join(archive, `quote-${turn.quoteId}.json`), turnLimit));
+  if (
+    quote.id !== turn.quoteId ||
+    quote.expiresAt !== turn.quoteExpiresAt ||
+    !matchesDestination(receipt, quote) ||
+    JSON.stringify(journal.preparedReceipt()) !== JSON.stringify(receipt) ||
+    journal.hasAnyFence()
+  )
+    throw new Error('Retired registry turn lacks an exact unfenced sponsor archive.');
+  return true;
 }
 
 /** Local registry mutation admission. A turn persists until expiry without a send or exact finality. */
@@ -132,8 +160,13 @@ export function createClaimRegistryTurn(
     const lane = lanes.find((candidate) => candidate.id === turn.laneId);
     if (!lane?.journalDirectory) throw new Error('Registry turn lane is unavailable.');
     const journal = openClaimDispatch(lane.journalDirectory);
-    const saved = readClaimRecord(originalPath(turn), turnLimit);
+    const saved = readClaimRecord(originalPath(turn), claimReceiptLimit);
     const attempted = saved === undefined ? undefined : claimReceipt(saved);
+    if (attempted && archivedUnsentRetirement(turn, lane, attempted)) {
+      if (journal.hasAnyFence()) throw new Error('Retired registry turn still has a live fence.');
+      retire(turn);
+      return true;
+    }
     const receipt = journal.preparedReceipt() ?? attempted;
     if (receipt && !exactOriginal(turn, receipt))
       throw new Error('Registry turn and sponsor original differ.');
@@ -239,7 +272,7 @@ export function createClaimRegistryTurn(
       if (JSON.stringify(prepared) !== JSON.stringify(receipt))
         throw new Error('Registry turn dispatch differs from its sponsor original.');
       const path = originalPath(turn);
-      const prior = readClaimRecord(path, turnLimit);
+      const prior = readClaimRecord(path, claimReceiptLimit);
       if (prior === undefined) createOnce(path, JSON.stringify(receipt));
       else if (JSON.stringify(claimReceipt(prior)) !== JSON.stringify(receipt))
         throw new Error('Registry turn dispatch original changed.');

@@ -371,7 +371,9 @@ browsers may review independent quotes, but only one begins owner proving and
 fee-bearing dispatch against this registry at a time. The other browser waits
 without opening its passkey or preparing a transaction. If its quote ages out,
 it must review fresh terms. An unknown fenced original keeps the turn across
-proxy restart. This serializes the shared domain-ID counter while keeping
+proxy restart. A pre-fence dispatch attempt keeps the turn until the sponsor
+archives that exact original as expired and unsent; merely losing a response
+does not release it. This serializes the shared domain-ID counter while keeping
 sponsor wallets, cookies, journals and user approvals separate. Online hosts
 need their own coordinator; the loopback router is not a network-wide lock.
 When a later account needs a full lane, the router checks each exact fenced
