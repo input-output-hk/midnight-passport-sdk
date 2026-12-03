@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "scope": "shared-ledger9-local-two-sponsor-native-overlap-after-review-fixes",
+  "testedSource": "e37b9f84c205a6001f4d36f62f03ae5eaf5c8433",
+  "networkId": "undeployed",
+  "genesisHash": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+  "registryAddress": "90e8734cc3ddc8aaf649b969ecfb61828f75d580725670a0718ed19a8f4a8fe0",
+  "browserProfile": "two fresh isolated headless Chrome profiles with mock PRF passkeys",
+  "run": "PASSPORT_MIDNAMES_TWO_BROWSER_NATIVE=1 nix develop -c node --import tsx e2e/midnames-two-browser-native.e2e.mjs <private-output> --overlap",
+  "observations": [
+    "Two distinct ACCs activated on the shared chain using the signed source after review fixes.",
+    "Both browsers reviewed separate quotes while the first held the registry turn; the second waited before owner proof or payment.",
+    "Both distinct names matched their intended ACCs after indexed confirmation.",
+    "Reopening both browser profiles found the exact completed originals without another dispatch.",
+    "Both durable registry turns were archived only after exact indexed-success markers and fences were present."
+  ],
+  "claims": [
+    {
+      "name": "e2e381a-f4d775a251.night",
+      "accountAddress": "47e11e88c69cf05bf348709f25f1e7d4557042e71f09e4194eba29ed5373ca56",
+      "transactionSha256": "ad1ec734fc2b32ddb9f29df51eea77b85dd275bcffd107c6687b1e1f0dda0dd6",
+      "finalizedHash": "062a27b921112613b9e4268156b214a96776fc81339fffdcb75d31887008db54",
+      "browserDispatchCount": 1
+    },
+    {
+      "name": "e2e381b-0f5c711298.night",
+      "accountAddress": "c427660d1a8674c06ed8a3ef979bdfac699574101608617977798f532f4096ec",
+      "transactionSha256": "6f0109f797b4ee187f6d3e87c91333abd853de75d1604e5abf12c6695d25bae5",
+      "finalizedHash": "1611bdfadd083aabd5aef205a0411857c8b02ce85aa1c37546e94feec73b6417",
+      "browserDispatchCount": 1
+    }
+  ],
+  "limits": [
+    "This qualifies the local two-sponsor router, not independent writers outside it.",
+    "Mock credentials do not qualify physical passkey providers.",
+    "This run did not exercise a dropped native submission response."
+  ]
+}

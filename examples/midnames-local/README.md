@@ -388,7 +388,8 @@ releases that unused quote assignment only when every recorded quote has expired
 and the private sponsor journal contains no preparation, dispatch, or unknown
 file. An original that may have
 been prepared keeps the lane reserved for reconciliation. One lane remains the
-default.
+default. A completed account's cookie permits read-only status for its original;
+this local demo requires a fresh ACC/profile for another name claim.
 With the two-lane candidate demo running, the explicit live browser gate is:
 
 ```sh
@@ -416,11 +417,13 @@ new claim by appending `--verify-completed`. It reopens both mock-credential
 profiles, checks their exact original status through the lane router, and
 asserts that neither browser dispatches again. It also checks completed status
 after the sponsor lanes have been assigned to later accounts.
-The [native overlap receipt](evidence/registry-turn-two-browser-native-20261203.json)
+The [native overlap receipt after review fixes](evidence/registry-turn-two-browser-native-20261203-e37b9f8.json)
 records two indexed-success claims, one dispatch per browser, read-only status
 after reopening both profiles, and release of both turns against exact archived
 finality. It qualifies this local router and mock-passkey profile only. Other
-hosts and online deployments need a coordinator shared by all writers.
+hosts and online deployments need a coordinator shared by all writers. The
+[earlier native receipt](evidence/registry-turn-two-browser-native-20261203.json)
+remains retained with its original source pin.
 For a **new** account/name on the same chain, select a new, explicit
 `--claim-journal-id` when starting the demo. The launcher retains the earlier
 journal and uses a separate private directory under `--state-dir`; restart with

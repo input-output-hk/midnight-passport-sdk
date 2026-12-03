@@ -1042,7 +1042,7 @@ proofs raced on one root and charged one failed claim's sponsor fee, so the
 native gate serializes claim preparation and dispatch while leaving both
 browsers open; see [#389](https://github.com/input-output-hk/midnight-passport-sdk/issues/389) and the
 [operator setup](../examples/midnames-local/README.md#register-a-name-and-fund-a-passport-account).
-The follow-up [native overlap run](../examples/midnames-local/evidence/registry-turn-two-browser-native-20261203.json)
+The follow-up [native overlap run](../examples/midnames-local/evidence/registry-turn-two-browser-native-20261203-e37b9f8.json)
 confirmed that a second browser waits before owner proof, then both original
 claims finalize without a duplicate dispatch or a charged failed claim. This
 is a local router guarantee; independent online writers need shared admission.
