@@ -123,6 +123,19 @@ pending; long-proof recovery, physical passkeys and online acceptance are open.
 The signed-out entry offers **Sign up**, **Log in** and account-address login. It has
 no Overview menu. **Demo tools** opens Audit or Settings without authentication.
 After verified creation/opening, the app shows **Passport account → Balances**.
+If the sponsor loses an activation response after deployment, the account flow
+checks the original ACC. A confirmed activation continues without another send;
+otherwise the deployed passkey record stays available. **Log in** with the same
+passkey checks that ACC and continues after confirmed activation. A durable marker
+prevents another activation submit while the first outcome remains unknown.
+Activity treats a failed post-deployment creation as uncertain. Keep its browser
+data and passkey; a new
+**Sign up** creates a different ACC.
+The local name sponsor has one wallet and one prepared-claim lane. Two browsers
+can hold separate ACCs, but the second name quote waits while the first claim is
+live. A later quote request safely archives the first journal only after its
+prepared transaction is proved expired and unsent, or its exact success and
+name/ACC binding are canonically confirmed. Unknown sends remain occupied.
 
 Four workspace groups remain: **Passport account**, **Midnight wallet**, **Audit** and
 **Settings**. The header's **Midnight Passport home** link returns to login before an

@@ -10,32 +10,16 @@ import {
 } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { Readable } from 'node:stream';
+import { selectedProver } from './claim-owner-prover.mjs';
 
 const app = new URL('../../apps/passport-dapp/', import.meta.url);
 const load = (name) => import(import.meta.resolve(name, new URL('package.json', app).href));
-const compatibilityProver = 'http://127.0.0.1:16320';
 const maximumProofRequest = 64 * 1024 * 1024;
 const routes = {
   '/owner-artifact/bzkir': 'zkir/create_domain.bzkir',
   '/owner-artifact/prover': 'keys/create_domain.prover',
   '/owner-artifact/verifier': 'keys/create_domain.verifier',
 };
-
-function selectedProver(profile, configured) {
-  if (profile === 'standalone-0.35') {
-    assert.ok(!configured || configured === compatibilityProver);
-    return compatibilityProver;
-  }
-  assert.equal(profile, 'standalone-0.36.1');
-  assert.ok(configured);
-  const url = new URL(configured);
-  assert.equal(url.protocol, 'http:');
-  assert.equal(url.hostname, '127.0.0.1');
-  assert.match(url.port, /^[1-9][0-9]{0,4}$/);
-  assert.equal(url.pathname, '/');
-  assert.ok(!url.username && !url.password && !url.search && !url.hash);
-  return url.origin;
-}
 
 async function relayProof(request, response, origin, endpoint) {
   const size = Number(request.headers['content-length']);
@@ -162,7 +146,7 @@ export async function startDemoOwnerBundle(
 ) {
   const profile = input.registryProfile ?? 'standalone-0.35';
   assert.ok(profile === 'standalone-0.35' || profile === 'standalone-0.36.1');
-  const endpoint = selectedProver(profile, input.proverUrl);
+  const endpoint = selectedProver(profile, input.proverUrl, input.candidateBinding);
   const demo = new URL(origin);
   assert.equal(demo.origin, origin);
   assert.equal(demo.protocol, 'http:');

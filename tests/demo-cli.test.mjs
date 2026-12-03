@@ -10,6 +10,7 @@ import {
   claimJournalDirectory,
   parseArgs as parseMidnamesArgs,
 } from '../scripts/midnames-local-demo.mjs';
+import { selectedProver } from '../examples/midnames-local/claim-owner-prover.mjs';
 import binding from '../packages/contract/acc-binding-v2.generated.json' with { type: 'json' };
 
 test('demo CLI chooses up by default and parses explicit setup options', () => {
@@ -83,6 +84,17 @@ test('local Midnames candidate profile requires an explicit asset selection', ()
   assert.equal(stable, '/tmp/demo/claim-journal-stable-candidate-foo');
   assert.equal(candidate, '/tmp/demo/claim-journal-candidate-foo');
   assert.notEqual(stable, candidate);
+});
+
+test('local claim owner proof uses only the pinned prover for its profile', () => {
+  assert.equal(selectedProver('standalone-0.35'), 'http://127.0.0.1:16320');
+  assert.equal(
+    selectedProver('standalone-0.35', 'http://127.0.0.1:6300', true),
+    'http://127.0.0.1:6300',
+  );
+  assert.throws(() => selectedProver('standalone-0.35', 'http://127.0.0.1:6300'));
+  assert.throws(() => selectedProver('standalone-0.35', 'http://127.0.0.1:16320', true));
+  assert.throws(() => selectedProver('standalone-0.35', 'http://127.0.0.1:9999', true));
 });
 
 test('demo fund command sends a pinned authenticated request with the caller idempotency key', async () => {

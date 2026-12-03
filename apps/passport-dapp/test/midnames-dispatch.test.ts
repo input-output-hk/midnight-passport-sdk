@@ -19,6 +19,8 @@ import { openClaimDispatch } from '../../../examples/midnames-local/claim-dispat
 import { createClaimSponsorHandler } from '../../../examples/midnames-local/claim-sponsor-http.mts';
 import {
   claimBalanceTtl,
+  claimCompletedArchivePath,
+  claimRetiredArchivePath,
   createClaimPreparationJournal,
 } from '../../../examples/midnames-local/claim-preparation.mts';
 import { createOnce } from '../../../examples/midnames-local/create-once.mts';
@@ -341,6 +343,198 @@ const original: ClaimReceipt = {
     sha256: createHash('sha256').update(bytes).digest('hex'),
   },
 };
+
+for (const mode of ['expired-unsent', 'confirmed-success'] as const) {
+  test(`another browser receives a quote after the ${mode} original is safely archived`, async (t) => {
+    const parent = realpathSync(mkdtempSync(join(tmpdir(), 'midnames-next-user-')));
+    t.after(() => rmSync(parent, { recursive: true, force: true }));
+    const root = join(parent, 'claim-journal');
+    mkdirSync(root, { mode: 0o700 });
+    const quote = claimQuote({
+      ...claimDestination(original),
+      id: 'a1'.repeat(32),
+      sponsorAddress: 'a2'.repeat(32),
+      sponsorPaymentAddress: 'a3'.repeat(32),
+      registryPayee: 'a4'.repeat(32),
+      night: '1',
+      maximumDust: '10000',
+      expiresAt: Date.now() + (mode === 'expired-unsent' ? -1000 : 240_000),
+    });
+    const digest = await claimQuoteDigest(quote);
+    const retained = { ...original, quoteSha256: digest };
+    const intent = {
+      quoteId: quote.id,
+      digest,
+      ownerCommitment: original.ownerCommitment,
+      proofSha256: original.transaction.sha256,
+    };
+    createOnce(join(root, `quote-${quote.id}.json`), JSON.stringify(quote));
+    createOnce(
+      join(root, `quote-decision-${quote.id}.json`),
+      JSON.stringify({ kind: 'intent', ...intent }),
+    );
+    createOnce(join(root, 'claim-prepare-intent.json'), JSON.stringify(intent));
+    const dispatch = openClaimDispatch(root);
+    dispatch.retain(bytes, retained);
+    if (mode === 'confirmed-success')
+      createOnce(join(root, 'claim-dispatch-fence.json'), JSON.stringify(retained));
+    const second = claimDestination({
+      ...original,
+      accountAddress: 'ab'.repeat(32),
+      name: 'alice.night',
+    });
+    let retired = 0;
+    let confirmed = 0;
+    const next = claimQuote({
+      ...quote,
+      ...second,
+      id: 'b1'.repeat(32),
+      expiresAt: Date.now() + 240_000,
+    });
+    const prep = createClaimPreparationJournal(root, dispatch, {
+      async issue() {
+        return next;
+      },
+      async authorizeQuote() {},
+      async balance() {
+        assert.fail('A new quote must not spend.');
+      },
+      async retireExpiredUnsent(receipt) {
+        retired++;
+        assert.deepEqual(receipt, retained);
+        assert.equal(dispatch.hasFence(receipt), false);
+      },
+      async confirmIndexedSuccess(receipt) {
+        confirmed++;
+        assert.deepEqual(receipt, retained);
+        assert.equal(dispatch.hasFence(receipt), true);
+        return { finalizedHash: 'cd'.repeat(32) };
+      },
+    });
+    assert.deepEqual(await prep.issue(second), next);
+    assert.deepEqual([retired, confirmed], mode === 'expired-unsent' ? [1, 0] : [0, 1]);
+    const archive =
+      mode === 'expired-unsent'
+        ? claimRetiredArchivePath(root, retained)
+        : claimCompletedArchivePath(root, retained);
+    assert.deepEqual(openClaimDispatch(archive).preparedReceipt(), retained);
+    assert.equal(dispatch.preparedReceipt(), undefined);
+    assert.equal(existsSync(join(root, `quote-${quote.id}.json`)), false);
+    assert.deepEqual(
+      claimQuote(JSON.parse(readFileSync(join(archive, `quote-${quote.id}.json`), 'utf8'))),
+      quote,
+    );
+    assert.deepEqual(
+      (await prep.findPrepared({ quote, ownerCommitment: original.ownerCommitment }))?.receipt,
+      retained,
+    );
+  });
+}
+
+test('a second-browser quote cannot retire a journal during dispatch authorization', async (t) => {
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), 'midnames-quote-dispatch-race-')));
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  const root = join(parent, 'claim-journal');
+  mkdirSync(root, { mode: 0o700 });
+  const quote = claimQuote({
+    ...claimDestination(original),
+    id: 'a1'.repeat(32),
+    sponsorAddress: 'a2'.repeat(32),
+    sponsorPaymentAddress: 'a3'.repeat(32),
+    registryPayee: 'a4'.repeat(32),
+    night: '1',
+    maximumDust: '10000',
+    expiresAt: Date.now() - 1000,
+  });
+  const digest = await claimQuoteDigest(quote);
+  const retained = { ...original, quoteSha256: digest };
+  const intent = {
+    quoteId: quote.id,
+    digest,
+    ownerCommitment: original.ownerCommitment,
+    proofSha256: original.transaction.sha256,
+  };
+  createOnce(join(root, `quote-${quote.id}.json`), JSON.stringify(quote));
+  createOnce(
+    join(root, `quote-decision-${quote.id}.json`),
+    JSON.stringify({ kind: 'intent', ...intent }),
+  );
+  createOnce(join(root, 'claim-prepare-intent.json'), JSON.stringify(intent));
+  const journal = openClaimDispatch(root);
+  journal.retain(bytes, retained);
+  const next = claimQuote({ ...quote, id: 'b1'.repeat(32), expiresAt: Date.now() + 240_000 });
+  let entered = () => {};
+  const authorizing = new Promise<void>((resolve) => (entered = resolve));
+  let resume = () => {};
+  const released = new Promise<void>((resolve) => (resume = resolve));
+  let retired = 0;
+  let issued = 0;
+  let handler: ReturnType<typeof createClaimSponsorHandler>;
+  const server = createServer((request, response) => {
+    void handler(request, response).then(
+      (handled) => {
+        if (!handled) response.writeHead(404).end();
+      },
+      () => response.destroy(),
+    );
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(async () => new Promise<void>((resolve) => server.close(() => resolve())));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const origin = `http://127.0.0.1:${address.port}`;
+  handler = createClaimSponsorHandler(
+    origin,
+    root,
+    {
+      async authorize() {
+        entered();
+        await released;
+        throw new Error('Deliberate pre-submit refusal.');
+      },
+      async submit() {
+        assert.fail('The test must not submit.');
+      },
+    },
+    {
+      async issue() {
+        issued++;
+        return next;
+      },
+      async authorizeQuote() {},
+      async balance() {
+        assert.fail('A new quote must not spend.');
+      },
+      async retireExpiredUnsent(receipt) {
+        retired++;
+        assert.deepEqual(receipt, retained);
+      },
+    },
+  );
+  const post = (path: string, input: unknown) =>
+    fetch(origin + path, {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  const dispatch = post(claimDispatchPath, retained);
+  await authorizing;
+  assert.equal((await post(claimQuotePath, claimDestination(original))).status, 409);
+  assert.equal(retired, 0);
+  assert.equal(issued, 0);
+  assert.deepEqual(journal.preparedReceipt(), retained);
+  resume();
+  assert.equal((await dispatch).status, 409);
+  assert.equal(journal.hasFence(retained), false);
+  assert.deepEqual(await (await post(claimQuotePath, claimDestination(original))).json(), next);
+  assert.equal(retired, 1);
+  assert.equal(issued, 1);
+  assert.deepEqual(
+    openClaimDispatch(claimRetiredArchivePath(root, retained)).preparedReceipt(),
+    retained,
+  );
+});
 
 function fixture(t: { after(action: () => void): void }) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'midnames-dispatch-')));

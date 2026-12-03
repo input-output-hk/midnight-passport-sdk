@@ -19,6 +19,7 @@ import {
   claimStatusPath,
 } from '../../apps/passport-dapp/src/midnames/claim-preparation-transport.ts';
 import {
+  claimCompletedArchivePath,
   claimRetiredArchivePath,
   claimPrepareLimit,
   createClaimPreparationJournal,
@@ -58,7 +59,7 @@ export function createClaimSponsorHandler(
   const journal = openClaimDispatch(directory);
   const prep = preparation && createClaimPreparationJournal(directory, journal, preparation);
   let active = 0;
-  let retiring = false;
+  let exclusive = false;
   const isPreparation = (url: string | undefined) =>
     prep &&
     (url === claimQuotePath ||
@@ -80,15 +81,18 @@ export function createClaimSponsorHandler(
       response.writeHead(403).end();
       return true;
     }
-    const retire =
+    // Issuing a quote may archive the previous journal. Keep it exclusive with
+    // dispatch and preparation across the asynchronous indexed-state checks.
+    const needsExclusive =
+      request.url === claimQuotePath ||
       request.url === claimRetirePath ||
       request.url === claimRetireFailurePath ||
       request.url === claimRetireUnpreparedPath;
-    if (retiring || (retire && active > 0)) {
+    if (exclusive || (needsExclusive && active > 0)) {
       response.writeHead(409).end();
       return true;
     }
-    if (retire) retiring = true;
+    if (needsExclusive) exclusive = true;
     else active++;
     try {
       const input = await readJson(
@@ -127,6 +131,13 @@ export function createClaimSponsorHandler(
           if (JSON.stringify(archived) !== JSON.stringify(receipt))
             throw new Error('The retired local original differs.');
           sendJson(response, { status: 'retired' });
+        } else if (existsSync(claimCompletedArchivePath(directory, receipt))) {
+          const archived = openClaimDispatch(
+            claimCompletedArchivePath(directory, receipt),
+          ).preparedReceipt();
+          if (JSON.stringify(archived) !== JSON.stringify(receipt))
+            throw new Error('The completed local original differs.');
+          sendJson(response, { status: 'sent-or-unknown' });
         } else {
           throw new Error('The local sponsor has no matching prepared original.');
         }
@@ -156,7 +167,7 @@ export function createClaimSponsorHandler(
         )
         .end();
     } finally {
-      if (retire) retiring = false;
+      if (needsExclusive) exclusive = false;
       else active--;
     }
     return true;

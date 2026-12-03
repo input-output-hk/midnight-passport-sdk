@@ -48,6 +48,12 @@ accessible name; no additional SDK UI dependency is required. See the
   account controls and blocking consent are reused; successful account access
   opens Balances. It does not unlock a JubJub owner or connect a wallet. Other
   workspace navigation and unknown-intent guards remain independent.
+- After a deployed creation loses its activation response, the account flow
+  checks the same ACC and continues when activation is visible. An unresolved
+  attempt retains the pending record and is marked unknown in Activity; ordinary
+  **Log in** with the same passkey rechecks the original without resubmitting
+  an uncertain activation and finishes setup after confirmation. The entry button
+  stays **Log in**.
 - Passport account uses **Balances / Deposit / Withdraw** tabs, a shared open-ACC
   identity and one operation form at a time. Contract state is expandable; refresh
   and explicit shielded reads stay in Balances. Tab/keyboard/deep-link navigation
@@ -173,7 +179,12 @@ profile requires the observed Indexer v4 transaction protocol
 pin (`2001100` on both the shared Ledger 9 demo and the release-image isolated fixture).
 This is separate from the `/api/v4/graphql` endpoint version. Reviewing a
 valid quote retains the selected local `.night` name per registry, ACC, and
-credential. It restores that selection after reopening and keeps the setup pending until the original
+credential. It restores that selection after reopening. The local sponsor has
+one wallet and one prepared-claim lane. A second browser's
+quote cannot displace the first original. After exact expiry with no send, or
+canonical success with the same name/ACC binding, a new quote request archives
+the first journal and reopens that lane. Unknown sends retain the lane; issue #381
+tracks independent funded lanes for simultaneous preparations. The setup stays pending until the original
 transaction and current registry record match. It does not deploy another ACC
 or automatically send a claim. Availability and imported-receipt checks do not
 select a name; enter it again after a reload. The panel can save a standalone sponsor receipt.

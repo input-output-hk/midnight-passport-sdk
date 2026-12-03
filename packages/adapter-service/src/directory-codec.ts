@@ -23,6 +23,7 @@ const hintSchema = z.object({
     .array(z.string().regex(/^[0-9a-f]{384}$/))
     .max(16)
     .optional(),
+  activationAttempted: z.literal(true).optional(),
   policy: z.object({ rp_id_hash: hex(64).length(64), origin: hex(2048) }).optional(),
   status: z.enum(['deployed', 'active']),
 });
@@ -39,6 +40,7 @@ export function directoryHint(value: unknown): AccountHint {
     ...(hint.credentialId !== undefined && { credentialId: fromHex(hint.credentialId) }),
     ...(hint.salt !== undefined && { salt: fromHex(hint.salt) }),
     ...(hint.keyEntries !== undefined && { keyEntries: hint.keyEntries.map(fromHex) }),
+    ...(hint.activationAttempted && { activationAttempted: true as const }),
     ...(hint.policy !== undefined && {
       policy: { rp_id_hash: fromHex(hint.policy.rp_id_hash), origin: fromHex(hint.policy.origin) },
     }),

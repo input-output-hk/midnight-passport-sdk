@@ -68,6 +68,7 @@ export function isJubjubHint(hint: AccountHint): hint is JubjubHint {
     hint.credentialId instanceof Uint8Array &&
     (hint.salt === undefined || hint.salt.length === 32) &&
     (entries === undefined || validEntries) &&
+    (!hint.activationAttempted || hint.status === 'deployed') &&
     (hint.status !== 'deployed' || (hint.salt?.length === 32 && validEntries))
   );
 }

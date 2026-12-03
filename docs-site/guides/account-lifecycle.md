@@ -14,6 +14,13 @@ A synced passkey may be available on a replacement device **if its provider rest
 
 Keep the ACC address, network, binding, original operation IDs, and public receipt during an interrupted create or removal. Do not create a replacement account or replay a pending enrollment just because the UI lost its local state. [Durability](/guides/durability) describes reconciliation.
 
+For PRF-derived JubJub activation, the directory records an attempted activation
+before the first submit. If the submit response is lost, a later `openAccount`
+reads the same ACC and continues only after activation is visible. It does not
+submit another activation while the original outcome is unknown. A duplicate
+attempted-marker write is refused, so two concurrent opens cannot both claim
+permission to send.
+
 ## Inspect recovery state in a source build
 
 `@input-output-hk/mn-passport-account/recovery` provides the read-only

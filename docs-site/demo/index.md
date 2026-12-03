@@ -63,7 +63,12 @@ An expired preparation that the sponsor verifies was never sent can be archived
 before a fresh quote. Keep the original receipt until the indexed transaction
 and registry binding agree. The reference sponsor holds one original at a time:
 a different account receives a busy message at quote time, before the naming
-proof. Reconcile the existing original instead of clearing site data.
+proof. On the next quote request, the sponsor can archive an expired unsent
+original or an exact canonically confirmed success and then serve the next
+account. An uncertain original still occupies the wallet. Two browsers can use
+separate ACCs, but overlapping claim preparations need independent funded sponsor
+lanes ([issue #381](https://github.com/input-output-hk/midnight-passport-sdk/issues/381)).
+Do not clear either browser's site data or the sponsor journal.
 An expired quote with no prepared transaction or send fence can be retired by
 the local sponsor when you choose **Continue registration**. The sponsor archives
 an existing balance intent or records a durable refusal if the prepare request
@@ -84,5 +89,10 @@ before this demo enables online naming.
 
 
 The signed-out screen provides **Sign up** and **Log in**. After account access, use Passport account → Balances / Deposit / Withdraw; the separate Midnight wallet, Audit, and Settings workspaces have their own navigation. The demo shows **Powered by Lace** attribution for its Lace-inspired wallet and passkey experience. Lace remains a separate wallet/host with its own provider policy; this demo does not claim full Lace compatibility.
+
+If an activation submit loses its response, **Log in** with the same passkey
+checks the original ACC. A durable marker prevents another activation send while
+the first outcome is unknown. Keep that passkey and account record; use
+**Sign up** only to create a different ACC.
 
 After the services are healthy, follow [guided scenarios](/demo/scenarios). [Signing and Activity](/demo/signing-activity) explains which behavior comes from the demo and how it records unknown outcomes. For reusable ports and exports, use [Packages and API](/packages/).

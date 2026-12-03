@@ -27,7 +27,7 @@ async function request(path: string, input: unknown): Promise<unknown> {
   if (response.status === 202 || response.status === 404) return undefined;
   if (path === claimQuotePath && response.status === 423)
     throw new ClaimSponsorBusy(
-      'The local sponsor has an unresolved original claim. This quote request did not prepare or send a new claim. Preserve any earlier receipt and reconcile it before requesting another quote.',
+      'The local sponsor has an unresolved original claim, possibly in another browser. This quote request did not prepare or send a new claim. Finish or safely retire that original in its browser, then continue registration here.',
     );
   if ((path === claimPreparePath || path === claimPreparedPath) && response.status === 412)
     throw new ClaimPreIntentRefusal('The sponsor refused this quote before preparation began.');

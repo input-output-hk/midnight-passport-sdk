@@ -268,6 +268,13 @@ After an indeterminate submit error, inspect the live ACC and recipient before t
 The signed-out entry offers **Sign up** and **Log in**. There is no Overview
 navigation item. Home returns an already-open account to **Balances** without
 requesting credentials or resetting its state; in a fresh document it opens login.
+If the activation submission loses its response, account creation checks the
+original ACC for a confirmed device before reporting failure. A failed setup
+after deployment keeps its passkey, ACC address and activation salt; **Log in**
+with that passkey reads the same account and finishes confirmed activation or
+sealed-key publication. A durable activation-attempt marker prevents a second
+submit while the original is unconfirmed; **Log in** keeps checking that original.
+Do not select **Sign up** to repair that account.
 All four multi-page workspaces use consistent page links in a persistent left rail.
 Midnight wallet separates Built-in wallet and Lace Wallet. Audit separates Event log,
 Requests & responses and Export JSON. Content and navigation scroll independently;
@@ -1001,7 +1008,8 @@ finalized one mixed payment and recovered a second after its deposit proof was
 interrupted. This remains a provisional local route; fresh candidate funding,
 physical passkey, online and installed-package support remain open.
 The candidate ACC and standalone name claims prove through the shared Ledger 9
-release prover on port 6300. Candidate mode does not start or reconcile the
+release prover on port 6300; the claim sponsor and owner-proof relay check that
+same route at startup. Candidate mode does not start or reconcile the
 stable demo's separate Compact 0.35 compatibility prover on port 16320; its
 recorded container and the shared stack's volumes stay untouched.
 The [local candidate claim receipt](../examples/midnames-local/evidence/candidate-acc-combined-local-claim-20261122.json)
@@ -1296,7 +1304,13 @@ shows **Register a .night name** on the Passport account's Balances page after
 creation or passkey-based opening. Reviewing a valid quote for the already
 deployed ACC retains the selected `.night` name per registry, ACC, and
 credential. It restores that choice after reopening with the same credential
-and reconciles a retained original receipt. If the user has not chosen a name,
+and reconciles a retained original receipt. Two browser sessions may stay open,
+but the local single-wallet sponsor admits
+one prepared claim at a time. A second account's quote is refused without
+sending or preparing anything while the original is live. The next quote request
+can safely archive an expired unsent original or a canonically confirmed success;
+an uncertain original keeps its lane. Independent funded lanes for overlapping
+preparations are tracked in issue #381. If the user has not chosen a name,
 **Suggest a local .night name** or **Continue registration** with the field empty
 fills a random `demo-<24 hex characters>.night` candidate only
 after checking for an earlier selection under that credential. It does not

@@ -48,6 +48,33 @@ test('a refused withdrawal cannot borrow an imported blocked intent without its 
   assert.equal(operation.references.intentId, undefined);
 });
 
+test('a failed creation after deployment is unknown and keeps its original flow', () => {
+  const log = new EventLog(() => 1000);
+  const run = log.start('create');
+  log.event({
+    id: 'deploy-1',
+    flowId: 'original-flow',
+    step: 'deploy',
+    phase: 'end',
+    at: 1000,
+    clock: 'client',
+  });
+  log.fail({ code: 'InternalError', message: 'sponsor failed', hint: 'generic' });
+  const operation = operationForRun(log, run, 1000);
+  assert.equal(operation.phase, 'unknown');
+  assert.equal(operation.references.flowId, 'original-flow');
+  const beforeDeploy = log.start('create');
+  log.fail({ code: 'UnsupportedAuthenticator', message: 'no PRF', hint: 'use a PRF passkey' });
+  assert.equal(operationForRun(log, beforeDeploy, 1000).phase, 'failed');
+  const login = log.start('open');
+  log.fail({
+    code: 'MutationUnsettled',
+    message: 'activation not yet visible',
+    hint: 'check later',
+  });
+  assert.equal(operationForRun(log, login, 1000).phase, 'unknown');
+});
+
 test('unknown issue, spend and revoke keep their controller begin identity despite foreign updates', () => {
   for (const [action, phase] of [
     ['startSession', 'authorizing'],

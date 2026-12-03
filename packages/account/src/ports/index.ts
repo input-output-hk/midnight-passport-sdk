@@ -353,6 +353,8 @@ export interface AccountHint {
   readonly salt?: Uint8Array;
   /** Sealed device entries retained until a deployed JubJub account has appended them on chain. */
   readonly keyEntries?: readonly Uint8Array[];
+  /** Durable fence set before the first JubJub activation submit. An unbooted ACC is read-only while set. */
+  readonly activationAttempted?: true;
   readonly status: 'deployed' | 'active';
 }
 /** Proof that the writer holds the hint's device key, over a challenge that binds the hint. */
