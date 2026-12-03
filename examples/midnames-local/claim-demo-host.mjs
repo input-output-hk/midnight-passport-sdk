@@ -363,7 +363,25 @@ try {
   process.once('SIGTERM', () => stop.abort());
   await new Promise((done) => stop.signal.addEventListener('abort', done, { once: true }));
 } finally {
-  if (server?.listening) await new Promise((done) => server.close(done));
-  await owner?.close();
-  await wallet.wallet.stop();
+  const failures = [];
+  if (server?.listening) {
+    try {
+      await new Promise((done, reject) =>
+        server.close((error) => (error ? reject(error) : done(undefined))),
+      );
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  try {
+    await owner?.close();
+  } catch (error) {
+    failures.push(error);
+  }
+  try {
+    await wallet.wallet.stop();
+  } catch (error) {
+    failures.push(error);
+  }
+  if (failures.length) throw new AggregateError(failures, 'Claim host shutdown was incomplete.');
 }

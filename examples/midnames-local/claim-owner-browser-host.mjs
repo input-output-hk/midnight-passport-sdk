@@ -144,6 +144,7 @@ export async function startDemoOwnerBundle(
   publicContext,
   origin = 'http://localhost:5173',
   port = 0,
+  onStage = () => {},
 ) {
   const profile = input.registryProfile ?? 'standalone-0.35';
   assert.ok(profile === 'standalone-0.35' || profile === 'standalone-0.36.1');
@@ -163,6 +164,7 @@ export async function startDemoOwnerBundle(
   ]);
   const root = mkdtempSync(join(dirname(input.modulePath), 'demo-owner-'));
   try {
+    onStage(root);
     stageOwnerSources(input, root);
     const { networkId, registryAddress, sponsorAddress, indexerUrl, indexerWsUrl, walletKeys } =
       publicContext;
