@@ -10,11 +10,13 @@ import type {
   WitnessesModule,
   SignerModule,
   ProofProviderModule,
+  ProofFactoryModule,
   LedgerModule,
   ZkConfigModule,
   DeployBuilder,
   ProtocolModule,
 } from './reference-runtime.ts';
+import { limitedProvingProvider } from './proof-capacity.ts';
 import { z } from 'zod';
 const networkModule = z.object({
   CONFIG: z.object({
@@ -186,15 +188,33 @@ export async function loadReferenceModules(config: ServiceConfig) {
   // here and nowhere else; it is never logged or returned.
   // A registry over the account bundle only: delegated proving serves the binding's circuits.
   const registry = await zkConfig.nodeZkConfigRegistry(config.artefactDir);
-  const proving = proofProvider.httpClientProvingProvider(config.proofServerUri, registry);
+  const alternateAssets =
+    config.artefactDir !== join(config.contractDir, 'contracts/managed/account');
+  const baseProving = proofProvider.httpClientProvingProvider(config.proofServerUri, registry);
+  const proving = alternateAssets ? limitedProvingProvider(baseProving) : baseProving;
   const { providers: walletProviders } = await setup.setupWallet(config.sponsorSeed);
-  const providers = selectedAccountProviders(
+  const selectedProviders = selectedAccountProviders(
     config,
     walletProviders,
     registry,
     zkConfig,
     proofProvider,
   );
+  // The reference high-level provider creates its own unbounded circuit client.
+  // Candidate wave deployment must use the SAME bounded low-level provider as
+  // the service's direct proof and host-mutation paths.
+  const providers = alternateAssets
+    ? {
+        ...selectedProviders,
+        proofProvider: (
+          await loadReferenceModule<ProofFactoryModule>(pkg('@midnight-ntwrk/midnight-js-types'), [
+            'createProofProviderFromHandlers',
+          ])
+        ).createProofProviderFromHandlers({
+          currentEra: (tx) => tx.prove(proving, ledger.CostModel.initialCostModel()),
+        }),
+      }
+    : selectedProviders;
 
   const contracts = await loadReferenceModule<DeployBuilder>(
     pkg('@midnight-ntwrk/midnight-js-contracts'),
