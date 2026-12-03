@@ -154,6 +154,7 @@ let server;
 try {
   await walletModule.syncWallet(wallet, 'local Midnames claim sponsor');
   const providers = await walletModule.createProviders(wallet);
+  console.log('claim-demo-host: wallet providers ready.');
   const sponsorPaymentAddress = hex(walletModule.userAddressBytes(wallet));
   // The registry stores this as the domain owner and future subdomain payee.
   // Use an address actually controlled by the dedicated local sponsor wallet.
@@ -206,6 +207,7 @@ try {
     await confirmSuccess(receipt);
     return true;
   });
+  console.log('claim-demo-host: existing claim journals checked.');
   async function live(destination) {
     const selected = claimDestination(destination);
     if (selected.registryAddress !== registryAddress)
@@ -260,6 +262,7 @@ try {
     origin,
     ownerPort,
   );
+  console.log('claim-demo-host: owner proof bundle ready.');
   const handler = createClaimSponsorHandler(
     origin,
     journalDir,

@@ -652,7 +652,7 @@ async function startClaimHost(options, claim, env, lane) {
     await new Promise((done, reject) => {
       const timer = setTimeout(
         () => reject(new Error('Claim host did not become ready.')),
-        180_000,
+        360_000,
       );
       /** @param {Error|undefined} error */
       const finish = (error) => {
