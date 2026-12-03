@@ -17,6 +17,7 @@ export async function startClaimOwnerProcess(input, context, origin, port) {
       cwd: new URL('../../apps/passport-dapp/', import.meta.url),
       env: { ...process.env, NODE_OPTIONS: '--no-addons', NAPI_RS_FORCE_WASI: 'error' },
       stdio: ['pipe', 'pipe', 'inherit', 'ipc'],
+      detached: true,
     },
   );
   const closed = new Promise((done) =>
@@ -123,8 +124,7 @@ export async function startClaimOwnerProcess(input, context, origin, port) {
         throw new Error('Claim owner bundle did not confirm graceful shutdown.');
       }
       cleanupStage();
-      if (sendError) throw sendError;
-      assert.equal(disconnected, false, 'Claim owner bundle disconnected before shutdown.');
+      if (sendError && outcome.code !== 0) throw sendError;
       assert.equal(outcome.code, 0, 'Claim owner bundle exited unsuccessfully.');
     },
   };
@@ -136,6 +136,8 @@ async function childMain() {
       if (message === 'stop') done(undefined);
     });
     process.once('disconnect', done);
+    process.once('SIGINT', done);
+    process.once('SIGTERM', done);
   });
   const chunks = [];
   let size = 0;

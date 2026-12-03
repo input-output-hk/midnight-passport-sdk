@@ -338,12 +338,22 @@ curl -sf http://127.0.0.1:8787/config >/dev/null 2>&1 || {
 
 echo "prototype-up: starting the dapp at http://localhost:5173 (Ctrl-C stops the dapp, the service and the localnet)"
 cd "$root"
+dapp_command=(pnpm prototype:dapp)
+if [ "${PASSPORT_DEDICATED_RELEASE_PROVER:-0}" = 1 ]; then
+  [ "${PASSPORT_CANDIDATE_LOCAL:-0}" = 1 ] || {
+    echo "prototype-up: the dedicated release prover needs the candidate local profile." >&2
+    exit 2
+  }
+  # Vite/Rolldown is the only process that needs WASI. Keep the service's
+  # native wallet add-ons and sponsor process on their normal runtime.
+  dapp_command=(env NODE_OPTIONS=--no-addons NAPI_RS_FORCE_WASI=error pnpm prototype:dapp)
+fi
 if [ "$stack" = shared-ledger9 ]; then
   # A signal to this launcher interrupts wait, so cleanup can stop the page
   # before asking the direct service child to drain and exit successfully.
-  pnpm prototype:dapp &
+  "${dapp_command[@]}" &
   dapp=$!
   wait "$dapp"
 else
-  pnpm prototype:dapp
+  "${dapp_command[@]}"
 fi
