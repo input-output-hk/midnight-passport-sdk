@@ -346,7 +346,10 @@ online acceptance.
 The optional two-lane claim sponsor routes separate browser profiles to
 separate funded wallets and journals. Assignment is sticky across restart;
 unknown originals never migrate between lanes. Two-browser routing tests pass,
-while funded overlapping native registration remains open in #381.
+and a lost first quote response can release its lane after all quotes expire
+only when the sponsor journal contains no original. Prepared or unknown work
+retains its lane. The tests are synthetic; funded overlapping native
+registration remains open in #381.
 
 On the current shared Ledger 9 profile, the retained Compact 0.35 NIGHT
 deposit transcript overclaimed deleted-byte gas credit. The node rejected the

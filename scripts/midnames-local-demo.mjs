@@ -667,6 +667,7 @@ async function startClaimLaneProxy(options, claim, env) {
     join(root, 'examples/midnames-local/claim-lane-proxy-main.mjs'),
     options.stateDir,
     claim.registryAddress,
+    options.candidateAssets ? 'candidate' : 'stable',
   ];
   const child = spawn('node', args, {
     cwd: join(root, 'apps/passport-dapp'),

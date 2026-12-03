@@ -1029,8 +1029,11 @@ For two overlapping local registrations, the source preview accepts
 `--claim-lanes 2` after provisioning two separate candidate claim sponsors.
 The localhost router binds each account to one funded wallet, private journal
 and owner-proof host. Its HttpOnly browser cookie is required for subsequent
-claim and recovery requests; losing it does not select a new wallet. This is
-not yet a funded two-browser native acceptance result; see #381 and the
+claim and recovery requests; losing it does not select a new wallet. A lost
+first-quote response can release its lane after every quote expires, only if
+the private sponsor journal proves no preparation or dispatch began. A prepared
+or uncertain original keeps its lane for reconciliation. This is not yet a
+funded two-browser native acceptance result; see #381 and the
 [operator setup](../examples/midnames-local/README.md#register-a-name-and-fund-a-passport-account).
 The [local candidate claim receipt](../examples/midnames-local/evidence/candidate-acc-combined-local-claim-20261122.json)
 records a same-profile synthetic account creation and paid name claim across

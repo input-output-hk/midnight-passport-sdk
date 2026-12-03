@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -96,7 +96,7 @@ test('foreign browsers cannot read an original or take over an assigned lane', (
   );
   assert.throws(
     () => routing.route(claimQuotePath, destination(accounts[0], 'alice.night')),
-    /other account claim lane/,
+    /cookie is missing/,
   );
   assert.throws(
     () =>
@@ -135,6 +135,84 @@ test('a refused or invalid first quote releases capacity without creating a wall
   assert.equal(next.lane.id, 'alice');
   next.completeQuote(quote(accounts[1], 'bob.night'));
   assert.equal(readdirSync(root).length, 1);
+});
+
+test('a lost first quote response releases its lane only after all quotes expire without an original', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'passport-claim-lost-quote-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const journal = join(root, 'alice', 'claim-journal');
+  mkdirSync(journal, { mode: 0o700, recursive: true });
+  const configured = [
+    { ...lanes[0], journalDirectory: journal },
+    { ...lanes[1], journalDirectory: join(root, 'bob', 'claim-journal') },
+  ];
+  const routing = createClaimLaneRouting(root, registryAddress, configured);
+  const first = routing.route(claimQuotePath, destination(accounts[0], 'alice.night'));
+  const issued = { ...quote(accounts[0], 'alice.night'), expiresAt: Date.now() + 100 };
+  writeFileSync(join(journal, `quote-${issued.id}.json`), JSON.stringify(issued), { mode: 0o600 });
+  const firstCookie = first.completeQuote(issued); // The response and cookie never reach the browser.
+  assert.throws(
+    () => routing.route(claimQuotePath, destination(accounts[0], 'alice.night')),
+    /cookie is missing/,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  const later = { ...issued, id: 'b3'.repeat(32), expiresAt: Date.now() + 100 };
+  writeFileSync(join(journal, `quote-${later.id}.json`), JSON.stringify(later), { mode: 0o600 });
+  assert.throws(
+    () => routing.route(claimQuotePath, destination(accounts[0], 'alice.night')),
+    /cookie is missing/,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  const inFlight = routing.route(
+    claimQuotePath,
+    destination(accounts[0], 'alice.night'),
+    token(firstCookie),
+  );
+  assert.throws(
+    () => routing.route(claimQuotePath, destination(accounts[0], 'alice.night')),
+    /cookie is missing/,
+  );
+  inFlight.release();
+  const recovered = routing.route(claimQuotePath, destination(accounts[0], 'alice.night'));
+  assert.equal(recovered.lane.id, 'alice');
+  recovered.cancelQuote();
+  assert.equal(
+    readdirSync(root).filter((entry) => entry.startsWith('claim-lane-assignment-retired-')).length,
+    1,
+  );
+  assert.equal(
+    createClaimLaneRouting(root, registryAddress, configured).route(
+      claimQuotePath,
+      destination(accounts[1], 'bob.night'),
+    ).lane.id,
+    'alice',
+  );
+});
+
+test('an expired quote never releases a lane after preparation has begun', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'passport-claim-retained-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const journal = join(root, 'alice', 'claim-journal');
+  mkdirSync(journal, { mode: 0o700, recursive: true });
+  const configured = [
+    { ...lanes[0], journalDirectory: journal },
+    { ...lanes[1], journalDirectory: join(root, 'bob', 'claim-journal') },
+  ];
+  const routing = createClaimLaneRouting(root, registryAddress, configured);
+  const first = routing.route(claimQuotePath, destination(accounts[0], 'alice.night'));
+  const issued = { ...quote(accounts[0], 'alice.night'), expiresAt: Date.now() + 100 };
+  writeFileSync(join(journal, `quote-${issued.id}.json`), JSON.stringify(issued), { mode: 0o600 });
+  first.completeQuote(issued);
+  writeFileSync(join(journal, 'claim-prepare-intent.json'), '{}', { mode: 0o600 });
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.throws(
+    () => routing.route(claimQuotePath, destination(accounts[0], 'alice.night')),
+    /cookie is missing/,
+  );
+  assert.equal(
+    readdirSync(root).filter((entry) => entry.startsWith('claim-lane-assignment-retired-')).length,
+    0,
+  );
 });
 
 const listen = async (server) => {

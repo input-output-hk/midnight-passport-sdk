@@ -60,7 +60,7 @@ export function createClaimLaneProxy(
         return;
       }
       let payload: Buffer | undefined;
-      let routed: ReturnType<typeof routing.route>;
+      let routed: ReturnType<typeof routing.route> | { lane: ClaimLane };
       try {
         if (isClaim) {
           if (incoming.headers['content-type'] !== 'application/json')
@@ -87,11 +87,19 @@ export function createClaimLaneProxy(
       } catch (error) {
         if (
           error instanceof Error &&
-          error.message === 'No independent claim sponsor is available.'
+          (error.message === 'No independent claim sponsor is available.' ||
+            error.message === 'Claim lane cookie is missing for this account.')
         ) {
           outgoing
             .writeHead(423, { 'cache-control': 'no-store', 'content-type': 'application/json' })
-            .end(JSON.stringify({ code: 'ClaimLaneCapacity' }));
+            .end(
+              JSON.stringify({
+                code:
+                  error.message === 'No independent claim sponsor is available.'
+                    ? 'ClaimLaneCapacity'
+                    : 'ClaimLaneCookieMissing',
+              }),
+            );
         } else send(outgoing, 403);
         return;
       }
@@ -99,6 +107,7 @@ export function createClaimLaneProxy(
         'completeQuote' in routed && routed.completeQuote && routed.cancelQuote
           ? { completeQuote: routed.completeQuote, cancelQuote: routed.cancelQuote }
           : undefined;
+      if ('release' in routed && routed.release) outgoing.once('close', routed.release);
       outgoing.setHeader('cache-control', 'no-store');
       const upstream = httpRequest(
         {

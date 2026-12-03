@@ -1,6 +1,15 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  lstatSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+} from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import {
   claimDestination,
   claimQuote,
@@ -19,6 +28,7 @@ import {
 } from '../../apps/passport-dapp/src/midnames/claim-preparation-transport.ts';
 import { claimDispatchPath } from '../../apps/passport-dapp/src/midnames/claim-dispatch.ts';
 import { createOnce } from './create-once.mts';
+import { readClaimRecord } from './claim-dispatch.mts';
 
 const cookieName = (registryAddress: string) => `passport_claim_lane_${registryAddress}`;
 const assignmentName = /^claim-lane-assignment-([0-9a-f]{64})\.json$/;
@@ -29,6 +39,8 @@ export interface ClaimLane {
   readonly id: string;
   readonly sponsorPort: number;
   readonly ownerPort: number;
+  /** Private journal that proves an expired, unprepared quote can release this lane. */
+  readonly journalDirectory?: string;
 }
 
 interface Assignment {
@@ -38,6 +50,7 @@ interface Assignment {
   readonly accountAddress: string;
   readonly laneId: string;
   readonly tokenSha256: string;
+  readonly quoteExpiresAt: number;
 }
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -61,11 +74,58 @@ function checkedAssignment(value: unknown, file: string, registryAddress: string
     !/^[a-z0-9][a-z0-9-]{0,39}$/.test(record.laneId) ||
     typeof record.tokenSha256 !== 'string' ||
     !tokenFormat.test(record.tokenSha256) ||
+    typeof record.quoteExpiresAt !== 'number' ||
+    !Number.isSafeInteger(record.quoteExpiresAt) ||
+    record.quoteExpiresAt <= 0 ||
     Object.keys(record).sort().join(',') !==
-      'accountAddress,laneId,networkId,registryAddress,tokenSha256,version'
+      'accountAddress,laneId,networkId,quoteExpiresAt,registryAddress,tokenSha256,version'
   )
     throw new Error('Invalid claim lane assignment.');
   return record as unknown as Assignment;
+}
+
+/** Fail closed unless every sponsor quote is expired and no preparation began. */
+function quoteOnlyJournal(assignment: Assignment, lane: ClaimLane): boolean {
+  if (!lane.journalDirectory || Date.now() <= assignment.quoteExpiresAt) return false;
+  const stat = lstatSync(lane.journalDirectory);
+  if (!stat.isDirectory() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0)
+    throw new Error('Unsafe claim lane journal.');
+  if (process.getuid && stat.uid !== process.getuid())
+    throw new Error('Claim lane journal owner differs.');
+  const entries = readdirSync(lane.journalDirectory);
+  if (!entries.length || entries.length > 256) return false;
+  let quotes = 0;
+  for (const entry of entries) {
+    if (/^quote-[0-9a-f]{64}\.json$/.test(entry)) {
+      const observed = claimQuote(readClaimRecord(join(lane.journalDirectory, entry), 8192));
+      if (
+        observed.accountAddress !== assignment.accountAddress ||
+        observed.registryAddress !== assignment.registryAddress ||
+        observed.expiresAt >= Date.now()
+      )
+        return false;
+      quotes++;
+    } else if (!/^quote-(?:decision|unprepared-retired)-[0-9a-f]{64}\.json$/.test(entry)) {
+      return false;
+    }
+  }
+  return quotes > 0;
+}
+
+function retireQuoteOnlyAssignment(directory: string, assignment: Assignment): void {
+  const source = assignmentPath(directory, assignment.accountAddress);
+  const archived = join(
+    directory,
+    `claim-lane-assignment-retired-${digest(assignment.accountAddress)}-${randomBytes(8).toString('hex')}.json`,
+  );
+  if (existsSync(archived)) throw new Error('Claim lane archive collision.');
+  renameSync(source, archived);
+  const parent = openSync(directory, 'r');
+  try {
+    fsyncSync(parent);
+  } finally {
+    closeSync(parent);
+  }
 }
 
 function cookieToken(header: string | undefined, registryAddress: string) {
@@ -118,6 +178,11 @@ export function createClaimLaneRouting(
     lanes.some(
       (lane) =>
         !/^[a-z0-9][a-z0-9-]{0,39}$/.test(lane.id) ||
+        (lane.journalDirectory !== undefined &&
+          (dirname(lane.journalDirectory) !== join(directory, lane.id) ||
+            !['claim-journal', 'claim-journal-candidate'].includes(
+              basename(lane.journalDirectory),
+            ))) ||
         ![lane.ownerPort, lane.sponsorPort].every(
           (port) => Number.isInteger(port) && port > 0 && port < 65536 && port !== 5173,
         ),
@@ -131,6 +196,7 @@ export function createClaimLaneRouting(
   const byLane = new Set<string>();
   const pendingAccounts = new Set<string>();
   const pendingLanes = new Set<string>();
+  const activeLanes = new Map<string, number>();
   const entries = readdirSync(directory).filter((entry) => assignmentName.test(entry));
   if (entries.length > laneLimit) throw new Error('Too many claim lane assignments.');
   for (const entry of entries) {
@@ -155,6 +221,15 @@ export function createClaimLaneRouting(
       throw new Error('Claim registry differs from the lane configuration.');
     const token = cookieToken(cookie, registryAddress);
     let assignment = byAccount.get(request.accountAddress);
+    if (assignment && path === claimQuotePath && !token) {
+      const lane = lanes.find((candidate) => candidate.id === assignment?.laneId);
+      if (lane && !activeLanes.has(lane.id) && quoteOnlyJournal(assignment, lane)) {
+        retireQuoteOnlyAssignment(directory, assignment);
+        byAccount.delete(request.accountAddress);
+        byLane.delete(lane.id);
+        assignment = undefined;
+      }
+    }
     if (!assignment) {
       if (path !== claimQuotePath || token)
         throw new Error('This browser has no claim lane for that account.');
@@ -183,6 +258,8 @@ export function createClaimLaneRouting(
             const issued = claimQuote(raw);
             if (!matchesDestination(issued, request))
               throw new Error('The sponsor quote changed the requested account or name.');
+            if (issued.expiresAt <= Date.now())
+              throw new Error('The sponsor quote has already expired.');
             const record: Assignment = {
               version: 1,
               networkId: 'undeployed',
@@ -190,6 +267,7 @@ export function createClaimLaneRouting(
               accountAddress: request.accountAddress,
               laneId: lane.id,
               tokenSha256: digest(newToken),
+              quoteExpiresAt: issued.expiresAt,
             };
             createOnce(assignmentPath(directory, request.accountAddress), JSON.stringify(record));
             byAccount.set(request.accountAddress, record);
@@ -201,8 +279,8 @@ export function createClaimLaneRouting(
         },
       };
     }
+    if (!token) throw new Error('Claim lane cookie is missing for this account.');
     if (
-      !token ||
       !timingSafeEqual(
         Buffer.from(assignment.tokenSha256, 'hex'),
         Buffer.from(digest(token), 'hex'),
@@ -212,7 +290,16 @@ export function createClaimLaneRouting(
     const lane = lanes.find((candidate) => candidate.id === assignment.laneId);
     if (!lane || !existsSync(assignmentPath(directory, request.accountAddress)))
       throw new Error('The saved claim lane is unavailable.');
-    return { lane };
+    activeLanes.set(lane.id, (activeLanes.get(lane.id) ?? 0) + 1);
+    let active = true;
+    const release = () => {
+      if (!active) return;
+      active = false;
+      const count = activeLanes.get(lane.id);
+      if (count === 1) activeLanes.delete(lane.id);
+      else if (count) activeLanes.set(lane.id, count - 1);
+    };
+    return { lane, release };
   };
   const owner = (cookie?: string) => {
     const token = cookieToken(cookie, registryAddress);

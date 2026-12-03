@@ -351,10 +351,12 @@ restart, and every later quote, proof, preparation, dispatch and recovery must
 use that same browser profile. A missing cookie or occupied capacity refuses
 instead of switching a pending claim to another wallet. The two-lane path has
 synthetic routing tests; funded two-browser native issuance and restart
-acceptance under #381 remain to be recorded. A valid quote permanently reserves
-one of the two account lanes, even if it is never prepared; operators must
-reconcile its sponsor journal before considering capacity changes. One lane
-remains the default.
+acceptance under #381 remain to be recorded. If the first quote response and
+cookie are lost, retry after that quote expires. The router releases its lane
+only when every recorded quote has expired and the private sponsor journal
+contains no preparation, dispatch, or unknown file. An original that may have
+been prepared keeps the lane reserved for reconciliation. One lane remains the
+default.
 For a **new** account/name on the same chain, select a new, explicit
 `--claim-journal-id` when starting the demo. The launcher retains the earlier
 journal and uses a separate private directory under `--state-dir`; restart with
