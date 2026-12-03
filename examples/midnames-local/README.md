@@ -362,11 +362,11 @@ owner contexts, reload and proxy restart. The 503 acknowledgement after fake
 dispatch processing is not a chain send. A native two-browser run on the shared
 Ledger 9 chain activated two separate ACCs and registered distinct names using
 the two sponsor lanes. It also exposed a registry-root race: proofs prepared in
-parallel can charge a sponsor fee while one claim fails. The native gate below
-keeps both browser sessions open but completes the first registration before
+parallel can charge a sponsor fee while one claim fails. That earlier native gate
+kept both browser sessions open but completed the first registration before
 preparing the second. Shared-registry concurrency is tracked in
 [issue #389](https://github.com/input-output-hk/midnight-passport-sdk/issues/389).
-The next local candidate uses a durable registry turn before owner proof. Both
+The two-lane local candidate uses a durable registry turn before owner proof. Both
 browsers may review independent quotes, but only one begins owner proving and
 fee-bearing dispatch against this registry at a time. The other browser waits
 without opening its passkey or preparing a transaction. If its quote ages out,
@@ -381,8 +381,7 @@ assignment and original receipt remain available for the earlier browser's
 read-only status check. A failed, pending, or unconfirmed original retains its
 lane. A fresh native run exercised this turnover and registered two more names
 without replacing the original accounts or sponsor wallets.
-If the first quote
-response and cookie are lost, retry after that quote expires. The router
+If the first quote response and cookie are lost, retry after that quote expires. The router
 releases that unused quote assignment only when every recorded quote has expired
 and the private sponsor journal contains no preparation, dispatch, or unknown
 file. An original that may have
@@ -393,12 +392,14 @@ With the two-lane candidate demo running, the explicit live browser gate is:
 ```sh
 PASSPORT_MIDNAMES_TWO_BROWSER_NATIVE=1 nix develop -c \
   pnpm --filter passport-dapp run test:two-browser-native \
-  /absolute/private/new-two-browser-receipt-directory
+  /absolute/private/new-two-browser-receipt-directory --overlap
 ```
 
 It uses two separate headless Chrome profiles with mock passkeys, activates two
-real local ACCs in sequence, then prepares and dispatches distinct paid names
-through separate live sponsors in sequence. It checks each original receipt and
+real local ACCs in sequence. Both browsers review a quote while the first holds
+the registry turn; the second waits before owner proof and payment. Each then
+prepares and dispatches its distinct paid name through its own live sponsor.
+It checks each original receipt and
 reconciles an unknown response without resending. Keep the private output and
 browser profiles if the gate stops; do not rerun it against an unresolved
 original. This gate intentionally does not use a person's Chrome or Safari data.
@@ -413,6 +414,11 @@ new claim by appending `--verify-completed`. It reopens both mock-credential
 profiles, checks their exact original status through the lane router, and
 asserts that neither browser dispatches again. It also checks completed status
 after the sponsor lanes have been assigned to later accounts.
+The [native overlap receipt](evidence/registry-turn-two-browser-native-20261203.json)
+records two indexed-success claims, one dispatch per browser, read-only status
+after reopening both profiles, and release of both turns against exact archived
+finality. It qualifies this local router and mock-passkey profile only. Other
+hosts and online deployments need a coordinator shared by all writers.
 For a **new** account/name on the same chain, select a new, explicit
 `--claim-journal-id` when starting the demo. The launcher retains the earlier
 journal and uses a separate private directory under `--state-dir`; restart with

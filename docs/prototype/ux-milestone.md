@@ -137,6 +137,9 @@ payment; its quoted terms are re-reviewed if they expire. Canonical finality
 or an expired unfenced turn releases admission. Unknown fenced originals keep
 their turn across restart. This local policy does not serialize independent
 external clients of the same deployed registry.
+The two-browser [native overlap receipt](../../examples/midnames-local/evidence/registry-turn-two-browser-native-20261203.json)
+records the waiting state before the second proof, two indexed-success names
+on separate ACCs, and read-only original checks after browser reopen.
 After both sponsor lanes were occupied by registered names, a later two-browser
 run obtained new quotes only after each sponsor archived the exact indexed
 success. The older browser receipts retained status access; unresolved originals
