@@ -351,11 +351,12 @@ restart, and every later quote, proof, preparation, dispatch and recovery must
 use that same browser profile. A missing cookie or occupied capacity refuses
 instead of switching a pending claim to another wallet. The two-lane path has
 process routing tests and a two-Chrome synthetic browser check with separate
-virtual PRF credentials, cookie jars, owner contexts, reload and proxy restart;
-funded two-browser native issuance and restart
-acceptance under #381 remain to be recorded. If the first quote response and
-cookie are lost, retry after that quote expires. The router releases its lane
-only when every recorded quote has expired and the private sponsor journal
+virtual PRF credentials, cookie jars, quote/prepare/dispatch/status routing,
+owner contexts, reload and proxy restart. The 503 acknowledgement after fake
+dispatch processing is not a chain send. Funded two-browser native issuance
+and restart acceptance under #381 remain to be recorded. If the first quote
+response and cookie are lost, retry after that quote expires. The router
+releases its lane only when every recorded quote has expired and the private sponsor journal
 contains no preparation, dispatch, or unknown file. An original that may have
 been prepared keeps the lane reserved for reconciliation. One lane remains the
 default.

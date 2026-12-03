@@ -9,7 +9,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { createClaimLaneProxy } from '../../../examples/midnames-local/claim-lane-proxy.mts';
-import { claimPreparePath, claimQuotePath } from '../src/midnames/claim-preparation-transport.ts';
+import { claimDispatchPath } from '../src/midnames/claim-dispatch.ts';
+import {
+  claimPreparePath,
+  claimQuotePath,
+  claimStatusPath,
+} from '../src/midnames/claim-preparation-transport.ts';
+import { claimReceipt } from '../src/midnames/claim-receipt.ts';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'passport-claim-browser-lanes-')));
 const registryAddress = '12'.repeat(32);
@@ -22,6 +28,7 @@ let proxy;
 let pageServer;
 let proxyPort;
 let aliceBusy = false;
+let ambiguousDispatchLane;
 
 async function listen(server, port = 0, host = '127.0.0.1') {
   server.listen(port, host);
@@ -49,6 +56,8 @@ function destination(index) {
 }
 
 function sponsor(id) {
+  const prepared = new Map();
+  const dispatched = new Set();
   return createServer((request, response) => {
     void (async () => {
       assert.equal(request.headers.cookie, undefined, 'The browser cookie reached a wallet host.');
@@ -78,10 +87,38 @@ function sponsor(id) {
         response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(quote));
         return;
       }
-      assert.equal(request.url, claimPreparePath);
-      response
-        .writeHead(200, { 'content-type': 'application/json' })
-        .end(JSON.stringify({ lane: id }));
+      if (request.url === claimPreparePath) {
+        const receipt = claimReceipt({
+          networkId: input.quote.networkId,
+          registryAddress: input.quote.registryAddress,
+          accountAddress: input.quote.accountAddress,
+          name: input.quote.name,
+          ownerCommitment: input.ownerCommitment,
+          transaction: {
+            identifiers: [`00${input.quote.id}`],
+            sha256: input.quote.id,
+          },
+        });
+        prepared.set(receipt.transaction.sha256, receipt);
+        response
+          .writeHead(200, { 'content-type': 'application/json' })
+          .end(JSON.stringify({ ...receipt, lane: id }));
+        return;
+      }
+      assert.ok(request.url === claimDispatchPath || request.url === claimStatusPath);
+      const receipt = claimReceipt(input);
+      assert.deepEqual(prepared.get(receipt.transaction.sha256), receipt);
+      if (request.url === claimStatusPath) {
+        response.writeHead(200, { 'content-type': 'application/json' }).end(
+          JSON.stringify({
+            status: dispatched.has(receipt.transaction.sha256) ? 'sent-or-unknown' : 'prepared',
+          }),
+        );
+        return;
+      }
+      assert.equal(dispatched.has(receipt.transaction.sha256), false, 'Duplicate claim dispatch.');
+      dispatched.add(receipt.transaction.sha256);
+      response.writeHead(id === ambiguousDispatchLane ? 503 : 202).end();
     })().catch((error) => response.destroy(error));
   });
 }
@@ -223,6 +260,9 @@ try {
   ]);
   const firstLane = firstPrepared.body.lane;
   const secondLane = secondPrepared.body.lane;
+  const firstReceipt = claimReceipt(firstPrepared.body);
+  const secondReceipt = claimReceipt(secondPrepared.body);
+  assert.notEqual(firstReceipt.transaction.sha256, secondReceipt.transaction.sha256);
   assert.deepEqual([firstLane, secondLane].sort(), ['alice', 'bob']);
   const assigned = [
     { client: alice, lane: firstLane, destination: destination(0) },
@@ -247,6 +287,18 @@ try {
     (await post(foreignPage, claimQuotePath, destination(2))).body.code,
     'ClaimLaneCapacity',
   );
+  assert.equal((await post(alice.page, claimStatusPath, secondReceipt)).status, 403);
+  assert.equal((await post(foreignPage, claimStatusPath, firstReceipt)).status, 423);
+  ambiguousDispatchLane = firstLane;
+  assert.equal((await post(alice.page, claimDispatchPath, firstReceipt)).status, 503);
+  assert.deepEqual((await post(alice.page, claimStatusPath, firstReceipt)).body, {
+    status: 'sent-or-unknown',
+  });
+  assert.deepEqual((await post(bob.page, claimStatusPath, secondReceipt)).body, {
+    status: 'prepared',
+  });
+  assert.equal((await post(bob.page, claimDispatchPath, firstReceipt)).status, 403);
+  assert.equal((await post(bob.page, claimDispatchPath, secondReceipt)).status, 202);
 
   aliceBusy = true;
   assert.equal(
@@ -278,6 +330,12 @@ try {
     await bob.page.evaluate(() => fetch('/owner-claim/context').then((r) => r.text())),
     secondLane,
   );
+  assert.deepEqual((await post(alice.page, claimStatusPath, firstReceipt)).body, {
+    status: 'sent-or-unknown',
+  });
+  assert.deepEqual((await post(bob.page, claimStatusPath, secondReceipt)).body, {
+    status: 'sent-or-unknown',
+  });
   assert.deepEqual(
     observations
       .filter((item) => item.path === claimPreparePath)
@@ -287,8 +345,17 @@ try {
       .map(({ lane, destination: { accountAddress } }) => [lane, accountAddress])
       .sort(([left], [right]) => left.localeCompare(right)),
   );
+  assert.deepEqual(
+    observations
+      .filter((item) => item.path === claimDispatchPath)
+      .map(({ id, accountAddress }) => [id, accountAddress])
+      .sort(([left], [right]) => left.localeCompare(right)),
+    assigned
+      .map(({ lane, destination: { accountAddress } }) => [lane, accountAddress])
+      .sort(([left], [right]) => left.localeCompare(right)),
+  );
   console.log(
-    'claim lane synthetic browser routing: PASS (two Chrome processes, virtual PRF credentials, reload/restart)',
+    'claim lane synthetic browser routing: PASS (two Chrome processes, quote/prepare/dispatch/status, reload/restart)',
   );
 } finally {
   for (const browser of browsers) await browser.close();
