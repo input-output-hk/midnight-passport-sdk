@@ -13,7 +13,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
-"$here/guard.sh"
+bash "$here/guard.sh"
 
 dir="$(cd "$1" && pwd)"
 what="${2:?name 'offline', 'down', or an npm script}"

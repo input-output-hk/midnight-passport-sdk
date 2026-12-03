@@ -21,7 +21,7 @@ assert.ok(contract && isAbsolute(contract), 'Pass an absolute exported contract 
 assert.ok(!lstatSync(contract).isSymbolicLink(), 'Contract directory must not be a symlink.');
 const dir = realpathSync(contract);
 assert.ok(lstatSync(dir).isDirectory(), 'Contract export must be a directory.');
-execFileSync(join(here, 'guard.sh'), [], { cwd: root, stdio: 'inherit' });
+execFileSync('bash', [join(here, 'guard.sh')], { cwd: root, stdio: 'inherit' });
 
 const binding = JSON.parse(
   readFileSync(join(root, 'packages/contract/acc-binding-v2.generated.json'), 'utf8'),

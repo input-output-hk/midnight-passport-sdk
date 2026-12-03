@@ -7,7 +7,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-"$here/guard.sh"
+bash "$here/guard.sh"
 
 src="$1"
 out="$2"

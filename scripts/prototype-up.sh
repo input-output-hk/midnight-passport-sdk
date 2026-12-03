@@ -170,7 +170,7 @@ if [ "$stack" = shared-ledger9 ]; then
   printf '%s' "$profile" | node "$root/scripts/midnight-shared-state.mjs" --check "${PASSPORT_REGISTRY_FILE:-}"
 fi
 
-"$root/experiments/acc-0.35/guard.sh"
+bash "$root/experiments/acc-0.35/guard.sh"
 node "$root/scripts/demo-artifact-pin.mjs"
 
 # The service imports the reference client and its pinned midnight-js packages from the contract
