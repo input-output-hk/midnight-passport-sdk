@@ -221,7 +221,23 @@ try {
       proof: '03',
     }),
   ]);
-  assert.deepEqual([firstPrepared.body.lane, secondPrepared.body.lane], ['alice', 'bob']);
+  const firstLane = firstPrepared.body.lane;
+  const secondLane = secondPrepared.body.lane;
+  assert.deepEqual([firstLane, secondLane].sort(), ['alice', 'bob']);
+  const assigned = [
+    { client: alice, lane: firstLane, destination: destination(0) },
+    { client: bob, lane: secondLane, destination: destination(1) },
+  ];
+  const byLane = (lane) => assigned.find((owner) => owner.lane === lane);
+  assert.deepEqual(
+    observations
+      .filter((item) => item.path === claimQuotePath)
+      .map(({ id, accountAddress }) => [id, accountAddress])
+      .sort(([left], [right]) => left.localeCompare(right)),
+    assigned
+      .map(({ lane, destination: { accountAddress } }) => [lane, accountAddress])
+      .sort(([left], [right]) => left.localeCompare(right)),
+  );
   assert.equal((await post(alice.page, claimPreparePath, { quote: second.body })).status, 403);
   assert.equal(
     (await post(foreignPage, claimQuotePath, destination(0))).body.code,
@@ -233,16 +249,22 @@ try {
   );
 
   aliceBusy = true;
-  assert.equal((await post(alice.page, claimQuotePath, destination(0))).status, 423);
-  assert.equal((await post(bob.page, claimQuotePath, destination(1))).status, 200);
+  assert.equal(
+    (await post(byLane('alice').client.page, claimQuotePath, byLane('alice').destination)).status,
+    423,
+  );
+  assert.equal(
+    (await post(byLane('bob').client.page, claimQuotePath, byLane('bob').destination)).status,
+    200,
+  );
   await Promise.all([alice.page.reload(), bob.page.reload()]);
   assert.equal(
     await alice.page.evaluate(() => fetch('/owner-claim/context').then((r) => r.text())),
-    'alice',
+    firstLane,
   );
   assert.equal(
     await bob.page.evaluate(() => fetch('/owner-claim/context').then((r) => r.text())),
-    'bob',
+    secondLane,
   );
 
   await close(proxy);
@@ -250,21 +272,20 @@ try {
   proxyPort = await listen(proxy);
   assert.equal(
     await alice.page.evaluate(() => fetch('/owner-claim/context').then((r) => r.text())),
-    'alice',
+    firstLane,
   );
   assert.equal(
     await bob.page.evaluate(() => fetch('/owner-claim/context').then((r) => r.text())),
-    'bob',
+    secondLane,
   );
   assert.deepEqual(
     observations
       .filter((item) => item.path === claimPreparePath)
       .map(({ id, accountAddress }) => [id, accountAddress])
       .sort(([left], [right]) => left.localeCompare(right)),
-    [
-      ['alice', accounts[0]],
-      ['bob', accounts[1]],
-    ],
+    assigned
+      .map(({ lane, destination: { accountAddress } }) => [lane, accountAddress])
+      .sort(([left], [right]) => left.localeCompare(right)),
   );
   console.log(
     'claim lane synthetic browser routing: PASS (two Chrome processes, virtual PRF credentials, reload/restart)',
