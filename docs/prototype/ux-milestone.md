@@ -122,7 +122,18 @@ declaring readiness. Early and transient funding
 reads can be retried without creating another deposit.
 The fast named NIGHT browser check uses two separate Chromium processes with
 independent mock passkeys and saved originals to catch cross-profile recovery
-leaks. It does not establish a funded two-account transfer on Ledger 9.
+leaks. A separate shared Ledger 9 run with two headless Chrome profiles and
+mock passkeys completed two ACC activations, two paid name claims, funding and
+a three-unit named NIGHT transfer. The sending and receiving ACC balances moved
+from 10/10 to 7/13, and both transfer legs finalized. This is a local native
+result; isolated Chromium/WebKit and physical-passkey acceptance remain open.
+The live claim gate prepares registry proofs in sequence after a parallel
+attempt exposed a fee-success/claim-failure race. See
+[#389](https://github.com/input-output-hk/midnight-passport-sdk/issues/389).
+After both sponsor lanes were occupied by registered names, a later two-browser
+run obtained new quotes only after each sponsor archived the exact indexed
+success. The older browser receipts retained status access; unresolved originals
+still hold their assigned lane.
 A source-preview **Open this Passport account** button appears only for an
 external provider result. It rechecks the operation-specific contract target
 and unchanged address/provider/namespace before entering the existing exact

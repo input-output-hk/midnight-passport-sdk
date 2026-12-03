@@ -51,7 +51,13 @@ function loopbackPort(variable: string) {
 
 function claimProxy() {
   if (process.env.VITE_MIDNAMES_CLAIM_PREPARATION !== '1') return;
-  const owner = loopbackPort('PASSPORT_MIDNAMES_OWNER_PORT');
+  const owner = {
+    ...loopbackPort('PASSPORT_MIDNAMES_OWNER_PORT'),
+    // Vite adds this marker to the page's variable-based dynamic import.
+    // Forward only the fixed owner bundle path without a query string.
+    rewrite: (path: string) =>
+      path === '/owner-claim/entry.js?import' ? '/owner-claim/entry.js' : path,
+  };
   return {
     '/owner-claim/': owner,
     '/owner-artifact/': owner,

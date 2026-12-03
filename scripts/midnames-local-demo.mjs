@@ -561,6 +561,39 @@ function ensureWorkspaceDependencies() {
   }
 }
 
+/** Restore the pinned account keys before either claim host opens its wallet.
+ * `demo.mjs up` also does this, but it starts only after the claim hosts.
+ * @param {string} contractDir */
+function restoreClaimHostKeys(contractDir) {
+  const account = join(contractDir, 'contracts/managed/account');
+  const manifest = JSON.parse(
+    readFileSync(join(account, 'compiler/contract-manifest.json'), 'utf8'),
+  );
+  const missing = Object.keys(manifest.keys ?? {})
+    .filter((name) => name.endsWith('.prover') || name.endsWith('.verifier'))
+    .some((name) => !existsSync(join(account, 'keys', name)));
+  if (missing) {
+    const disk = statfsSync(account);
+    assert.ok(
+      disk.bavail * disk.bsize >= 50 * 1024 ** 3,
+      'Restoring claim host keys needs 50 GiB free on the Data volume.',
+    );
+  }
+  run(
+    'node',
+    [
+      join(root, 'packages/contract/bin/restore-acc-keys.mjs'),
+      '--binding',
+      'acc-s3r1.1',
+      '--source',
+      account,
+      '--output',
+      join(account, 'keys'),
+    ],
+    { timeout: 1_800_000 },
+  );
+}
+
 /** @param {DemoOptions} options @param {Claim|undefined} claim @param {NodeJS.ProcessEnv} env @param {number} [lane] */
 async function startClaimHost(options, claim, env, lane) {
   assert.ok(
@@ -796,6 +829,10 @@ async function compatProver(stateDir) {
 /** @param {DemoOptions} options @param {Claim|undefined} claim */
 async function demo(options, claim) {
   privateState(options.stateDir);
+  if (options.claim) {
+    assert.ok(options.contractDir);
+    restoreClaimHostKeys(options.contractDir);
+  }
   // Candidate ACC and registry claims use the attached release prover. Do not
   // reconcile or start the stable-only compatibility project in this mode.
   const prover = options.candidateAssets

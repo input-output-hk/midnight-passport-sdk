@@ -5,8 +5,12 @@ import {
   type ServerResponse,
 } from 'node:http';
 import { claimPrepareLimit } from './claim-preparation.mts';
+import { openClaimDispatch } from './claim-dispatch.mts';
 import { createClaimLaneRouting, type ClaimLane } from './claim-lane-routing.mts';
-import { claimQuotePath } from '../../apps/passport-dapp/src/midnames/claim-preparation-transport.ts';
+import {
+  claimQuotePath,
+  claimStatusPath,
+} from '../../apps/passport-dapp/src/midnames/claim-preparation-transport.ts';
 
 const origin = 'http://localhost:5173';
 const ownerProofLimit = 64 * 1024 * 1024;
@@ -36,6 +40,44 @@ export function createClaimLaneProxy(
   lanes: readonly ClaimLane[],
 ) {
   const routing = createClaimLaneRouting(directory, registryAddress, lanes);
+  const settleCompletedLanes = async () => {
+    for (const lane of lanes) {
+      if (!lane.journalDirectory) continue;
+      const journal = openClaimDispatch(lane.journalDirectory);
+      const receipt = journal.preparedReceipt();
+      if (!receipt || !journal.hasFence(receipt)) continue;
+      const payload = Buffer.from(JSON.stringify(receipt));
+      let status = 503;
+      try {
+        status = await new Promise<number>((resolve, reject) => {
+          const request = httpRequest(
+            {
+              hostname: '127.0.0.1',
+              port: lane.sponsorPort,
+              method: 'POST',
+              path: claimStatusPath,
+              headers: {
+                host: 'localhost:5173',
+                origin,
+                'content-type': 'application/json',
+                'content-length': String(payload.length),
+              },
+            },
+            (response) => {
+              response.resume();
+              response.once('end', () => resolve(response.statusCode ?? 503));
+            },
+          );
+          request.setTimeout(30_000, () => request.destroy(new Error('Claim status timed out.')));
+          request.once('error', reject);
+          request.end(payload);
+        });
+      } catch {
+        // A missing sponsor leaves its assignment occupied; another lane may settle.
+      }
+      if (status === 200) routing.retireCompleted(receipt);
+    }
+  };
   return createServer((incoming, outgoing) => {
     void (async () => {
       if (
@@ -69,11 +111,19 @@ export function createClaimLaneProxy(
             incoming,
             path === '/v1/midnames/claim/prepare' ? claimPrepareLimit : 8192,
           );
-          routed = routing.route(
-            path,
-            JSON.parse(payload.toString('utf8')),
-            incoming.headers.cookie,
-          );
+          const input = JSON.parse(payload.toString('utf8'));
+          try {
+            routed = routing.route(path, input, incoming.headers.cookie);
+          } catch (error) {
+            if (
+              path !== claimQuotePath ||
+              !(error instanceof Error) ||
+              error.message !== 'No independent claim sponsor is available.'
+            )
+              throw error;
+            await settleCompletedLanes();
+            routed = routing.route(path, input, incoming.headers.cookie);
+          }
         } else {
           if (incoming.method === 'POST') {
             const length = Number(incoming.headers['content-length']);

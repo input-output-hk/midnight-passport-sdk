@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 
-export const BROWSER_WALLET_FUND_AMOUNTS = [100_000_000n, 5_000_000_000_000n];
+export const BROWSER_WALLET_FUND_AMOUNTS = [100_000_000n, 1_000_000_000_000n];
 
 /** One local synthetic wallet gets one original transfer; a new ID cannot bypass its fence. */
 /** @param {string} stateDir @param {string} reference @param {string} recipient @param {string} mode */

@@ -124,6 +124,7 @@ export async function fundFreshClaimSponsor({
   get,
   step,
   recordSubmission,
+  largeNightAmount = 20_000_000_000_000n,
 }) {
   const [{ firstValueFrom }, { UnshieldedAddress }] = await Promise.all([
     get('rxjs'),
@@ -134,7 +135,7 @@ export async function fundFreshClaimSponsor({
   const recipient = sponsor.unshieldedKeystore
     .getBech32Address()
     .decode(UnshieldedAddress, 'undeployed');
-  const values = [100_000_000n, 20_000_000_000_000n];
+  const values = [100_000_000n, largeNightAmount];
   const submit = async (facade, recipe) => {
     const finalized = await facade.finalizeRecipe(recipe);
     const tx = ledger.Transaction.deserialize(

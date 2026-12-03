@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "../../experiments/acc-0.35/guard.sh && tsx src/main.ts",
+    "start": "../../experiments/acc-0.35/guard.sh && node --import tsx src/main.ts",
     "inspect": "../../experiments/acc-0.35/guard.sh && tsx src/inspect.ts",
     "reconcile": "../../experiments/acc-0.35/guard.sh && tsx src/reconcile.ts",
     "test": "node --import tsx --test test/*.test.ts"

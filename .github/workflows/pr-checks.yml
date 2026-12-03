@@ -146,11 +146,18 @@ jobs:
         env:
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
         run: pnpm --filter passport-dapp test:claim-lanes-browser
-      - name: Named NIGHT page and recovery guard
+      - name: Candidate named NIGHT page and recovery guard
         if: matrix.arm == 'p256' && matrix.group == 'presentation'
         env:
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
-        run: pnpm --filter passport-dapp test:midnames-night-page
+        run: |
+          asset_dir="$(realpath "$(mktemp -d)")"
+          trap 'rm -rf "$asset_dir"' EXIT
+          mkdir -p "$asset_dir/compiler" "$asset_dir/contract"
+          cp packages/contract/resources/acc-s3r1.1-zkir036.artefact-manifest.json "$asset_dir/compiler/contract-manifest.json"
+          cp packages/contract/generated/acc-s3r1.1/index.js "$asset_dir/contract/index.js"
+          PASSPORT_NIGHT_PAGE_CANDIDATE=1 PASSPORT_ARTEFACT_DIR="$asset_dir" \
+            pnpm --filter passport-dapp test:midnames-night-page
       - name: Browser worker and IndexedDB contracts
         if: matrix.arm == 'p256' && matrix.group == 'presentation'
         env:

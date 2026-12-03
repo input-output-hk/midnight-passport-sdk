@@ -1,12 +1,27 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createClaimLaneRouting } from '../../../examples/midnames-local/claim-lane-routing.mts';
-import { claimQuotePath, claimPreparedPath } from '../src/midnames/claim-preparation-transport.ts';
+import {
+  claimQuotePath,
+  claimPreparedPath,
+  claimStatusPath,
+} from '../src/midnames/claim-preparation-transport.ts';
 import { createClaimLaneProxy } from '../../../examples/midnames-local/claim-lane-proxy.mts';
+import { openClaimDispatch } from '../../../examples/midnames-local/claim-dispatch.mts';
 
 const registryAddress = '12'.repeat(32);
 const accounts = ['34'.repeat(32), '56'.repeat(32), '78'.repeat(32)];
@@ -75,6 +90,53 @@ test('two browsers retain separate sponsor wallets and owner-proof lanes across 
   );
   assert.equal(readdirSync(root).length, 2);
   for (const name of readdirSync(root)) assert.equal(statSync(join(root, name)).mode & 0o077, 0);
+});
+
+test('a canonically completed original frees its sponsor lane while retaining old status access', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'passport-claim-completed-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const journal = join(root, 'alice', 'claim-journal');
+  mkdirSync(journal, { recursive: true, mode: 0o700 });
+  const configured = [
+    { ...lanes[0], journalDirectory: journal },
+    { ...lanes[1], journalDirectory: join(root, 'bob', 'claim-journal') },
+  ];
+  const routing = createClaimLaneRouting(root, registryAddress, configured);
+  const issued = routing.route(claimQuotePath, destination(accounts[0], 'alice.night'));
+  const cookie = token(issued.completeQuote(quote(accounts[0], 'alice.night')));
+  const bytes = Uint8Array.of(2, 3, 5);
+  const receipt = {
+    ...destination(accounts[0], 'alice.night'),
+    ownerCommitment: '45'.repeat(32),
+    transaction: {
+      identifiers: ['00' + '78'.repeat(32)],
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+    },
+  };
+  openClaimDispatch(journal).retain(bytes, receipt);
+  writeFileSync(join(journal, 'claim-dispatch-fence.json'), JSON.stringify(receipt), {
+    mode: 0o600,
+  });
+  assert.equal(routing.retireCompleted(receipt), false, 'A fence alone cannot free the lane.');
+  const archive = join(root, 'alice', `claim-journal-completed-${receipt.transaction.sha256}`);
+  renameSync(journal, archive);
+  mkdirSync(journal, { mode: 0o700 });
+  assert.equal(routing.retireCompleted(receipt), false, 'An archive needs its indexed marker.');
+  writeFileSync(
+    join(archive, 'claim-indexed-success.json'),
+    JSON.stringify({ receipt, finalizedHash: 'ab'.repeat(32) }),
+    { mode: 0o600 },
+  );
+  assert.equal(routing.retireCompleted(receipt), true);
+  assert.equal(routing.retireCompleted(receipt), false);
+  assert.equal(routing.route(claimStatusPath, receipt, cookie).lane.id, 'alice');
+  assert.throws(() => routing.route(claimStatusPath, receipt), /only its original status/);
+  assert.throws(() => routing.route(claimQuotePath, destination(accounts[0], 'new.night'), cookie));
+  const restarted = createClaimLaneRouting(root, registryAddress, configured);
+  assert.equal(restarted.route(claimStatusPath, receipt, cookie).lane.id, 'alice');
+  const next = restarted.route(claimQuotePath, destination(accounts[1], 'bob.night'));
+  assert.equal(next.lane.id, 'alice');
+  next.cancelQuote();
 });
 
 test('foreign browsers cannot read an original or take over an assigned lane', (t) => {
@@ -373,6 +435,111 @@ test(
     assert.equal(
       (await send(reopenedPort, '/owner-claim/context', undefined, token(second.cookie))).body,
       'bob',
+    );
+  },
+);
+
+test(
+  'a new browser quote recycles only a sponsor-confirmed completed lane',
+  { timeout: 5000 },
+  async (t) => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'passport-claim-recycle-')));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const servers = [];
+    const configured = [];
+    const originals = new Map();
+    for (const id of ['alice', 'bob']) {
+      const journal = join(root, id, 'claim-journal');
+      mkdirSync(journal, { mode: 0o700, recursive: true });
+      const sponsor = createServer((request, response) => {
+        void (async () => {
+          assert.equal(request.headers.cookie, undefined);
+          let raw = '';
+          for await (const chunk of request) raw += chunk.toString('utf8');
+          const input = JSON.parse(raw);
+          if (request.url === claimQuotePath) {
+            response
+              .writeHead(200, { 'content-type': 'application/json' })
+              .end(JSON.stringify(quote(input.accountAddress, input.name)));
+          } else if (request.url === claimStatusPath) {
+            const original = originals.get(id);
+            assert.deepEqual(input, original);
+            const archive = join(
+              root,
+              id,
+              `claim-journal-completed-${original.transaction.sha256}`,
+            );
+            if (openClaimDispatch(journal).preparedReceipt()) {
+              renameSync(journal, archive);
+              mkdirSync(journal, { mode: 0o700 });
+              writeFileSync(
+                join(archive, 'claim-indexed-success.json'),
+                JSON.stringify({ receipt: original, finalizedHash: 'ab'.repeat(32) }),
+                { mode: 0o600 },
+              );
+            }
+            response
+              .writeHead(200, { 'content-type': 'application/json' })
+              .end('{"status":"sent-or-unknown"}');
+          } else response.writeHead(404).end();
+        })().catch((error) => response.destroy(error));
+      });
+      const owner = createServer((_request, response) => response.writeHead(200).end(id));
+      servers.push(sponsor, owner);
+      configured.push({
+        id,
+        sponsorPort: await listen(sponsor),
+        ownerPort: await listen(owner),
+        journalDirectory: journal,
+      });
+    }
+    t.after(async () => {
+      for (const server of servers) await close(server);
+    });
+    const proxy = createClaimLaneProxy(root, registryAddress, configured);
+    const port = await listen(proxy);
+    t.after(() => close(proxy));
+    const first = await send(port, claimQuotePath, destination(accounts[0], 'alice.night'));
+    const second = await send(port, claimQuotePath, destination(accounts[1], 'bob.night'));
+    assert.equal(first.status, 200);
+    assert.equal(second.status, 200);
+    const bytes = Uint8Array.of(2, 3, 5);
+    const original = {
+      ...destination(accounts[0], 'alice.night'),
+      ownerCommitment: '45'.repeat(32),
+      transaction: {
+        identifiers: ['00' + '78'.repeat(32)],
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+      },
+    };
+    originals.set('alice', original);
+    openClaimDispatch(configured[0].journalDirectory).retain(bytes, original);
+    writeFileSync(
+      join(configured[0].journalDirectory, 'claim-dispatch-fence.json'),
+      JSON.stringify(original),
+      { mode: 0o600 },
+    );
+    assert.equal(
+      (await send(port, claimQuotePath, destination(accounts[2], 'carol.night'))).status,
+      200,
+    );
+    assert.equal((await send(port, claimStatusPath, original, token(first.cookie))).status, 200);
+    assert.equal(
+      (await send(port, claimQuotePath, destination(accounts[0], 'new.night'), token(first.cookie)))
+        .status,
+      403,
+    );
+    await close(proxy);
+    const restarted = createClaimLaneProxy(root, registryAddress, configured);
+    const restartedPort = await listen(restarted);
+    t.after(() => close(restarted));
+    assert.equal(
+      (await send(restartedPort, claimStatusPath, original, token(first.cookie))).status,
+      200,
+    );
+    assert.equal(
+      (await send(restartedPort, claimQuotePath, destination(accounts[2], 'carol.night'))).status,
+      423,
     );
   },
 );

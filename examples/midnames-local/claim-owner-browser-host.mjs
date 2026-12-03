@@ -133,7 +133,8 @@ function ownerViteConfig(root, plugins, profile) {
       ],
     },
     build: { target: 'esnext' },
-    preview: { port: 0, host: 'localhost', strictPort: true },
+    // The local claim-lane proxy connects to owner ports over IPv4 loopback.
+    preview: { port: 0, host: '127.0.0.1', strictPort: true },
   };
 }
 

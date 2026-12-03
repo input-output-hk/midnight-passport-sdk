@@ -1033,10 +1033,19 @@ claim and recovery requests; losing it does not select a new wallet. A lost
 first-quote response can release its lane after every quote expires, only if
 the private sponsor journal proves no preparation or dispatch began. A prepared
 or uncertain original keeps its lane for reconciliation. A two-Chrome synthetic
-browser check covers isolated cookies and restart routing, without ACC proofs
-or paid claims. This is not yet a
-funded two-browser native acceptance result; see #381 and the
+browser check covers isolated cookies and restart routing. A separate shared
+Ledger 9 run activated two ACCs, registered distinct `.night` names through the
+two funded lanes, funded both ACCs and finalized a three-unit named NIGHT send
+between them. That run used mock passkeys and real proofs; it does not qualify
+physical passkeys or an isolated Chromium/WebKit acceptance. Parallel registry
+proofs raced on one root and charged one failed claim's sponsor fee, so the
+native gate serializes claim preparation and dispatch while leaving both
+browsers open; see [#389](https://github.com/input-output-hk/midnight-passport-sdk/issues/389) and the
 [operator setup](../examples/midnames-local/README.md#register-a-name-and-fund-a-passport-account).
+When both lanes are occupied, the router asks each sponsor to check its exact
+fenced original. A lane becomes available to another ACC only after an indexed
+success is archived; the earlier browser keeps read-only access to that original
+after a restart. Pending and failed claims keep their lane.
 The [local candidate claim receipt](../examples/midnames-local/evidence/candidate-acc-combined-local-claim-20261122.json)
 records a same-profile synthetic account creation and paid name claim across
 signed heads, followed by a read-only final-head registration check. It does

@@ -341,6 +341,12 @@ provisioner below with `MN_PROOF_SERVER_URL=http://127.0.0.1:6300` and append
 `--two-claim-sponsors`. It creates two **new** funded sponsor wallets and
 separate durable funding receipts under the same private state directory;
 inspect both `claim-lane-{1,2}-wallet-provision.json` files for `complete`.
+Each lane receives `100000000` and `1000000000000` smallest NIGHT units. The
+shared genesis wallet must have enough spendable NIGHT for both transfers and
+fees. A failure before any recorded transaction or submission is saved as a
+pre-submit refusal and releases the sponsor lease after both wallets stop; a
+failure after either submission retains the exact lease and requires original
+transaction reconciliation before another attempt.
 Then launch the candidate command with `--claim-lanes 2`. The launcher starts
 two wallet/owner hosts and one loopback router. A browser receives an HttpOnly
 lane cookie only after a sponsor returns a valid first quote. Refused or invalid
@@ -353,13 +359,46 @@ instead of switching a pending claim to another wallet. The two-lane path has
 process routing tests and a two-Chrome synthetic browser check with separate
 virtual PRF credentials, cookie jars, quote/prepare/dispatch/status routing,
 owner contexts, reload and proxy restart. The 503 acknowledgement after fake
-dispatch processing is not a chain send. Funded two-browser native issuance
-and restart acceptance under #381 remain to be recorded. If the first quote
+dispatch processing is not a chain send. A native two-browser run on the shared
+Ledger 9 chain activated two separate ACCs and registered distinct names using
+the two sponsor lanes. It also exposed a registry-root race: proofs prepared in
+parallel can charge a sponsor fee while one claim fails. The native gate below
+keeps both browser sessions open but completes the first registration before
+preparing the second. Shared-registry concurrency is tracked in
+[issue #389](https://github.com/input-output-hk/midnight-passport-sdk/issues/389).
+When a later account needs a full lane, the router checks each exact fenced
+original through its own sponsor. It reuses a lane only after that sponsor
+archives an indexed success and the current journal is empty. The completed
+assignment and original receipt remain available for the earlier browser's
+read-only status check. A failed, pending, or unconfirmed original retains its
+lane. A fresh native run exercised this turnover and registered two more names
+without replacing the original accounts or sponsor wallets.
+If the first quote
 response and cookie are lost, retry after that quote expires. The router
-releases its lane only when every recorded quote has expired and the private sponsor journal
-contains no preparation, dispatch, or unknown file. An original that may have
+releases that unused quote assignment only when every recorded quote has expired
+and the private sponsor journal contains no preparation, dispatch, or unknown
+file. An original that may have
 been prepared keeps the lane reserved for reconciliation. One lane remains the
 default.
+With the two-lane candidate demo running, the explicit live browser gate is:
+
+```sh
+PASSPORT_MIDNAMES_TWO_BROWSER_NATIVE=1 nix develop -c \
+  pnpm --filter passport-dapp run test:two-browser-native \
+  /absolute/private/new-two-browser-receipt-directory
+```
+
+It uses two separate headless Chrome profiles with mock passkeys, activates two
+real local ACCs in sequence, then prepares and dispatches distinct paid names
+through separate live sponsors in sequence. It checks each original receipt and
+reconciles an unknown response without resending. Keep the private output and
+browser profiles if the gate stops; do not rerun it against an unresolved
+original. This gate intentionally does not use a person's Chrome or Safari data.
+After a completed run, the same private directory can be checked without a
+new claim by appending `--verify-completed`. It reopens both mock-credential
+profiles, checks their exact original status through the lane router, and
+asserts that neither browser dispatches again. It also checks completed status
+after the sponsor lanes have been assigned to later accounts.
 For a **new** account/name on the same chain, select a new, explicit
 `--claim-journal-id` when starting the demo. The launcher retains the earlier
 journal and uses a separate private directory under `--state-dir`; restart with
@@ -455,9 +494,8 @@ reconciles any retained original. For an unsent transaction past its TTL, the
 sponsor verifies no dispatch fence, no indexed original and an unregistered
 name before it archives the private journal; the browser retains the receipt
 in released history. A fenced or uncertain send stays pending for read-only
-reconciliation. An indexed failed claim also remains in the local sponsor's
-private journal; this demo does not offer a fresh quote until that sponsor state
-is separately reconciled. Registration is
+reconciliation. An indexed failed claim retains its original receipt and
+requires explicit verified-failure release before a fresh quote. Registration is
 optional and can be done in a later session with the same account credential.
 The separate **Deposit** page offers the configured NIGHT amount. Each deposit
 requires the funding wallet's allowlisted asset and available balance.
@@ -485,7 +523,7 @@ nix develop -c pnpm --filter passport-dapp exec node \
 Replace the example address with the exact displayed synthetic wallet address.
 The command attaches to the existing Ledger 9 node, API v4 indexer and prover,
 checks the candidate registry's chain anchor and holds the shared genesis
-sponsor lease. It sends fixed outputs of `100000000` and `5000000000000` NIGHT
+sponsor lease. It sends fixed outputs of `100000000` and `1000000000000` NIGHT
 smallest units to that one wallet, records the finalized transaction bytes and
 identifiers in private files, and waits for canonical success. One recipient
 address has one receipt name; even a completed transfer cannot be sent again by
