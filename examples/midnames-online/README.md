@@ -89,6 +89,18 @@ provide the independently known name-to-deployed-ACC mapping, independent
 indexer operators, or public `passport.night` control required for online
 Passport admission. Keep the online profile disabled.
 
+A [fresh 3 December Blockfrost-backed receipt](evidence/mainnet-registry-contract-target-scan-blockfrost-20261203.json)
+used the updated scanner at source `b6ba074e` and a host-held Mainnet project
+ID. At node-finalized block 3,717,563, the Midnames v4 indexer and Blockfrost
+node returned identical pinned registry bytes. The 151 zone records again
+contained one all-zero root tagged `ContractAddr` and 150 shielded targets:
+**zero non-root contract targets** at that block. The receipt contains public
+origins and block pins, with no project ID. This is one Midnames-hosted
+indexer plus one node, not two independent indexer operators or a state
+inclusion proof. It does not identify a deployed Passport ACC, establish
+`passport.night` control, or qualify an online name-to-ACC mapping. Later
+blocks or another registry can differ; online admission remains disabled.
+
 The Caddyfile was checked with Caddy 2.9.1. A local synthetic upstream check
 verified HTTP and WebSocket path rewrites, upstream header injection, local
 preflight, rejection of untrusted and missing origins, replacement of an

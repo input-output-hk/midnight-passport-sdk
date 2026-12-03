@@ -293,6 +293,14 @@ The [Mainnet RPC has since moved to Blockfrost](https://docs.midnight.network/re
 The scanner now needs a host-only Mainnet project ID to repeat the read; the
 historical receipt does not qualify the new provider route.
 
+A [fresh 3 December Blockfrost-backed scan](../../examples/midnames-online/evidence/mainnet-registry-contract-target-scan-blockfrost-20261203.json)
+compared the pinned registry's v4 indexer bytes with the Mainnet node at the
+same node-finalized block 3,717,563. They matched. At that block the 150
+non-root records all had shielded targets; the sole `ContractAddr` record was
+the all-zero root. This is a dated, single-indexer observation with no
+non-root contract-call target, independently known ACC mapping, or second
+indexer operator. It does not qualify online Passport admission.
+
 For a local host using Midnight Preprod, the optional
 [Blockfrost indexer proxy](../../examples/midnames-online/README.md) exposes the
 v4 HTTP/WebSocket paths to the browser and adds the project ID only upstream.

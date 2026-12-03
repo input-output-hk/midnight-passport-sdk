@@ -48,6 +48,15 @@ future state, an ACC mapping, public parent ownership, or cryptographic
 inclusion proof. The scanner now requires a host-held Mainnet Blockfrost project
 ID and a fresh receipt to test the current provider route.
 
+A [fresh 3 December Blockfrost-backed scan](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-online/evidence/mainnet-registry-contract-target-scan-blockfrost-20261203.json)
+matched the pinned registry's v4 indexer bytes to the node at finalized block
+3,717,563. Its 150 non-root records had shielded targets; the only
+`ContractAddr` target was the all-zero root. The receipt contains no project
+ID. This replaces the ambiguous old-RPC node read for the **dated current
+observation**, but it remains one Midnames-hosted indexer and one Blockfrost
+node. It does not establish an ACC mapping, independent indexer operators,
+parent-name control, or online Passport conformance.
+
 A later [independent local indexer read](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/independent-indexer-local-provenance-20261122.json)
 at signed `aa0d436d` used a second self-hosted Indexer API v4 instance with
 separate storage and credentials. Both indexers returned identical serialized

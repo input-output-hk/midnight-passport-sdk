@@ -239,6 +239,13 @@ an independent mapping or show that later state has no contract targets.
 Repeating the scan through the new Blockfrost RPC requires a host-held Mainnet
 project ID and a new receipt. #315/#247 online admission remains open.
 
+A [3 December Blockfrost-backed receipt](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-online/evidence/mainnet-registry-contract-target-scan-blockfrost-20261203.json)
+now supplies that new read: the v4 indexer bytes matched the node at finalized
+block 3,717,563, and none of the 150 non-root records had a contract target.
+It is a dated observation from one hosted indexer and one node. It cannot
+qualify a known Passport ACC mapping, independent indexer operators, or later
+registry state. #315/#247 online admission remains open.
+
 The [one-head local receipt](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/candidate-onehead-create-claim-pay-20261122.json) combines a fresh ACC, paid user-owned name claim and named two-leg NIGHT payments under a synthetic passkey. The browser now also offers a random local `demo-<24 hex characters>.night` suggestion when the user has not chosen a label; it restores an earlier credential-scoped selection instead of replacing it. The suggestion does not reserve or claim a name, and no physical-provider or online qualification follows from it.
 
 A newer [candidate binding native run](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/candidate-acc-named-night-send-20261122.json)
