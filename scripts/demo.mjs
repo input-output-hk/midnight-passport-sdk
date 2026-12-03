@@ -530,6 +530,8 @@ async function up(options) {
       );
     }
     if (options.funding) {
+      // The owned cold stack starts in prototype-up. Wait for its funding wallet
+      // before declaring the demo ready; early page reads receive retryable 503.
       console.log('demo: starting the dedicated ACC funding wallet');
       funding = spawnOwned('pnpm', ['prototype:funding-service'], env);
       await waitForFundingService(funding);

@@ -132,6 +132,16 @@ test('sends a Blockfrost ID only to the exact official node host for its network
   });
   assert.equal(nodeProjectId(official, { BLOCKFROST_PROJECT_ID: token }), token);
   assert.throws(() => nodeProjectId(official, { BLOCKFROST_PROJECT_ID: 'nightmainnetWrong' }));
+  const mainnet = onlineProfile({
+    ...input,
+    networkId: 'mainnet',
+    nodeRpcUrl: 'https://rpc.midnight-mainnet.blockfrost.io/',
+  });
+  assert.equal(
+    nodeProjectId(mainnet, { BLOCKFROST_PROJECT_ID: 'nightmainnetTEST123' }),
+    'nightmainnetTEST123',
+  );
+  assert.throws(() => nodeProjectId(mainnet, { BLOCKFROST_PROJECT_ID: token }));
   assert.equal(nodeProjectId(onlineProfile(input), { BLOCKFROST_PROJECT_ID: token }), undefined);
   const lookalike = onlineProfile({
     ...input,

@@ -3,7 +3,7 @@
 // shared genesis wallet; every submitted transfer has a durable intent record.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   closeSync,
   existsSync,
@@ -21,8 +21,13 @@ import { sharedSponsorLease } from './midnight-shared-sponsor-lease.mjs';
 import { checkSharedState } from './midnight-shared-state.mjs';
 
 const [stateDir, reference, selection] = process.argv.slice(2);
-assert.ok(selection === undefined || selection === '--candidate-funding-only');
+assert.ok(
+  selection === undefined ||
+    selection === '--candidate-funding-only' ||
+    selection === '--two-claim-sponsors',
+);
 const candidateFundingOnly = selection === '--candidate-funding-only';
+const twoClaimSponsors = selection === '--two-claim-sponsors';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 assert.ok(process.env.IN_NIX_SHELL && process.env.COMPACT_DIRECTORY);
 assert.ok(stateDir && reference && isAbsolute(stateDir) && isAbsolute(reference));
@@ -51,7 +56,8 @@ const sharedEndpoints = {
   MN_NODE_URL: 'http://127.0.0.1:9944',
   MN_INDEXER_URL: 'http://127.0.0.1:8088/api/v4/graphql',
   MN_INDEXER_WS_URL: 'ws://127.0.0.1:8088/api/v4/graphql/ws',
-  MN_PROOF_SERVER_URL: candidateFundingOnly ? 'http://127.0.0.1:6300' : 'http://127.0.0.1:16320',
+  MN_PROOF_SERVER_URL:
+    candidateFundingOnly || twoClaimSponsors ? 'http://127.0.0.1:6300' : 'http://127.0.0.1:16320',
 };
 for (const [key, value] of Object.entries(sharedEndpoints)) {
   assert.ok(!process.env[key] || process.env[key] === value, `Conflicting shared endpoint: ${key}`);
@@ -77,34 +83,60 @@ function privateFile(path, value) {
 }
 
 /** @type {[string, string][]} */
-const wallets = candidateFundingOnly
+const wallets = twoClaimSponsors
   ? [
       [
-        'candidate-funding',
+        'claim-lane-1',
         privateFile(
-          join(stateDir, 'candidate-funding-seed.private.hex'),
+          join(stateDir, 'claim-lane-1-seed.private.hex'),
+          randomBytes(32).toString('hex'),
+        ),
+      ],
+      [
+        'claim-lane-2',
+        privateFile(
+          join(stateDir, 'claim-lane-2-seed.private.hex'),
           randomBytes(32).toString('hex'),
         ),
       ],
     ]
-  : [
-      [
-        'claim-sponsor',
-        privateFile(
-          join(stateDir, 'claim-sponsor-seed.private.hex'),
-          randomBytes(32).toString('hex'),
-        ),
-      ],
-      [
-        'funding',
-        privateFile(join(stateDir, 'funding-seed.private.hex'), randomBytes(32).toString('hex')),
-      ],
-    ];
+  : candidateFundingOnly
+    ? [
+        [
+          'candidate-funding',
+          privateFile(
+            join(stateDir, 'candidate-funding-seed.private.hex'),
+            randomBytes(32).toString('hex'),
+          ),
+        ],
+      ]
+    : [
+        [
+          'claim-sponsor',
+          privateFile(
+            join(stateDir, 'claim-sponsor-seed.private.hex'),
+            randomBytes(32).toString('hex'),
+          ),
+        ],
+        [
+          'funding',
+          privateFile(join(stateDir, 'funding-seed.private.hex'), randomBytes(32).toString('hex')),
+        ],
+      ];
 for (const [, seed] of wallets) {
   assert.match(seed, /^[0-9a-f]{64}$/);
   assert.notEqual(seed, '0'.repeat(63) + '1');
 }
 assert.equal(new Set(wallets.map(([, seed]) => seed)).size, wallets.length);
+if (twoClaimSponsors) {
+  for (const name of ['funding', 'claim-sponsor', 'candidate-funding']) {
+    const path = join(stateDir, `${name}-seed.private.hex`);
+    if (!existsSync(path)) continue;
+    const existing = privateFile(path, undefined);
+    for (const [, seed] of wallets)
+      assert.notEqual(seed, existing, 'Claim lanes need distinct wallets.');
+  }
+}
 if (candidateFundingOnly) {
   const candidateSeed = wallets[0]?.[1];
   assert.ok(candidateSeed);
@@ -113,20 +145,24 @@ if (candidateFundingOnly) {
     assert.notEqual(candidateSeed, existingSeed, 'Candidate funding needs a distinct wallet.');
   }
 }
-privateFile(
-  join(
-    stateDir,
-    candidateFundingOnly ? 'candidate-funding-token.private.txt' : 'funding-token.private.txt',
-  ),
-  randomBytes(32).toString('hex'),
-);
-privateFile(
-  join(
-    stateDir,
-    candidateFundingOnly ? 'candidate-funding-assets.private.json' : 'funding-assets.private.json',
-  ),
-  JSON.stringify([{ color: '00'.repeat(32), maxPerRequest: '10', maxPerUtcDay: '1000' }]),
-);
+if (!twoClaimSponsors) {
+  privateFile(
+    join(
+      stateDir,
+      candidateFundingOnly ? 'candidate-funding-token.private.txt' : 'funding-token.private.txt',
+    ),
+    randomBytes(32).toString('hex'),
+  );
+  privateFile(
+    join(
+      stateDir,
+      candidateFundingOnly
+        ? 'candidate-funding-assets.private.json'
+        : 'funding-assets.private.json',
+    ),
+    JSON.stringify([{ color: '00'.repeat(32), maxPerRequest: '10', maxPerUtcDay: '1000' }]),
+  );
+}
 
 // The shared sponsor lease is also used by the reference backend. An active
 // browser demo or a native qualification run refuses this provisioner.
@@ -156,10 +192,19 @@ try {
   for (const [label, seed] of wallets) {
     assert.ok(label && seed);
     const receiptPath = join(stateDir, label + '-wallet-provision.json');
-    /** @type {{status:string,label:string,transactions:Record<string,string>,submissions:string[],attempts?:unknown[],dustInputs?:number}} */
-    let receipt = { status: 'intent', label, transactions: {}, submissions: [] };
+    const seedFingerprint = createHash('sha256').update(Buffer.from(seed, 'hex')).digest('hex');
+    /** @type {{status:string,label:string,transactions:Record<string,string>,submissions:string[],seedFingerprint?:string,attempts?:unknown[],dustInputs?:number}} */
+    let receipt = {
+      status: 'intent',
+      label,
+      ...(twoClaimSponsors && { seedFingerprint }),
+      transactions: {},
+      submissions: [],
+    };
     if (existsSync(receiptPath)) {
       const prior = JSON.parse(readFileSync(receiptPath, 'utf8'));
+      if (prior.label !== label || (twoClaimSponsors && prior.seedFingerprint !== seedFingerprint))
+        throw new Error(`${label} wallet identity differs from its retained funding original.`);
       if (prior.status === 'complete') continue;
       if (
         label !== 'candidate-funding' ||

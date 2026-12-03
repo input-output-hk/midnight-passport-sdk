@@ -335,6 +335,31 @@ and reuses the sponsor lane. An unconfirmed send keeps the lane occupied. Both
 browsers retain their own passkeys and receipts; never clear either browser's
 site data or the sponsor journal to force a new quote. Separate funded sponsor
 lanes for genuinely overlapping preparations are tracked in issue #381.
+The source preview has an opt-in two-lane candidate mode for local testing.
+With the demo stopped and the shared sponsor lease free, run the wallet
+provisioner below with `MN_PROOF_SERVER_URL=http://127.0.0.1:6300` and append
+`--two-claim-sponsors`. It creates two **new** funded sponsor wallets and
+separate durable funding receipts under the same private state directory;
+inspect both `claim-lane-{1,2}-wallet-provision.json` files for `complete`.
+Then launch the candidate command with `--claim-lanes 2`. The launcher starts
+two wallet/owner hosts and one loopback router. A browser receives an HttpOnly
+lane cookie only after a sponsor returns a valid first quote. Refused or invalid
+quotes release provisional capacity. The launcher checks both funded seed
+fingerprints, rejects duplicate sponsor wallets, and pins each lane's wallet
+identity before either host starts. The account-to-lane assignment survives
+restart, and every later quote, proof, preparation, dispatch and recovery must
+use that same browser profile. A missing cookie or occupied capacity refuses
+instead of switching a pending claim to another wallet. The two-lane path has
+process routing tests and a two-Chrome synthetic browser check with separate
+virtual PRF credentials, cookie jars, quote/prepare/dispatch/status routing,
+owner contexts, reload and proxy restart. The 503 acknowledgement after fake
+dispatch processing is not a chain send. Funded two-browser native issuance
+and restart acceptance under #381 remain to be recorded. If the first quote
+response and cookie are lost, retry after that quote expires. The router
+releases its lane only when every recorded quote has expired and the private sponsor journal
+contains no preparation, dispatch, or unknown file. An original that may have
+been prepared keeps the lane reserved for reconciliation. One lane remains the
+default.
 For a **new** account/name on the same chain, select a new, explicit
 `--claim-journal-id` when starting the demo. The launcher retains the earlier
 journal and uses a separate private directory under `--state-dir`; restart with
@@ -436,6 +461,42 @@ is separately reconciled. Registration is
 optional and can be done in a later session with the same account credential.
 The separate **Deposit** page offers the configured NIGHT amount. Each deposit
 requires the funding wallet's allowlisted asset and available balance.
+
+### Prepare a synthetic browser wallet for named sends
+
+ACC funding does not fund the separate built-in browser wallet. A fresh wallet
+needs its own NIGHT output before **Enable DUST generation** can register that
+output and pay a named-send fee. For an isolated synthetic browser profile,
+connect the built-in wallet and copy its displayed unshielded
+`mn_addr_undeployed1…` address. Stop the Passport demo through its launcher and
+wait for the shared sponsor lease to be released; leave the shared Midnight
+stack running. Then make one explicit local transfer from the public genesis
+wallet:
+
+```sh
+nix develop -c pnpm --filter passport-dapp exec node \
+  --experimental-import-meta-resolve --import tsx \
+  ../../scripts/midnames-browser-wallet-fund.mjs \
+  "$HOME/.local/share/midnight-passport/local-demo" \
+  /absolute/path/to/prepared/acc/contract \
+  'mn_addr_undeployed1…' --send
+```
+
+Replace the example address with the exact displayed synthetic wallet address.
+The command attaches to the existing Ledger 9 node, API v4 indexer and prover,
+checks the candidate registry's chain anchor and holds the shared genesis
+sponsor lease. It sends fixed outputs of `100000000` and `5000000000000` NIGHT
+smallest units to that one wallet, records the finalized transaction bytes and
+identifiers in private files, and waits for canonical success. One recipient
+address has one receipt name; even a completed transfer cannot be sent again by
+rerunning the command. An uncertain transfer retains its original receipt and
+lease for reconciliation. The script never starts or stops the shared stack.
+
+Restart the same Passport demo, reconnect that wallet, choose **Enable DUST
+generation**, and wait for a positive DUST balance before sending by name.
+The browser retains an uncertain registration ID and must reconcile it before
+another attempt. This command is a local synthetic-demo operator action, not
+an automatic wallet faucet or online funding route.
 
 The launcher enables claim controls only when the funded sponsor and pinned
 owner bundle are ready. It retains one original claim journal in this demo state

@@ -137,11 +137,7 @@ export class ActionControls {
     this.dom.buttons.fund
       .closest('li')
       ?.toggleAttribute('hidden', this.model.assetsByColor.size === 0);
-    this.dom.buttons.withdraw.disabled =
-      busy || !this.model.account || this.dom.withdrawalSelect.options.length === 0;
-    this.dom.withdrawalSelect.disabled = busy || !this.model.account;
-    this.dom.withdrawalAmount.disabled = busy || !this.model.account;
-    this.dom.withdrawalRecipient.disabled = busy || !this.model.account;
+    this.renderWithdrawalControls(busy);
     byId<HTMLInputElement>('named-night-recipient').disabled = busy || !this.model.account;
     byId<HTMLInputElement>('named-night-amount').disabled = busy || !this.model.account;
     this.dom.buttons.sendNamedNight.disabled =
@@ -149,11 +145,23 @@ export class ActionControls {
       !this.model.account ||
       byId('account-named-night').dataset.available !== 'true' ||
       byId('account-named-night').dataset.blocked === 'true';
-    this.dom.buttons.withdraw
-      .closest('li')
-      ?.toggleAttribute('hidden', this.dom.withdrawalSelect.options.length === 0);
     this.dom.copyButton.disabled =
       busy || (this.model.log.runs.length === 0 && this.model.log.traceEntries.length === 0);
+  };
+  renderWithdrawalControls = (busy: boolean) => {
+    const supported = this.model.header.genericWithdrawalSupported === true;
+    const unavailable = !supported || busy || !this.model.account;
+    this.dom.buttons.withdraw.disabled =
+      unavailable || this.dom.withdrawalSelect.options.length === 0;
+    this.dom.withdrawalSelect.disabled = unavailable;
+    this.dom.withdrawalAmount.disabled = unavailable;
+    this.dom.withdrawalRecipient.disabled = unavailable;
+    this.dom.buttons.withdraw
+      .closest('li')
+      ?.toggleAttribute('hidden', !supported || this.dom.withdrawalSelect.options.length === 0);
+    byId('account-withdraw-unavailable').textContent = supported
+      ? 'No withdrawal asset is available in this demo configuration. Open the account and check funding configuration.'
+      : 'This local candidate does not offer a wallet-address withdrawal. Named NIGHT sending is available only when the operator enables the local .night route below.';
   };
   enableFunding = (assets: readonly DemoFundingAsset[]): void => {
     const previousFunding = this.dom.fundingSelect.value;

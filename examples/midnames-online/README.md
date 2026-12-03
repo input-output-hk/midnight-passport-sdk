@@ -55,25 +55,32 @@ for the Preprod profile or the qualification above.
 
 ## Read-only Mainnet registry target scan
 
-The pinned transitional Mainnet registry can be inspected without a wallet or
-project token. This diagnostic compares the registry bytes returned by the
-explicit Midnames Indexer API v4 reader with `midnight_contractState` from the
-public Mainnet node at the **same node-canonical finalized block**. It counts
-target classes in the registry; it does not discover ownership or prove that
-an address is a deployed Passport ACC. Use a fresh receipt path:
+The pinned transitional Mainnet registry can be inspected without a wallet.
+The [Midnight-hosted Mainnet RPC was retired](https://docs.midnight.network/relnotes/network),
+so this diagnostic requires a Midnight **Mainnet** Blockfrost project ID on the
+host. It compares the registry bytes returned by the explicit Midnames Indexer
+API v4 reader with `midnight_contractState` from Blockfrost's Mainnet node at
+the **same node-canonical finalized block**. It counts target classes in the
+registry; it does not discover ownership or prove that an address is a deployed
+Passport ACC. Keep the ID out of the command line, URL, logs and receipt. Use a
+fresh receipt path:
 
 ```sh
+export BLOCKFROST_PROJECT_ID=<your-nightmainnet-project-id>
 nix develop -c pnpm --filter passport-dapp exec node --import tsx \
   ../../examples/midnames-online/scan-mainnet-registry.mjs \
   /private/fresh-mainnet-registry-scan.json
 ```
 
 The [23 November receipt](evidence/mainnet-registry-contract-target-scan-20261123.json)
-at its selected finalized block found 151 zone records: the root record was
-tagged `ContractAddr` with an all-zero target, and 150 names had shielded
-targets. It found **zero non-root contract targets** in that
-registry snapshot. The indexer state bytes matched the separately queried
-public node. [MIP-0007](https://github.com/midnightntwrk/midnight-improvement-proposals/blob/main/mips/mip-0007-name-service-registry-and-resolver.md)
+reports 151 zone records: an all-zero root tagged `ContractAddr` and 150
+shielded targets, with **zero non-root contract targets**. It also reports
+matching indexer and node bytes through the old Midnight-hosted RPC. However,
+the [official network guide](https://docs.midnight.network/relnotes/network)
+says that RPC shut down on 18 November, before the receipt timestamp. This
+conflict leaves the node-read provenance unresolved. Treat the count as a
+historical diagnostic, not independently verified node agreement; a fresh
+Blockfrost-backed scan is required. [MIP-0007](https://github.com/midnightntwrk/midnight-improvement-proposals/blob/main/mips/mip-0007-name-service-registry-and-resolver.md)
 routes a contract call through a `ContractAddr` primary
 target; a default/profile field or wallet target cannot fill that class. This
 is a dated, single-indexer observation, not a claim that no
@@ -81,6 +88,38 @@ contract name exists on any later block or in another registry. It cannot
 provide the independently known name-to-deployed-ACC mapping, independent
 indexer operators, or public `passport.night` control required for online
 Passport admission. Keep the online profile disabled.
+
+A [fresh 3 December Blockfrost-backed receipt](evidence/mainnet-registry-contract-target-scan-blockfrost-20261203.json)
+used the updated scanner at source `b6ba074e` and a host-held Mainnet project
+ID. At node-finalized block 3,717,563, the Midnames v4 indexer and Blockfrost
+node returned identical pinned registry bytes. The 151 zone records again
+contained one all-zero root tagged `ContractAddr` and 150 shielded targets:
+**zero non-root contract targets** at that block. The receipt contains public
+origins and block pins, with no project ID. This is one Midnames-hosted
+indexer plus one node, not two independent indexer operators or a state
+inclusion proof. It does not identify a deployed Passport ACC, establish
+`passport.night` control, or qualify an online name-to-ACC mapping. Later
+blocks or another registry can differ; online admission remains disabled.
+
+For a second read path, compare that fresh scan's exact block through the
+Midnames-hosted v4 indexer and Blockfrost's Mainnet indexer, then check both
+registry states against the canonical finalized Blockfrost node. The same
+host-held Mainnet project ID is used only for the Blockfrost endpoints:
+
+```sh
+nix develop -c pnpm --filter passport-dapp exec node --import tsx \
+  ../../examples/midnames-online/compare-mainnet-indexers.mjs \
+  /private/fresh-mainnet-registry-scan.json \
+  /private/fresh-two-indexer-comparison.json
+```
+
+The [3 December two-indexer receipt](evidence/mainnet-registry-two-indexer-comparison-20261203.json)
+records matching 107,554-byte registry state hashes from both indexer origins
+and the node at block 3,717,563. The script refuses an old-RPC scan, wrong
+Mainnet token, noncanonical or unfinalized block, missing state, and indexer
+disagreement. Distinct origins alone do not prove separate backend ownership
+or cryptographic state inclusion. This read still finds no known Passport ACC
+mapping and cannot enable the online profile.
 
 The Caddyfile was checked with Caddy 2.9.1. A local synthetic upstream check
 verified HTTP and WebSocket path rewrites, upstream header injection, local

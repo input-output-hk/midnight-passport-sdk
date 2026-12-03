@@ -56,6 +56,10 @@ if a matching demo is already running, open it instead of launching a second one
 asset policy first, then use `nix develop -c pnpm demo up --funding`. The wallet
 must hold each asset on that chain. See the
 [funding operations guide](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/apps/passport-funding-service/README.md).
+The launcher starts the owned stack and page, then waits for funding health
+before printing the ready URL. An early read or later temporary outage returns
+a retryable `503` for ACC funding reads; refresh the
+availability after the wallet service recovers. No new deposit is started by a read.
 Do not run a second wallet on occupied ports or delete existing state to repair a
 restart. An existing configured demo may already be ready to use.
 
@@ -66,6 +70,9 @@ checks the existing Ledger 9 chain and name claim before opening this page. If
 the shared stack is absent, its `stack` command starts a separate Passport-owned
 project from the pinned template; a fresh chain needs ACC and name setup before
 the named control is enabled. The launcher does not fund a new sender account.
+The candidate page hides the ordinary wallet-address withdrawal, which its
+dedicated funding backend refuses. Its opt-in named NIGHT form uses a separate
+reviewed withdrawal and deposit route.
 
 The same source launcher can opt into **Register a .night name** after ACC
 activation and **Deposit** with two separately funded local wallets. Follow its
@@ -136,6 +143,16 @@ can hold separate ACCs, but the second name quote waits while the first claim is
 live. A later quote request safely archives the first journal only after its
 prepared transaction is proved expired and unsent, or its exact success and
 name/ACC binding are canonically confirmed. Unknown sends remain occupied.
+An opt-in local source preview can route two browser profiles to two separately
+funded sponsor wallets with durable account-to-lane assignments. See the
+[two-lane setup](../../examples/midnames-local/README.md#register-a-name-and-fund-a-passport-account).
+Keep each browser's cookie and saved original. This mode has synthetic routing
+tests, including two isolated headless Chrome processes that check quote,
+preparation, a 503 acknowledgement after fake dispatch processing, status,
+reload and proxy restart against fake sponsors. No claim is sent on chain by
+that test. A lost first quote response can release its lane after quote expiry
+only if the sponsor journal has no original; prepared or uncertain work remains
+reserved. Its funded two-browser native issuance gate remains open under #381.
 
 Four workspace groups remain: **Passport account**, **Midnight wallet**, **Audit** and
 **Settings**. The header's **Midnight Passport home** link returns to login before an

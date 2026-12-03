@@ -258,6 +258,10 @@ open an ACC before clicking it. The Passport service forwards a fixed deposit of
 units of the selected asset while keeping its bearer token out of the browser.
 The account card reads unshielded NIGHT and test-token balances separately. The button shows the
 confirmed balance and keeps a separate request ID per asset across retries.
+The launcher starts the owned stack and page, then waits for funding health
+before declaring the demo ready. An early read or temporary backend outage
+returns a retryable `503` on account balance reads;
+**Refresh availability** checks again without starting another deposit.
 With funding enabled, **Withdraw from Passport account** uses the account SDK's owner-authorised
 unshielded flow. Enter a positive smallest-unit amount and a full `mn_addr_…` user address for the
 current network. The page fetches the live ACC balance, rejects an amount above it, then displays
@@ -996,6 +1000,15 @@ verifier keys do not grant application support for all 52 operations.
 Candidate funding is separately provisioned. Candidate named NIGHT sending
 requires the local launcher's explicit `--night-send` with `--claim --funding`;
 it does not activate for an ordinary demo or online binding.
+The candidate page hides the generic wallet-address withdrawal because its
+dedicated funding backend refuses candidate value calls. The named NIGHT route
+retains its own reviewed two-leg withdrawal and deposit when enabled.
+The named NIGHT Playwright fixture runs two separate headless Chrome processes
+with distinct development mock passkeys and ACC scopes. It checks that a saved
+payment original in one browser does not block the other, and that each browser
+recovers only its own original after reload. The account connector, registry and
+payment legs are synthetic in this fast test; a funded local-chain payment is a
+separate native acceptance.
 For a candidate source and an older `acc-s3r1.1` named recipient on the same
 local chain, add `--mixed-recipient`. This starts a separate old-binding proof
 service on loopback port 8788. The page independently checks each ACC's full
@@ -1012,6 +1025,18 @@ release prover on port 6300; the claim sponsor and owner-proof relay check that
 same route at startup. Candidate mode does not start or reconcile the
 stable demo's separate Compact 0.35 compatibility prover on port 16320; its
 recorded container and the shared stack's volumes stay untouched.
+For two overlapping local registrations, the source preview accepts
+`--claim-lanes 2` after provisioning two separate candidate claim sponsors.
+The localhost router binds each account to one funded wallet, private journal
+and owner-proof host. Its HttpOnly browser cookie is required for subsequent
+claim and recovery requests; losing it does not select a new wallet. A lost
+first-quote response can release its lane after every quote expires, only if
+the private sponsor journal proves no preparation or dispatch began. A prepared
+or uncertain original keeps its lane for reconciliation. A two-Chrome synthetic
+browser check covers isolated cookies and restart routing, without ACC proofs
+or paid claims. This is not yet a
+funded two-browser native acceptance result; see #381 and the
+[operator setup](../examples/midnames-local/README.md#register-a-name-and-fund-a-passport-account).
 The [local candidate claim receipt](../examples/midnames-local/evidence/candidate-acc-combined-local-claim-20261122.json)
 records a same-profile synthetic account creation and paid name claim across
 signed heads, followed by a read-only final-head registration check. It does

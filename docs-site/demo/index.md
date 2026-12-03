@@ -35,6 +35,10 @@ using `PASSPORT_FUNDING_SEED_FILE`, plus the protected token and asset allowlist
 the [funding operations guide](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/apps/passport-funding-service/README.md).
 The CLI forwards that configuration to `demo up --funding`. Funding then listens
 on `127.0.0.1:8789`; its token stays server-side and deposits remain bounded.
+The launcher starts the owned stack and page, then waits for funding health
+before declaring the demo ready. An early read or temporary backend outage
+returns a retryable `503` for an ACC funding read;
+**Refresh availability** can read again without submitting another deposit.
 In the current source preview, **Fund Passport account** saves one request ID
 before the funding wallet starts its proof. The page checks that original's
 durable status while the deposit runs. After a reload or an unavailable asset
@@ -68,6 +72,15 @@ original or an exact canonically confirmed success and then serve the next
 account. An uncertain original still occupies the wallet. Two browsers can use
 separate ACCs, but overlapping claim preparations need independent funded sponsor
 lanes ([issue #381](https://github.com/input-output-hk/midnight-passport-sdk/issues/381)).
+An opt-in **candidate source preview** now starts two separately funded local
+sponsor wallets, private journals, and owner-proof hosts behind a localhost
+router (`--claim-lanes 2`). A valid first quote binds an ACC and browser cookie to
+one lane; reload, preparation, dispatch, and recovery stay on that lane. A lost
+first response releases the lane only after all quotes expire and the sponsor
+journal confirms no original began. This has synthetic process and two-Chrome
+cookie/restart tests. A funded
+two-browser native issuance and restart
+check are still required before presenting simultaneous claims as qualified.
 Do not clear either browser's site data or the sponsor journal.
 An expired quote with no prepared transaction or send fence can be retired by
 the local sponsor when you choose **Continue registration**. The sponsor archives
@@ -81,6 +94,15 @@ The local quote and transaction expire after four minutes. This opt-in path requ
 funded name sponsor, pinned Compact 0.35 registry
 artifacts, and the standalone local `.night` registry. It does not issue
 public `passport.night` names.
+
+A fresh browser wallet also needs NIGHT and a registered output before it can
+generate the DUST used for named-send fees. The
+[local synthetic-wallet preparation command](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/README.md#prepare-a-synthetic-browser-wallet-for-named-sends)
+is an explicit operator action after the Passport demo releases its shared
+sponsor lease. It records one bounded original transfer for that exact wallet;
+it is not an automatic faucet. The candidate page hides ordinary wallet-address
+withdrawal because its funding backend refuses those value calls. Its separately
+enabled named NIGHT route uses a reviewed withdrawal and ACC deposit.
 
 An optional [Preprod indexer proxy](https://github.com/input-output-hk/midnight-passport-sdk/blob/b40e6eec307f9a83c6ba226f17fb647759fc9095/examples/midnames-online/README.md)
 keeps a Blockfrost token on the host for read-only online profiles. It does not

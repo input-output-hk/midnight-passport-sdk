@@ -31,13 +31,26 @@ export function demoFundingRoute(config: ServiceConfig, env: NodeJS.ProcessEnv):
   const deployments = new DeploymentLog(config);
 
   const checkedBackend = async (): Promise<void> => {
-    const health = await fetch(new URL('/healthz', url), { signal: AbortSignal.timeout(5000) });
+    let health: Response;
+    try {
+      health = await fetch(new URL('/healthz', url), { signal: AbortSignal.timeout(5000) });
+    } catch {
+      throw new HttpError(503, 'funding service is starting or unavailable');
+    }
     if (!health.ok) throw new HttpError(503, 'funding service is unavailable');
-    const identity = (await health.json()) as Record<string, unknown>;
+    let identity: unknown;
+    try {
+      identity = await health.json();
+    } catch {
+      throw new HttpError(503, 'funding service health is unavailable');
+    }
+    if (!identity || typeof identity !== 'object' || Array.isArray(identity))
+      throw new HttpError(503, 'funding service health is unavailable');
+    const binding = identity as Record<string, unknown>;
     if (
-      identity.networkId !== config.networkId ||
-      identity.bindingId !== config.bindingId ||
-      identity.manifestSha256 !== config.manifestSha256
+      binding.networkId !== config.networkId ||
+      binding.bindingId !== config.bindingId ||
+      binding.manifestSha256 !== config.manifestSha256
     ) {
       throw new HttpError(503, 'funding service binding differs from the demo');
     }
@@ -170,13 +183,26 @@ async function fundingDiscovery(context: FundingContext, res: ServerResponse, re
     await checkedBackend();
     const balanceUrl = new URL('/v1/faucet/balances', url);
     balanceUrl.searchParams.set('accountAddress', address);
-    const response = await fetch(balanceUrl, {
-      headers: { authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(30_000),
-    });
+    let response: Response;
+    try {
+      response = await fetch(balanceUrl, {
+        headers: { authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(30_000),
+      });
+    } catch {
+      throw new HttpError(503, 'ACC balance read unavailable');
+    }
     if (!response.ok) throw new HttpError(503, 'ACC balance read unavailable');
-    const body = (await response.json()) as Record<string, unknown>;
+    let body: Record<string, unknown>;
+    try {
+      body = (await response.json()) as Record<string, unknown>;
+    } catch {
+      throw new HttpError(502, 'funding service returned invalid ACC balances');
+    }
     if (
+      !body ||
+      typeof body !== 'object' ||
+      Array.isArray(body) ||
       body.accountAddress !== address ||
       body.color !== balanceAssetColor ||
       typeof body.night !== 'string' ||

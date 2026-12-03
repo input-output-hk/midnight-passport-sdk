@@ -25,10 +25,30 @@ async function request(path: string, input: unknown): Promise<unknown> {
     signal: AbortSignal.timeout(60_000),
   });
   if (response.status === 202 || response.status === 404) return undefined;
-  if (path === claimQuotePath && response.status === 423)
+  if (path === claimQuotePath && response.status === 423) {
+    const refusal: unknown = await response.json().catch(() => undefined);
+    if (
+      refusal &&
+      typeof refusal === 'object' &&
+      'code' in refusal &&
+      refusal.code === 'ClaimLaneCapacity'
+    )
+      throw new ClaimSponsorBusy(
+        'Both local sponsor lanes are assigned to other accounts. This quote was not issued. Continue an existing claim in its original browser, or ask the operator to reconcile lane capacity.',
+      );
+    if (
+      refusal &&
+      typeof refusal === 'object' &&
+      'code' in refusal &&
+      refusal.code === 'ClaimLaneCookieMissing'
+    )
+      throw new ClaimSponsorBusy(
+        'This browser has no cookie for the account’s sponsor lane. If its first quote response was lost, wait for that quote to expire and continue registration here. An original that was prepared remains reserved for reconciliation.',
+      );
     throw new ClaimSponsorBusy(
       'The local sponsor has an unresolved original claim, possibly in another browser. This quote request did not prepare or send a new claim. Finish or safely retire that original in its browser, then continue registration here.',
     );
+  }
   if ((path === claimPreparePath || path === claimPreparedPath) && response.status === 412)
     throw new ClaimPreIntentRefusal('The sponsor refused this quote before preparation began.');
   if (!response.ok || !response.body)

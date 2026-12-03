@@ -54,6 +54,7 @@ const usage = `Usage: nix develop -c node scripts/midnames-local-demo.mjs [check
   --real-passkey      Use a PRF-capable passkey instead of the development mock.
   --setup             Open account creation without a name (fresh chain only).
   --claim             Enable registration against the verified local .night registry.
+  --claim-lanes 2     Use two separately funded claim sponsors for overlapping browsers.
   --claim-journal-id X  Select a retained, isolated claim journal for this demo run.
   --funding           Enable deposits with the separately funded demo wallet.
   --night-send        Opt in to candidate ACC named NIGHT send (needs --claim --funding).
@@ -71,7 +72,7 @@ and private records are preserved.
 
 class CleanupUnconfirmedError extends Error {}
 
-/** @typedef {{command: 'check'|'stack'|'up'|'stop', profile: string, stateDir: string, passportRepo: string|undefined, contractDir: string|undefined, preparedRegistry: string|undefined, candidateAssets: string|undefined, claimJournalId: string|undefined, attachOnly: boolean, mockPasskey: boolean, setup: boolean, claim: boolean, funding: boolean, nightSend: boolean, mixedRecipient: boolean, open: boolean, help: boolean}} DemoOptions */
+/** @typedef {{command: 'check'|'stack'|'up'|'stop', profile: string, stateDir: string, passportRepo: string|undefined, contractDir: string|undefined, preparedRegistry: string|undefined, candidateAssets: string|undefined, claimJournalId: string|undefined, claimLanes: 1|2, attachOnly: boolean, mockPasskey: boolean, setup: boolean, claim: boolean, funding: boolean, nightSend: boolean, mixedRecipient: boolean, open: boolean, help: boolean}} DemoOptions */
 /** @typedef {{command: string, args: string[], env: NodeJS.ProcessEnv}} ComposeTarget */
 /** @typedef {{networkId: string, registryAddress: string, name: string, accountAddress: string, claimBlock: {height: number, hash: string}}} Claim */
 
@@ -91,6 +92,7 @@ export function parseArgs(argv) {
     preparedRegistry: process.env.PASSPORT_MIDNAMES_PREPARED_REGISTRY,
     candidateAssets: undefined,
     claimJournalId: undefined,
+    claimLanes: 1,
     attachOnly: false,
     mockPasskey: true,
     setup: false,
@@ -113,6 +115,7 @@ export function parseArgs(argv) {
         '--prepared-registry',
         '--candidate-assets',
         '--claim-journal-id',
+        '--claim-lanes',
       ].includes(arg)
     ) {
       const value = args[++index];
@@ -126,6 +129,9 @@ export function parseArgs(argv) {
         if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(value))
           throw new Error('--claim-journal-id needs a lowercase letters/digits/hyphens label.');
         result.claimJournalId = value;
+      } else if (arg === '--claim-lanes') {
+        if (value !== '2') throw new Error('--claim-lanes currently supports exactly 2.');
+        result.claimLanes = 2;
       } else result.contractDir = resolve(value);
     } else if (arg === '--attach-only') result.attachOnly = true;
     else if (arg === '--real-passkey') result.mockPasskey = false;
@@ -141,9 +147,10 @@ export function parseArgs(argv) {
   return result;
 }
 
-/** @param {DemoOptions} options */
-export function claimJournalDirectory(options) {
+/** @param {DemoOptions} options @param {number} [lane] */
+export function claimJournalDirectory(options, lane) {
   const profile = options.candidateAssets ? 'candidate' : 'stable';
+  if (lane) return join(options.stateDir, `claim-lane-${lane}`, `claim-journal-${profile}`);
   const name = options.claimJournalId
     ? `claim-journal-${profile}-${options.claimJournalId}`
     : profile === 'candidate'
@@ -189,8 +196,70 @@ function privateFile(path, content) {
   const file = openSync(path, 'wx', 0o600);
   try {
     writeFileSync(file, content);
+    fsyncSync(file);
   } finally {
     closeSync(file);
+  }
+  const parent = openSync(dirname(path), 'r');
+  try {
+    fsyncSync(parent);
+  } finally {
+    closeSync(parent);
+  }
+}
+
+/** Pin each funded lane wallet before starting either sponsor process.
+ * @param {string} stateDir
+ */
+export function checkedTwoLaneSponsors(stateDir) {
+  /** @type {string[]} */
+  const fingerprints = [];
+  for (const lane of [1, 2]) {
+    const label = `claim-lane-${lane}`;
+    const seedPath = join(stateDir, `${label}-seed.private.hex`);
+    const seedStat = lstatSync(seedPath);
+    assert.ok(seedStat.isFile() && !seedStat.isSymbolicLink() && seedStat.nlink === 1);
+    assert.equal(seedStat.mode & 0o077, 0, 'Claim lane seed has loose permissions.');
+    if (process.getuid) assert.equal(seedStat.uid, process.getuid());
+    const seed = readFileSync(seedPath, 'utf8').trim();
+    assert.match(seed, /^[0-9a-f]{64}$/);
+    assert.notEqual(seed, '0'.repeat(63) + '1');
+    const fingerprint = createHash('sha256').update(Buffer.from(seed, 'hex')).digest('hex');
+    const receipt = JSON.parse(
+      readFileSync(join(stateDir, `${label}-wallet-provision.json`), 'utf8'),
+    );
+    assert.equal(receipt.status, 'complete', `${label} funding original is unresolved.`);
+    assert.equal(receipt.label, label);
+    assert.equal(
+      receipt.seedFingerprint,
+      fingerprint,
+      `${label} seed differs from provisioned wallet.`,
+    );
+    fingerprints.push(fingerprint);
+  }
+  assert.equal(new Set(fingerprints).size, 2, 'Claim lanes must use distinct funded wallets.');
+  for (const name of ['funding', 'candidate-funding', 'claim-sponsor']) {
+    const path = join(stateDir, `${name}-seed.private.hex`);
+    if (!existsSync(path)) continue;
+    const seed = readFileSync(path, 'utf8').trim();
+    assert.match(seed, /^[0-9a-f]{64}$/);
+    const fingerprint = createHash('sha256').update(Buffer.from(seed, 'hex')).digest('hex');
+    assert.ok(
+      !fingerprints.includes(fingerprint),
+      'Claim lane wallet duplicates another demo wallet.',
+    );
+  }
+  for (const lane of [1, 2]) {
+    const directory = join(stateDir, `claim-lane-${lane}`);
+    privateState(directory);
+    const pin = JSON.stringify({
+      version: 1,
+      laneId: `claim-lane-${lane}`,
+      seedFingerprint: fingerprints[lane - 1],
+    });
+    const path = join(directory, 'wallet-identity.json');
+    privateFile(path, pin);
+    assert.equal(readFileSync(path, 'utf8'), pin, 'Claim lane wallet changed after its first run.');
   }
 }
 
@@ -492,23 +561,24 @@ function ensureWorkspaceDependencies() {
   }
 }
 
-/** @param {DemoOptions} options @param {Claim|undefined} claim @param {NodeJS.ProcessEnv} env */
-async function startClaimHost(options, claim, env) {
+/** @param {DemoOptions} options @param {Claim|undefined} claim @param {NodeJS.ProcessEnv} env @param {number} [lane] */
+async function startClaimHost(options, claim, env, lane) {
   assert.ok(
     claim && options.preparedRegistry && options.contractDir,
     '--claim needs a verified profile, --prepared-registry and --contract-dir.',
   );
-  const ownerPort = 15190;
-  const sponsorPort = 15189;
+  const ownerPort = lane ? 15188 + lane * 2 : 15190;
+  const sponsorPort = lane ? 15187 + lane * 2 : 15189;
   await freePort(ownerPort);
   await freePort(sponsorPort);
-  for (const name of ['claim-sponsor-seed.private.hex', 'claim-sponsor-wallet-provision.json'])
+  const sponsor = lane ? `claim-lane-${lane}` : 'claim-sponsor';
+  for (const name of [`${sponsor}-seed.private.hex`, `${sponsor}-wallet-provision.json`])
     assert.ok(existsSync(join(options.stateDir, name)), `--claim needs funded ${name}.`);
   const provision = JSON.parse(
-    readFileSync(join(options.stateDir, 'claim-sponsor-wallet-provision.json'), 'utf8'),
+    readFileSync(join(options.stateDir, `${sponsor}-wallet-provision.json`), 'utf8'),
   );
   assert.equal(provision.status, 'complete', 'Claim sponsor wallet funding is unresolved.');
-  const journal = claimJournalDirectory(options);
+  const journal = claimJournalDirectory(options, lane);
   console.log(`midnames-demo: retaining claim journal at ${journal}.`);
   privateState(journal);
   const args = [
@@ -519,7 +589,7 @@ async function startClaimHost(options, claim, env) {
     options.preparedRegistry,
     options.contractDir,
     claim.registryAddress,
-    join(options.stateDir, 'claim-sponsor-seed.private.hex'),
+    join(options.stateDir, `${sponsor}-seed.private.hex`),
     journal,
     String(sponsorPort),
     String(ownerPort),
@@ -528,7 +598,14 @@ async function startClaimHost(options, claim, env) {
   // its Node grandchild still holds the sponsor wallet and claim journal.
   const child = spawn('node', args, {
     cwd: join(root, 'apps/passport-dapp'),
-    env,
+    env: lane
+      ? {
+          ...env,
+          PASSPORT_CLAIM_SPONSOR_SEED_FINGERPRINT: JSON.parse(
+            readFileSync(join(options.stateDir, `claim-lane-${lane}/wallet-identity.json`), 'utf8'),
+          ).seedFingerprint,
+        }
+      : env,
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   let output = '';
@@ -579,6 +656,67 @@ async function startClaimHost(options, claim, env) {
     throw error;
   }
   return { child, ownerPort, sponsorPort };
+}
+
+/** @param {DemoOptions} options @param {Claim} claim @param {NodeJS.ProcessEnv} env */
+async function startClaimLaneProxy(options, claim, env) {
+  await freePort(15193);
+  const args = [
+    '--import',
+    'tsx',
+    join(root, 'examples/midnames-local/claim-lane-proxy-main.mjs'),
+    options.stateDir,
+    claim.registryAddress,
+    options.candidateAssets ? 'candidate' : 'stable',
+  ];
+  const child = spawn('node', args, {
+    cwd: join(root, 'apps/passport-dapp'),
+    env,
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  try {
+    await new Promise((done, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error('Claim lane proxy did not become ready.')),
+        20_000,
+      );
+      let output = '';
+      /** @param {Buffer} chunk */
+      const ready = (chunk) => {
+        const text = chunk.toString();
+        process.stdout.write(text);
+        output = (output + text).slice(-4096);
+        if (output.includes('PASSPORT_MIDNAMES_CLAIM_LANE_PROXY_PORT=15193')) finish();
+      };
+      /** @param {number|null} code */
+      const exited = (code) =>
+        finish(new Error(`Claim lane proxy exited before readiness (${code}).`));
+      /** @param {Error|undefined} [error] */
+      const finish = (error) => {
+        clearTimeout(timer);
+        child.stdout?.off('data', ready);
+        child.off('exit', exited);
+        child.off('error', finish);
+        if (error) reject(error);
+        else done(undefined);
+      };
+      child.stdout?.on('data', ready);
+      child.once('exit', exited);
+      child.once('error', finish);
+    });
+    child.stdout?.pipe(process.stdout);
+  } catch (error) {
+    child.kill('SIGINT');
+    await new Promise((done) => {
+      if (child.exitCode !== null || child.signalCode !== null) return done(undefined);
+      child.once('exit', () => done(undefined));
+      setTimeout(() => done(undefined), 15_000).unref();
+    });
+    if (child.exitCode === null && child.signalCode === null)
+      throw new CleanupUnconfirmedError('Claim lane proxy did not confirm shutdown.');
+    throw error;
+  }
+  return { child, ownerPort: 15193, sponsorPort: 15193 };
 }
 
 /** @param {string} stateDir */
@@ -663,8 +801,10 @@ async function demo(options, claim) {
   const prover = options.candidateAssets
     ? { started: false, project: undefined, containerIds: undefined }
     : await compatProver(options.stateDir);
-  /** @type {Awaited<ReturnType<typeof startClaimHost>> | undefined} */
-  let claimHost;
+  /** @type {Awaited<ReturnType<typeof startClaimHost>>[]} */
+  const claimHosts = [];
+  /** @type {Awaited<ReturnType<typeof startClaimLaneProxy>> | undefined} */
+  let claimProxy;
   try {
     /** @type {NodeJS.ProcessEnv} */
     const env = {
@@ -754,10 +894,19 @@ async function demo(options, claim) {
       });
     }
     if (options.claim) {
-      claimHost = await startClaimHost(options, claim, env);
+      assert.ok(claim);
+      if (options.claimLanes === 2) {
+        if (options.claimJournalId)
+          throw new Error('--claim-journal-id cannot select a wallet in two-lane mode.');
+        checkedTwoLaneSponsors(options.stateDir);
+        for (const lane of [1, 2]) claimHosts.push(await startClaimHost(options, claim, env, lane));
+        claimProxy = await startClaimLaneProxy(options, claim, env);
+      } else claimHosts.push(await startClaimHost(options, claim, env));
+      const selected = claimProxy ?? claimHosts[0];
+      assert.ok(selected);
       Object.assign(env, {
-        PASSPORT_MIDNAMES_OWNER_PORT: String(claimHost.ownerPort),
-        PASSPORT_MIDNAMES_SPONSOR_PORT: String(claimHost.sponsorPort),
+        PASSPORT_MIDNAMES_OWNER_PORT: String(selected.ownerPort),
+        PASSPORT_MIDNAMES_SPONSOR_PORT: String(selected.sponsorPort),
         VITE_MIDNAMES_CLAIM_SPONSOR: '1',
         VITE_MIDNAMES_CLAIM_PREPARATION: '1',
       });
@@ -800,8 +949,8 @@ async function demo(options, claim) {
   } finally {
     /** @type {string[]} */
     const cleanupErrors = [];
-    if (claimHost) {
-      const host = claimHost;
+    for (const host of [claimProxy, ...claimHosts.reverse()]) {
+      if (!host) continue;
       host.child.kill('SIGINT');
       await new Promise((done) => {
         if (host.child.exitCode !== null || host.child.signalCode !== null) return done(undefined);
@@ -809,7 +958,9 @@ async function demo(options, claim) {
         setTimeout(() => done(undefined), 15_000).unref();
       });
       if (host.child.exitCode === null && host.child.signalCode === null)
-        cleanupErrors.push('Claim host did not confirm shutdown; preserve its journal.');
+        cleanupErrors.push(
+          'Claim host or lane proxy did not confirm shutdown; preserve its journal.',
+        );
     }
     if (prover.started && prover.project && prover.containerIds) {
       try {
@@ -837,6 +988,11 @@ export async function main(argv = process.argv.slice(2)) {
       throw new Error('--claim and --funding apply only to up.');
     if (options.claimJournalId && !options.claim)
       throw new Error('--claim-journal-id needs --claim.');
+    if (
+      options.claimLanes === 2 &&
+      (!options.claim || !options.candidateAssets || options.command !== 'up')
+    )
+      throw new Error('--claim-lanes 2 needs up with --candidate-assets and --claim.');
     if (
       options.nightSend &&
       (options.command !== 'up' || !options.candidateAssets || !options.claim || !options.funding)

@@ -279,15 +279,35 @@ delegated subdomains, or a contract-call route to an ACC. This read lacks an
 independent node-finality check and a second provider, so it cannot admit an
 online Passport profile.
 
-A later [23 November registry scan](../../examples/midnames-online/evidence/mainnet-registry-contract-target-scan-20261123.json)
-used the [read-only scanner](../../examples/midnames-online/scan-mainnet-registry.mjs)
-to compare the pinned Mainnet registry's Indexer API v4 state bytes with the
-public node at the same canonical finalized block. At the recorded block, all
-150 non-root records had shielded primary targets; the root was tagged
-`ContractAddr` with an all-zero target. That snapshot supplies no name-to-ACC
-contract-call candidate. It uses one indexer and one node, with no independent provider or
-cryptographic inclusion proof, and does not establish future absence or
-ownership. Online Passport admission remains disabled.
+A later [23 November registry scan receipt](../../examples/midnames-online/evidence/mainnet-registry-contract-target-scan-20261123.json)
+reports that the pinned Mainnet registry had 150 shielded non-root targets and
+an all-zero root tagged `ContractAddr`, with no name-to-ACC contract-call
+candidate. It reports matching bytes from one indexer and the old
+Midnight-hosted node, but the [official network guide](https://docs.midnight.network/relnotes/network)
+says that node RPC shut down on 18 November, before the receipt timestamp.
+The node-read provenance is unresolved; treat the count as a historical
+diagnostic, not independently verified node agreement. It does not establish
+future absence or ownership. Online Passport admission remains disabled.
+
+The [Mainnet RPC has since moved to Blockfrost](https://docs.midnight.network/relnotes/network).
+The scanner now needs a host-only Mainnet project ID to repeat the read; the
+historical receipt does not qualify the new provider route.
+
+A [fresh 3 December Blockfrost-backed scan](../../examples/midnames-online/evidence/mainnet-registry-contract-target-scan-blockfrost-20261203.json)
+compared the pinned registry's v4 indexer bytes with the Mainnet node at the
+same node-finalized block 3,717,563. They matched. At that block the 150
+non-root records all had shielded targets; the sole `ContractAddr` record was
+the all-zero root. This is a dated, single-indexer observation with no
+non-root contract-call target, independently known ACC mapping, or second
+indexer operator. It does not qualify online Passport admission.
+
+A [second read at that exact block](../../examples/midnames-online/evidence/mainnet-registry-two-indexer-comparison-20261203.json)
+matched the registry state hash through both Midnames' v4 indexer and
+Blockfrost's Mainnet indexer to the canonical node. This demonstrates two
+configured read paths at one finalized block; distinct origins alone cannot
+prove independent backend ownership. No contract-call ACC candidate or
+operator-supplied known mapping was established, so #315 online admission
+remains open.
 
 For a local host using Midnight Preprod, the optional
 [Blockfrost indexer proxy](../../examples/midnames-online/README.md) exposes the
@@ -863,7 +883,10 @@ qualification.
 For the connected browser preview, the built-in wallet must have usable DUST to
 pay the withdrawal fee. Holding NIGHT alone does not produce DUST: the wallet's
 **Enable DUST generation** action registers its own NIGHT output in a separate
-transaction. Fund the displayed wallet address, register, verify finality, then
+transaction. For a fresh synthetic wallet on the shared local stack, the
+[operator funding command](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/README.md#prepare-a-synthetic-browser-wallet-for-named-sends)
+can fund its displayed address after the demo stops and releases the sponsor
+lease. Register the output, verify finality, then
 wait for the DUST balance to become positive. The browser saves the registration
 transaction identity before dispatch and retains an uncertain original for
 reconciliation. The fee-only service sponsor refuses value-bearing offers.
