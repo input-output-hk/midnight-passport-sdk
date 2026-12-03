@@ -1028,6 +1028,9 @@ that endpoint. It still attaches to the shared node and API v4 indexer and
 stops only its recorded prover container on exit. This avoids an occupied
 shared proof queue; it does not recover an ACC deployment wave whose result is
 already uncertain ([#391](https://github.com/input-output-hk/midnight-passport-sdk/issues/391)).
+The owner-proof bundle uses the pinned Rolldown WASI binding in a separate
+process, avoiding a macOS native-loader stall without changing the sponsor's
+native wallet process.
 Candidate mode does not start or reconcile the
 stable demo's separate Compact 0.35 compatibility prover on port 16320; its
 recorded container and the shared stack's volumes stay untouched.

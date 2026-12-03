@@ -291,6 +291,9 @@ and private receipts. Use this flag only with `up --candidate-assets --claim`;
 check that port 16320 is free before starting. Candidate mode never starts or
 reconciles the stable demo's owned compatibility prover. Its recorded container,
 the shared stack and their volumes remain untouched.
+The local owner-proof bundle runs in a separate process with the pinned Rolldown
+WASI binding. The sponsor keeps its native wallet and private journal in its own
+process; a bundle startup failure stops both processes without sending a claim.
 The candidate launcher requires `--claim` and a verified standalone registry profile.
 
 The [synthetic shared-chain receipt](evidence/candidate-acc-combined-local-claim-20261122.json)

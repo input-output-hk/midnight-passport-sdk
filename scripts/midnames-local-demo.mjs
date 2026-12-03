@@ -686,7 +686,7 @@ async function startClaimHost(options, claim, env, lane) {
     await new Promise((done) => {
       if (child.exitCode !== null || child.signalCode !== null) return done(undefined);
       child.once('exit', () => done(undefined));
-      setTimeout(() => done(undefined), 15_000).unref();
+      setTimeout(() => done(undefined), 45_000).unref();
     });
     if (child.exitCode === null && child.signalCode === null)
       throw new CleanupUnconfirmedError(
@@ -1008,7 +1008,7 @@ async function demo(options, claim) {
       await new Promise((done) => {
         if (host.child.exitCode !== null || host.child.signalCode !== null) return done(undefined);
         host.child.once('exit', done);
-        setTimeout(() => done(undefined), 15_000).unref();
+        setTimeout(() => done(undefined), 45_000).unref();
       });
       if (host.child.exitCode === null && host.child.signalCode === null)
         cleanupErrors.push(

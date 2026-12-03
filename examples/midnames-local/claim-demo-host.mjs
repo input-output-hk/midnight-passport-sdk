@@ -14,7 +14,7 @@ import { claimDestination } from '../../apps/passport-dapp/src/midnames/claim-qu
 import { readClaimFinality } from '../../apps/passport-dapp/src/midnames/claim-finality.ts';
 import { verifyIndexedClaimFailure, verifyIndexedClaimSuccess } from './claim-indexed-failure.mjs';
 import { createClaimSponsorHandler } from './claim-sponsor-http.mts';
-import { startDemoOwnerBundle } from './claim-owner-browser-host.mjs';
+import { startClaimOwnerProcess } from './claim-owner-demo-process.mjs';
 import { verifyPreparedRegistry } from './verify-prepared.mjs';
 import { verifyDemoArtefacts } from '../../scripts/demo-artifact-pin.mjs';
 import { assertOtherClaimJournalsSettled } from './claim-journal-selection.mts';
@@ -241,7 +241,7 @@ try {
     )
       throw new Error('The dedicated claim sponsor needs NIGHT and two DUST inputs.');
   }
-  owner = await startDemoOwnerBundle(
+  owner = await startClaimOwnerProcess(
     {
       assets: join(prepared, 'managed'),
       modulePath: join(prepared, 'managed/contract/index.js'),
