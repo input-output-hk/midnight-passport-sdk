@@ -414,8 +414,10 @@ name. The gate saves dispatch intent before the browser click; a response-loss
 resume asks the sponsor whether that same original is still prepared or fenced.
 To exercise a sponsor acknowledgment that the browser never receives, use a
 fresh private output directory with `--drop-first-dispatch-response`. The
-harness forwards browser 1's original dispatch to its live sponsor, requires
-the sponsor's `202` acknowledgment, then aborts only the browser response.
+harness forwards browser 1's original dispatch to its live sponsor, then
+aborts only the browser response. It records `202` when that acknowledgment
+arrives before the browser timeout; if the transport times out first, only
+exact reconciliation of the saved original to an indexed registration counts.
 Browser 2 is already waiting before owner proof. The first browser reconciles
 its saved original; after indexed registration releases the registry turn,
 browser 2 prepares and registers its name. The harness requires one dispatch
