@@ -279,15 +279,15 @@ delegated subdomains, or a contract-call route to an ACC. This read lacks an
 independent node-finality check and a second provider, so it cannot admit an
 online Passport profile.
 
-A later [23 November registry scan](../../examples/midnames-online/evidence/mainnet-registry-contract-target-scan-20261123.json)
-used the [read-only scanner](../../examples/midnames-online/scan-mainnet-registry.mjs)
-to compare the pinned Mainnet registry's Indexer API v4 state bytes with the
-then-public Midnight-hosted node at the same canonical finalized block. At the
-recorded block, all 150 non-root records had shielded primary targets; the root
-was tagged `ContractAddr` with an all-zero target. That snapshot supplies no name-to-ACC
-contract-call candidate. It uses one indexer and one node, with no independent provider or
-cryptographic inclusion proof, and does not establish future absence or
-ownership. Online Passport admission remains disabled.
+A later [23 November registry scan receipt](../../examples/midnames-online/evidence/mainnet-registry-contract-target-scan-20261123.json)
+reports that the pinned Mainnet registry had 150 shielded non-root targets and
+an all-zero root tagged `ContractAddr`, with no name-to-ACC contract-call
+candidate. It reports matching bytes from one indexer and the old
+Midnight-hosted node, but the [official network guide](https://docs.midnight.network/relnotes/network)
+says that node RPC shut down on 18 November, before the receipt timestamp.
+The node-read provenance is unresolved; treat the count as a historical
+diagnostic, not independently verified node agreement. It does not establish
+future absence or ownership. Online Passport admission remains disabled.
 
 The [Mainnet RPC has since moved to Blockfrost](https://docs.midnight.network/relnotes/network).
 The scanner now needs a host-only Mainnet project ID to repeat the read; the

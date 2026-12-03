@@ -36,17 +36,17 @@ control or delegation of that name, a contract-call ACC target, a second
 provider, or node-verified state. Public `passport.night` issuance remains
 unqualified.
 
-A [later read-only Mainnet registry scan](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-online/evidence/mainnet-registry-contract-target-scan-20261123.json)
-compared the pinned registry's Indexer API v4 bytes with the then-public
-Midnight-hosted node at the same canonical finalized block. The 151 zone records
-contained a root tagged `ContractAddr` with an all-zero target and 150 shielded targets, with
-no non-root contract target for a Passport ACC call at that block. This is a
-single indexer and one node;
-it does not qualify independent providers, future state, an ACC mapping,
-public parent ownership, or cryptographic inclusion proof.
-That RPC was [retired in November 2026](https://docs.midnight.network/relnotes/network).
-The read-only scanner now requires a host-held Mainnet Blockfrost project ID;
-the historical receipt does not verify that newer provider route.
+A [23 November read-only Mainnet registry scan receipt](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-online/evidence/mainnet-registry-contract-target-scan-20261123.json)
+reports 151 zone records: an all-zero root tagged `ContractAddr` and 150
+shielded targets, with no non-root contract target for a Passport ACC call.
+It also reports matching indexer and old Midnight-hosted node bytes. The
+[official network guide](https://docs.midnight.network/relnotes/network) says
+that RPC shut down on 18 November, before the receipt timestamp. Its node-read
+provenance is unresolved, so this is a historical diagnostic, not verified
+node agreement or independent-provider qualification. It cannot establish
+future state, an ACC mapping, public parent ownership, or cryptographic
+inclusion proof. The scanner now requires a host-held Mainnet Blockfrost project
+ID and a fresh receipt to test the current provider route.
 
 A later [independent local indexer read](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/independent-indexer-local-provenance-20261122.json)
 at signed `aa0d436d` used a second self-hosted Indexer API v4 instance with

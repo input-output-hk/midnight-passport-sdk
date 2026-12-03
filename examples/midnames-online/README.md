@@ -73,12 +73,14 @@ nix develop -c pnpm --filter passport-dapp exec node --import tsx \
 ```
 
 The [23 November receipt](evidence/mainnet-registry-contract-target-scan-20261123.json)
-at its selected finalized block found 151 zone records: the root record was
-tagged `ContractAddr` with an all-zero target, and 150 names had shielded
-targets. It found **zero non-root contract targets** in that
-registry snapshot. The indexer state bytes matched the separately queried
-then-public Midnight-hosted node. That historical receipt does not verify the
-new Blockfrost route. [MIP-0007](https://github.com/midnightntwrk/midnight-improvement-proposals/blob/main/mips/mip-0007-name-service-registry-and-resolver.md)
+reports 151 zone records: an all-zero root tagged `ContractAddr` and 150
+shielded targets, with **zero non-root contract targets**. It also reports
+matching indexer and node bytes through the old Midnight-hosted RPC. However,
+the [official network guide](https://docs.midnight.network/relnotes/network)
+says that RPC shut down on 18 November, before the receipt timestamp. This
+conflict leaves the node-read provenance unresolved. Treat the count as a
+historical diagnostic, not independently verified node agreement; a fresh
+Blockfrost-backed scan is required. [MIP-0007](https://github.com/midnightntwrk/midnight-improvement-proposals/blob/main/mips/mip-0007-name-service-registry-and-resolver.md)
 routes a contract call through a `ContractAddr` primary
 target; a default/profile field or wallet target cannot fill that class. This
 is a dated, single-indexer observation, not a claim that no
