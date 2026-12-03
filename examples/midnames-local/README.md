@@ -366,6 +366,14 @@ parallel can charge a sponsor fee while one claim fails. The native gate below
 keeps both browser sessions open but completes the first registration before
 preparing the second. Shared-registry concurrency is tracked in
 [issue #389](https://github.com/input-output-hk/midnight-passport-sdk/issues/389).
+The next local candidate uses a durable registry turn before owner proof. Both
+browsers may review independent quotes, but only one begins owner proving and
+fee-bearing dispatch against this registry at a time. The other browser waits
+without opening its passkey or preparing a transaction. If its quote ages out,
+it must review fresh terms. An unknown fenced original keeps the turn across
+proxy restart. This serializes the shared domain-ID counter while keeping
+sponsor wallets, cookies, journals and user approvals separate. Online hosts
+need their own coordinator; the loopback router is not a network-wide lock.
 When a later account needs a full lane, the router checks each exact fenced
 original through its own sponsor. It reuses a lane only after that sponsor
 archives an indexed success and the current journal is empty. The completed

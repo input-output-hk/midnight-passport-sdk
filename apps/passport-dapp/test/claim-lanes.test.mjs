@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createClaimLaneRouting } from '../../../examples/midnames-local/claim-lane-routing.mts';
 import {
+  claimAdmissionPath,
   claimQuotePath,
   claimPreparedPath,
   claimStatusPath,
@@ -347,15 +348,17 @@ const send = (port, path, input, cookie) =>
   });
 
 test(
-  'one stalled lane does not block the other, and owner context follows the cookie',
+  'independent quotes keep their lanes while owner proof waits for the registry turn',
   { timeout: 5000 },
   async (t) => {
-    const root = mkdtempSync(join(tmpdir(), 'passport-claim-proxy-'));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'passport-claim-proxy-')));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     const laneServers = [];
     const configured = [];
     for (const id of ['alice', 'bob']) {
       let issued = 0;
+      const journalDirectory = join(root, id, 'claim-journal');
+      mkdirSync(journalDirectory, { recursive: true, mode: 0o700 });
       const sponsor = createServer((request, response) => {
         assert.equal(request.headers.cookie, undefined);
         void (async () => {
@@ -363,15 +366,24 @@ test(
           for await (const chunk of request) raw += chunk.toString('utf8');
           if (request.url === claimQuotePath && (id === 'bob' || issued++ === 0)) {
             const requested = JSON.parse(raw);
+            const terms = quote(requested.accountAddress, requested.name);
+            writeFileSync(join(journalDirectory, `quote-${terms.id}.json`), JSON.stringify(terms), {
+              mode: 0o600,
+            });
             response
               .writeHead(200, { 'content-type': 'application/json' })
-              .end(JSON.stringify(quote(requested.accountAddress, requested.name)));
+              .end(JSON.stringify(terms));
           } else response.writeHead(id === 'alice' ? 423 : 200).end(id);
         })();
       });
       const owner = createServer((_request, response) => response.writeHead(200).end(id));
       laneServers.push(sponsor, owner);
-      configured.push({ id, sponsorPort: await listen(sponsor), ownerPort: await listen(owner) });
+      configured.push({
+        id,
+        sponsorPort: await listen(sponsor),
+        ownerPort: await listen(owner),
+        journalDirectory,
+      });
     }
     t.after(async () => {
       for (const server of laneServers) await close(server);
@@ -385,6 +397,21 @@ test(
     assert.equal(JSON.parse(first.body).accountAddress, accounts[0]);
     assert.equal(second.status, 200);
     assert.equal(JSON.parse(second.body).accountAddress, accounts[1]);
+    const firstAdmit = await send(
+      port,
+      claimAdmissionPath,
+      { quote: JSON.parse(first.body) },
+      token(first.cookie),
+    );
+    assert.equal(firstAdmit.status, 200);
+    const secondAdmit = await send(
+      port,
+      claimAdmissionPath,
+      { quote: JSON.parse(second.body) },
+      token(second.cookie),
+    );
+    assert.equal(secondAdmit.status, 423);
+    assert.equal(JSON.parse(secondAdmit.body).code, 'RegistryTurnBusy');
     const full = await send(port, claimQuotePath, destination(accounts[2], 'carol.night'));
     assert.equal(full.status, 423);
     assert.equal(JSON.parse(full.body).code, 'ClaimLaneCapacity');
@@ -404,8 +431,8 @@ test(
       'alice',
     );
     assert.equal(
-      (await send(port, '/owner-claim/context', undefined, token(second.cookie))).body,
-      'bob',
+      (await send(port, '/owner-claim/context', undefined, token(second.cookie))).status,
+      403,
     );
     assert.equal((await send(port, '/owner-claim/context')).status, 403);
     assert.equal(
@@ -435,8 +462,8 @@ test(
       423,
     );
     assert.equal(
-      (await send(reopenedPort, '/owner-claim/context', undefined, token(second.cookie))).body,
-      'bob',
+      (await send(reopenedPort, '/owner-claim/context', undefined, token(second.cookie))).status,
+      403,
     );
   },
 );

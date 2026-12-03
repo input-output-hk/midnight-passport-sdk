@@ -24,6 +24,8 @@ export interface ClaimQuote extends ClaimDestination {
 /** Host composition for the opt-in standalone claim preparation flow. */
 export interface ClaimPreparation {
   quote(destination: ClaimDestination): Promise<unknown>;
+  /** Optional host admission before owner proof, for registries with shared mutable state. */
+  admit?(quote: ClaimQuote): Promise<void>;
   /** Owner-side proof generation without a sponsor write. */
   prove(quote: ClaimQuote, account: PassportAccount): Promise<OwnerProvedClaim>;
   prepare(quote: ClaimQuote, original: OwnerProvedClaim): Promise<unknown>;
@@ -48,6 +50,9 @@ export class ClaimPreIntentRefusal extends Error {}
 
 /** The local sponsor already holds an original claim and cannot issue a new quote. */
 export class ClaimSponsorBusy extends Error {}
+
+/** Another browser owns the registry mutation turn; no proof or payment has started here. */
+export class ClaimRegistryTurnBusy extends ClaimSponsorBusy {}
 
 export function claimOwnerProof(value: OwnerProvedClaim): OwnerProvedClaim {
   if (

@@ -17,10 +17,12 @@ const output = resolve(process.argv[2] ?? '');
 assert.ok(process.argv[2] && output === process.argv[2], 'Pass an absolute private output path.');
 const requestedMode = process.argv[3];
 const pauseAfterFirst = requestedMode === '--pause-after-first';
-const resumeMode = pauseAfterFirst ? undefined : requestedMode;
+const overlap = requestedMode === '--overlap';
+const resumeMode = pauseAfterFirst || overlap ? undefined : requestedMode;
 assert.ok(
   !requestedMode ||
     pauseAfterFirst ||
+    overlap ||
     [
       '--resume-accounts',
       '--resume-claims',
@@ -170,7 +172,7 @@ async function ensureAccount(page, index) {
   return address;
 }
 
-async function prepareClaim(page, index) {
+async function reviewQuote(page, index) {
   const name = names[index];
   await page.locator('#claim-recovery-name').fill(name);
   await page.locator('#claim-review-quote').click();
@@ -188,7 +190,10 @@ async function prepareClaim(page, index) {
     'Quote expires',
   ])
     assert.ok(summary.includes(required), `browser ${index + 1}: quote omits ${required}`);
-  await page.locator('#claim-prepare').click();
+}
+
+async function finishPreparation(page, index) {
+  const name = names[index];
   await page.waitForFunction(
     () =>
       /No transaction has been sent|Original receipt saved|Claim check unavailable|expired|refused|failed/i.test(
@@ -209,6 +214,12 @@ async function prepareClaim(page, index) {
   journal.phase = `claim-${index + 1}-prepared`;
   save();
   console.log(`browser ${index + 1}: prepared ${name}`);
+}
+
+async function prepareClaim(page, index) {
+  await reviewQuote(page, index);
+  await page.locator('#claim-prepare').click();
+  await finishPreparation(page, index);
 }
 
 async function reconcileClaim(page, index) {
@@ -344,6 +355,36 @@ try {
     console.log(
       `two-browser native retry PASS: ${names.join(' and ')} registered to separate ACCs`,
     );
+  } else if (overlap) {
+    await prepareClaim(first, 0);
+    await reviewQuote(second, 1);
+    await second.locator('#claim-prepare').click();
+    await second
+      .locator('#claim-recovery-status')
+      .filter({ hasText: /Waiting for a safe registry turn/ })
+      .waitFor({ timeout: 60_000 });
+    assert.equal(
+      network.some((entry) => entry.browser === 2 && entry.path === '/owner-proof/prove'),
+      false,
+      'The waiting browser started owner proof before registry admission.',
+    );
+    assert.equal(sends[1], 0, 'The waiting browser sent a fee-bearing claim.');
+    journal.phase = 'second-waiting-for-registry-turn';
+    save();
+    await continueOriginal(first, 0);
+    journal.phase = 'claim-1-registered';
+    save();
+    await finishPreparation(second, 1);
+    await continueOriginal(second, 1);
+    assert.notEqual(journal.claims[0].transaction.sha256, journal.claims[1].transaction.sha256);
+    assert.ok(
+      sends.every((count) => count <= 1),
+      'An original was dispatched twice.',
+    );
+    journal.dispatchCounts = sends;
+    journal.phase = 'both-registered';
+    save();
+    console.log(`two-browser native overlap PASS: ${names.join(' and ')} registered`);
   } else {
     // Both browsers stay open, but the registry's root state is mutated once
     // at a time. Parallel proofs can charge a sponsor fee while a claim fails.

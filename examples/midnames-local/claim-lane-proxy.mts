@@ -7,10 +7,15 @@ import {
 import { claimPrepareLimit } from './claim-preparation.mts';
 import { openClaimDispatch } from './claim-dispatch.mts';
 import { createClaimLaneRouting, type ClaimLane } from './claim-lane-routing.mts';
+import { ClaimRegistryTurnBusy, createClaimRegistryTurn } from './claim-registry-turn.mts';
+import { claimQuote } from '../../apps/passport-dapp/src/midnames/claim-quote.ts';
 import {
+  claimAdmissionPath,
+  claimPreparePath,
   claimQuotePath,
   claimStatusPath,
 } from '../../apps/passport-dapp/src/midnames/claim-preparation-transport.ts';
+import { claimDispatchPath } from '../../apps/passport-dapp/src/midnames/claim-dispatch.ts';
 
 const origin = 'http://localhost:5173';
 const ownerProofLimit = 64 * 1024 * 1024;
@@ -40,6 +45,7 @@ export function createClaimLaneProxy(
   lanes: readonly ClaimLane[],
 ) {
   const routing = createClaimLaneRouting(directory, registryAddress, lanes);
+  const registryTurn = createClaimRegistryTurn(directory, registryAddress, lanes);
   const settleCompletedLanes = async () => {
     for (const lane of lanes) {
       if (!lane.journalDirectory) continue;
@@ -102,6 +108,7 @@ export function createClaimLaneProxy(
         return;
       }
       let payload: Buffer | undefined;
+      let claimInput: unknown;
       let routed: ReturnType<typeof routing.route> | { lane: ClaimLane };
       try {
         if (isClaim) {
@@ -112,6 +119,7 @@ export function createClaimLaneProxy(
             path === '/v1/midnames/claim/prepare' ? claimPrepareLimit : 8192,
           );
           const input = JSON.parse(payload.toString('utf8'));
+          claimInput = input;
           try {
             routed = routing.route(path, input, incoming.headers.cookie);
           } catch (error) {
@@ -143,6 +151,8 @@ export function createClaimLaneProxy(
             if (payload.length !== length) throw new Error('Owner proof length changed.');
           }
           routed = { lane: routing.owner(incoming.headers.cookie) };
+          if (path === '/owner-claim/context' || path === '/owner-proof/prove')
+            registryTurn.assertOwner(routed.lane);
         }
       } catch (error) {
         if (
@@ -168,6 +178,53 @@ export function createClaimLaneProxy(
           ? { completeQuote: routed.completeQuote, cancelQuote: routed.cancelQuote }
           : undefined;
       if ('release' in routed && routed.release) outgoing.once('close', routed.release);
+      if (path === claimAdmissionPath) {
+        try {
+          await registryTurn.admit(
+            claimQuote((claimInput as { quote: unknown }).quote),
+            routed.lane,
+          );
+        } catch (error) {
+          if (error instanceof ClaimRegistryTurnBusy) {
+            await settleCompletedLanes();
+            registryTurn.settle();
+            try {
+              await registryTurn.admit(
+                claimQuote((claimInput as { quote: unknown }).quote),
+                routed.lane,
+              );
+            } catch (again) {
+              if (again instanceof ClaimRegistryTurnBusy) {
+                outgoing
+                  .writeHead(423, {
+                    'cache-control': 'no-store',
+                    'content-type': 'application/json',
+                  })
+                  .end('{"code":"RegistryTurnBusy"}');
+                return;
+              }
+              throw again;
+            }
+          } else {
+            send(outgoing, 412);
+            return;
+          }
+        }
+        outgoing
+          .writeHead(200, { 'cache-control': 'no-store', 'content-type': 'application/json' })
+          .end('{"status":"admitted"}');
+        return;
+      }
+      if (path === claimPreparePath || path === claimDispatchPath) {
+        try {
+          if (path === claimPreparePath)
+            await registryTurn.assertPrepare((claimInput as { quote: unknown }).quote, routed.lane);
+          else outgoing.once('close', registryTurn.beginDispatch(claimInput, routed.lane));
+        } catch {
+          send(outgoing, 412);
+          return;
+        }
+      }
       outgoing.setHeader('cache-control', 'no-store');
       const upstream = httpRequest(
         {

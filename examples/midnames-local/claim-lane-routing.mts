@@ -24,6 +24,7 @@ import {
 } from '../../apps/passport-dapp/src/midnames/claim-receipt.ts';
 import {
   claimPreparePath,
+  claimAdmissionPath,
   claimPreparedPath,
   claimQuotePath,
   claimRetirePath,
@@ -224,6 +225,7 @@ function cookieToken(header: string | undefined, registryAddress: string) {
 function destination(path: string, value: unknown): ClaimDestination {
   if (path === claimQuotePath) return claimDestination(value);
   if (
+    path === claimAdmissionPath ||
     path === claimPreparePath ||
     path === claimPreparedPath ||
     path === claimRetireUnpreparedPath

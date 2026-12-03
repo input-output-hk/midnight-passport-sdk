@@ -53,7 +53,19 @@ test('the opt-in owner prover receives the reviewed quote and only the open pass
     }),
   );
   assert.ok(preparation);
+  assert.equal(preparation.admit, undefined, 'Single-sponsor mode must not call the router.');
   assert.equal(await preparation.prove(quote, account), result);
+  const coordinated = demoClaimPreparation(
+    '1',
+    () => current,
+    async () => ({
+      async proveReviewedClaim() {
+        assert.fail('Admission does not invoke owner proof.');
+      },
+    }),
+    '1',
+  );
+  assert.equal(typeof coordinated?.admit, 'function');
   await assert.rejects(
     preparation.prove({ ...quote, accountAddress: '28'.repeat(32) }, account),
     /no longer current/,

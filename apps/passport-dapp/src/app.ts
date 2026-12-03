@@ -282,6 +282,8 @@ try {
     demoClaimPreparation(
       import.meta.env.VITE_MIDNAMES_CLAIM_PREPARATION,
       () => appState.primaryAccount,
+      undefined,
+      import.meta.env.VITE_MIDNAMES_CLAIM_REGISTRY_TURN,
     ),
     candidateQualification,
     import.meta.env.VITE_MIDNAMES_NIGHT_MIXED_RECIPIENT === '1' ? 'acc-s3r1.1' : undefined,

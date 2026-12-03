@@ -130,6 +130,13 @@ result; isolated Chromium/WebKit and physical-passkey acceptance remain open.
 The live claim gate prepares registry proofs in sequence after a parallel
 attempt exposed a fee-success/claim-failure race. See
 [#389](https://github.com/input-output-hk/midnight-passport-sdk/issues/389).
+For concurrent local registration, two sponsor lanes can quote in parallel,
+but the shared registry's domain-ID counter requires one admitted mutation
+turn. The waiting browser sees a queued state before any passkey proof or
+payment; its quoted terms are re-reviewed if they expire. Canonical finality
+or an expired unfenced turn releases admission. Unknown fenced originals keep
+their turn across restart. This local policy does not serialize independent
+external clients of the same deployed registry.
 After both sponsor lanes were occupied by registered names, a later two-browser
 run obtained new quotes only after each sponsor archived the exact indexed
 success. The older browser receipts retained status access; unresolved originals

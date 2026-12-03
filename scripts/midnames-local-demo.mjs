@@ -946,6 +946,7 @@ async function demo(options, claim) {
         PASSPORT_MIDNAMES_SPONSOR_PORT: String(selected.sponsorPort),
         VITE_MIDNAMES_CLAIM_SPONSOR: '1',
         VITE_MIDNAMES_CLAIM_PREPARATION: '1',
+        VITE_MIDNAMES_CLAIM_REGISTRY_TURN: claimProxy ? '1' : '0',
       });
     }
     const args = [join(root, 'scripts/demo.mjs'), 'up', '--no-key-service', '--arm', 'jubjub'];

@@ -1,21 +1,24 @@
 // Synthetic browser routing check: two independent Chrome processes, one
 // localhost proxy, and fake sponsors. No ACC proof or claim is submitted.
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { createClaimLaneProxy } from '../../../examples/midnames-local/claim-lane-proxy.mts';
+import { openClaimDispatch } from '../../../examples/midnames-local/claim-dispatch.mts';
 import { claimDispatchPath } from '../src/midnames/claim-dispatch.ts';
 import {
+  claimAdmissionPath,
   claimPreparePath,
   claimQuotePath,
   claimStatusPath,
 } from '../src/midnames/claim-preparation-transport.ts';
 import { claimReceipt } from '../src/midnames/claim-receipt.ts';
+import { claimQuoteDigest } from '../src/midnames/claim-quote.ts';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'passport-claim-browser-lanes-')));
 const registryAddress = '12'.repeat(32);
@@ -27,7 +30,6 @@ const observations = [];
 let proxy;
 let pageServer;
 let proxyPort;
-let aliceBusy = false;
 let ambiguousDispatchLane;
 
 async function listen(server, port = 0, host = '127.0.0.1') {
@@ -55,9 +57,10 @@ function destination(index) {
   };
 }
 
-function sponsor(id) {
+function sponsor(id, journalDirectory) {
   const prepared = new Map();
   const dispatched = new Set();
+  const archived = new Set();
   return createServer((request, response) => {
     void (async () => {
       assert.equal(request.headers.cookie, undefined, 'The browser cookie reached a wallet host.');
@@ -70,10 +73,6 @@ function sponsor(id) {
         accountAddress: input.accountAddress ?? input.quote?.accountAddress,
       });
       if (request.url === claimQuotePath) {
-        if (id === 'alice' && aliceBusy) {
-          response.writeHead(423).end();
-          return;
-        }
         const quote = {
           ...input,
           id: randomBytes(32).toString('hex'),
@@ -84,22 +83,28 @@ function sponsor(id) {
           maximumDust: '100000',
           expiresAt: Date.now() + 240_000,
         };
+        writeFileSync(join(journalDirectory, `quote-${quote.id}.json`), JSON.stringify(quote), {
+          mode: 0o600,
+        });
         response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(quote));
         return;
       }
       if (request.url === claimPreparePath) {
+        const bytes = Buffer.from(input.proof, 'hex');
         const receipt = claimReceipt({
           networkId: input.quote.networkId,
           registryAddress: input.quote.registryAddress,
           accountAddress: input.quote.accountAddress,
           name: input.quote.name,
           ownerCommitment: input.ownerCommitment,
+          quoteSha256: await claimQuoteDigest(input.quote),
           transaction: {
             identifiers: [`00${input.quote.id}`],
-            sha256: input.quote.id,
+            sha256: createHash('sha256').update(bytes).digest('hex'),
           },
         });
         prepared.set(receipt.transaction.sha256, receipt);
+        openClaimDispatch(journalDirectory).retain(bytes, receipt);
         response
           .writeHead(200, { 'content-type': 'application/json' })
           .end(JSON.stringify({ ...receipt, lane: id }));
@@ -109,6 +114,20 @@ function sponsor(id) {
       const receipt = claimReceipt(input);
       assert.deepEqual(prepared.get(receipt.transaction.sha256), receipt);
       if (request.url === claimStatusPath) {
+        if (
+          dispatched.has(receipt.transaction.sha256) &&
+          !archived.has(receipt.transaction.sha256)
+        ) {
+          const archive = join(root, id, `claim-journal-completed-${receipt.transaction.sha256}`);
+          renameSync(journalDirectory, archive);
+          mkdirSync(journalDirectory, { mode: 0o700 });
+          writeFileSync(
+            join(archive, 'claim-indexed-success.json'),
+            JSON.stringify({ receipt, finalizedHash: 'ab'.repeat(32) }),
+            { mode: 0o600 },
+          );
+          archived.add(receipt.transaction.sha256);
+        }
         response.writeHead(200, { 'content-type': 'application/json' }).end(
           JSON.stringify({
             status: dispatched.has(receipt.transaction.sha256) ? 'sent-or-unknown' : 'prepared',
@@ -118,6 +137,9 @@ function sponsor(id) {
       }
       assert.equal(dispatched.has(receipt.transaction.sha256), false, 'Duplicate claim dispatch.');
       dispatched.add(receipt.transaction.sha256);
+      writeFileSync(join(journalDirectory, 'claim-dispatch-fence.json'), JSON.stringify(receipt), {
+        mode: 0o600,
+      });
       response.writeHead(id === ambiguousDispatchLane ? 503 : 202).end();
     })().catch((error) => response.destroy(error));
   });
@@ -187,13 +209,16 @@ async function post(page, path, input) {
 try {
   const lanes = [];
   for (const id of ['alice', 'bob']) {
-    const sponsorServer = sponsor(id);
+    const journalDirectory = join(root, id, 'claim-journal');
+    mkdirSync(journalDirectory, { mode: 0o700, recursive: true });
+    const sponsorServer = sponsor(id, journalDirectory);
     const ownerServer = owner(id);
     upstreams.push(sponsorServer, ownerServer);
     lanes.push({
       id,
       sponsorPort: await listen(sponsorServer),
       ownerPort: await listen(ownerServer),
+      journalDirectory,
     });
   }
   proxy = createClaimLaneProxy(root, registryAddress, lanes);
@@ -246,21 +271,30 @@ try {
   assert.equal(aliceCookies[0].httpOnly, true);
   assert.notEqual(aliceCookies[0].value, bobCookies[0].value);
 
-  const [firstPrepared, secondPrepared] = await Promise.all([
-    post(alice.page, claimPreparePath, {
-      quote: first.body,
-      ownerCommitment: 'a1'.repeat(32),
-      proof: '02',
-    }),
-    post(bob.page, claimPreparePath, {
-      quote: second.body,
-      ownerCommitment: 'b2'.repeat(32),
-      proof: '03',
-    }),
-  ]);
+  assert.equal((await post(alice.page, claimAdmissionPath, { quote: first.body })).status, 200);
+  const queued = await post(bob.page, claimAdmissionPath, { quote: second.body });
+  assert.equal(queued.status, 423);
+  assert.equal(queued.body.code, 'RegistryTurnBusy');
+  assert.equal((await post(bob.page, claimPreparePath, { quote: second.body })).status, 412);
+  const firstPrepared = await post(alice.page, claimPreparePath, {
+    quote: first.body,
+    ownerCommitment: 'a1'.repeat(32),
+    proof: '02',
+  });
   const firstLane = firstPrepared.body.lane;
-  const secondLane = secondPrepared.body.lane;
   const firstReceipt = claimReceipt(firstPrepared.body);
+  ambiguousDispatchLane = firstLane;
+  assert.equal((await post(alice.page, claimDispatchPath, firstReceipt)).status, 503);
+  assert.deepEqual((await post(alice.page, claimStatusPath, firstReceipt)).body, {
+    status: 'sent-or-unknown',
+  });
+  assert.equal((await post(bob.page, claimAdmissionPath, { quote: second.body })).status, 200);
+  const secondPrepared = await post(bob.page, claimPreparePath, {
+    quote: second.body,
+    ownerCommitment: 'b2'.repeat(32),
+    proof: '03',
+  });
+  const secondLane = secondPrepared.body.lane;
   const secondReceipt = claimReceipt(secondPrepared.body);
   assert.notEqual(firstReceipt.transaction.sha256, secondReceipt.transaction.sha256);
   assert.deepEqual([firstLane, secondLane].sort(), ['alice', 'bob']);
@@ -268,7 +302,6 @@ try {
     { client: alice, lane: firstLane, destination: destination(0) },
     { client: bob, lane: secondLane, destination: destination(1) },
   ];
-  const byLane = (lane) => assigned.find((owner) => owner.lane === lane);
   assert.deepEqual(
     observations
       .filter((item) => item.path === claimQuotePath)
@@ -284,35 +317,22 @@ try {
     'ClaimLaneCookieMissing',
   );
   assert.equal(
-    (await post(foreignPage, claimQuotePath, destination(2))).body.code,
-    'ClaimLaneCapacity',
+    (await post(foreignPage, claimQuotePath, destination(2))).status,
+    200,
+    'An exact archived success frees its sponsor lane for a later account.',
   );
   assert.equal((await post(alice.page, claimStatusPath, secondReceipt)).status, 403);
-  assert.equal((await post(foreignPage, claimStatusPath, firstReceipt)).status, 423);
-  ambiguousDispatchLane = firstLane;
-  assert.equal((await post(alice.page, claimDispatchPath, firstReceipt)).status, 503);
-  assert.deepEqual((await post(alice.page, claimStatusPath, firstReceipt)).body, {
-    status: 'sent-or-unknown',
-  });
+  assert.equal((await post(foreignPage, claimStatusPath, firstReceipt)).status, 403);
   assert.deepEqual((await post(bob.page, claimStatusPath, secondReceipt)).body, {
     status: 'prepared',
   });
   assert.equal((await post(bob.page, claimDispatchPath, firstReceipt)).status, 403);
   assert.equal((await post(bob.page, claimDispatchPath, secondReceipt)).status, 202);
 
-  aliceBusy = true;
-  assert.equal(
-    (await post(byLane('alice').client.page, claimQuotePath, byLane('alice').destination)).status,
-    423,
-  );
-  assert.equal(
-    (await post(byLane('bob').client.page, claimQuotePath, byLane('bob').destination)).status,
-    200,
-  );
   await Promise.all([alice.page.reload(), bob.page.reload()]);
   assert.equal(
-    await alice.page.evaluate(() => fetch('/owner-claim/context').then((r) => r.text())),
-    firstLane,
+    await alice.page.evaluate(() => fetch('/owner-claim/context').then((r) => r.status)),
+    403,
   );
   assert.equal(
     await bob.page.evaluate(() => fetch('/owner-claim/context').then((r) => r.text())),
@@ -323,8 +343,8 @@ try {
   proxy = createClaimLaneProxy(root, registryAddress, lanes);
   proxyPort = await listen(proxy);
   assert.equal(
-    await alice.page.evaluate(() => fetch('/owner-claim/context').then((r) => r.text())),
-    firstLane,
+    await alice.page.evaluate(() => fetch('/owner-claim/context').then((r) => r.status)),
+    403,
   );
   assert.equal(
     await bob.page.evaluate(() => fetch('/owner-claim/context').then((r) => r.text())),
@@ -355,7 +375,7 @@ try {
       .sort(([left], [right]) => left.localeCompare(right)),
   );
   console.log(
-    'claim lane synthetic browser routing: PASS (two Chrome processes, quote/prepare/dispatch/status, reload/restart)',
+    'claim lane synthetic browser routing: PASS (two Chrome processes, independent quotes, durable serialized owner turns, lost response, reload/restart)',
   );
 } finally {
   for (const browser of browsers) await browser.close();

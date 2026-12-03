@@ -1270,6 +1270,13 @@ candidate ACC's exact asset manifest, loopback Indexer API v4 endpoints, and
 both `PASSPORT_MIDNAMES_0361_ISOLATED=1` and
 `VITE_MIDNAMES_0361_ISOLATED=1` with `MIDNIGHT_STACK=isolated-ledger9`.
 The ordinary shared demo keeps its 0.35 registry and compatibility prover.
+In the opt-in two-sponsor local candidate, separate wallets do not make
+`create_domain` proofs independent: the registry increments one domain-ID
+counter. A local registry turn is durably admitted before the owner's proof.
+Another browser may review a quote while it waits, but it does not invoke its
+passkey or start a fee-bearing claim until the prior turn settles. If the quote
+expires while waiting, the page asks for fresh review. A fenced unknown original
+keeps the turn across restart; do not clear its journal to free capacity.
 The [connected local receipt](../examples/midnames-local/evidence/compact0361-page-claim-20261123.json)
 records a Passport page, sponsor, release-prover proof, one paid claim and
 same-profile recovery on an isolated Ledger 9 chain. The account login
