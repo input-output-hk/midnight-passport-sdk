@@ -259,7 +259,8 @@ try {
   assert.deepEqual(
     observations
       .filter((item) => item.path === claimPreparePath)
-      .map(({ id, accountAddress }) => [id, accountAddress]),
+      .map(({ id, accountAddress }) => [id, accountAddress])
+      .sort(([left], [right]) => left.localeCompare(right)),
     [
       ['alice', accounts[0]],
       ['bob', accounts[1]],
