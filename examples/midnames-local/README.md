@@ -276,14 +276,20 @@ invocation started. Receipts, browser state, and Docker volumes are retained.
 Pass `--candidate-assets` with the separately staged, verified
 `acc-s3r1.1-zkir036` asset directory to exercise a newly created Ledger 9 ACC
 with the Compact 0.36.1 key-generation candidate. The launcher attaches to the
-shared release prover on port 6300, selects separate deployment and claim
+shared release prover on port 6300 by default, selects separate deployment and claim
 journals, and pins the candidate in both service and browser. The ordinary
 `acc-s3r1.1` demo and online binding policy remain unchanged. Use a dedicated
 browser profile for candidate accounts and their retained claim receipts.
 The candidate ACC and prepared standalone registry's name claims use the shared
-release prover on port 6300. The claim sponsor and browser owner-proof relay
-check that same pinned URL at startup. Candidate mode does not start or reconcile the
-stable demo's owned compatibility prover on port 16320. Its recorded container,
+release prover on port 6300 by default. When its proof queue is occupied, add
+`--dedicated-release-prover` to start one digest-pinned, Passport-owned release
+prover on loopback port 16320. The node and API v4 indexer remain attached to
+the shared stack. The claim sponsor and browser owner-proof relay check the
+selected pinned URL at startup. The launcher records the sidecar's exact
+container ID and stops only that container on exit, preserving all chain state
+and private receipts. Use this flag only with `up --candidate-assets --claim`;
+check that port 16320 is free before starting. Candidate mode never starts or
+reconciles the stable demo's owned compatibility prover. Its recorded container,
 the shared stack and their volumes remain untouched.
 The candidate launcher requires `--claim` and a verified standalone registry profile.
 

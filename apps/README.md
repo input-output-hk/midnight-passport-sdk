@@ -1021,8 +1021,14 @@ finalized one mixed payment and recovered a second after its deposit proof was
 interrupted. This remains a provisional local route; fresh candidate funding,
 physical passkey, online and installed-package support remain open.
 The candidate ACC and standalone name claims prove through the shared Ledger 9
-release prover on port 6300; the claim sponsor and owner-proof relay check that
-same route at startup. Candidate mode does not start or reconcile the
+release prover on port 6300 by default. With `--dedicated-release-prover`,
+the launcher owns a digest-pinned release prover on loopback port 16320 and
+points the ACC service, claim sponsor, owner-proof relay and funding service to
+that endpoint. It still attaches to the shared node and API v4 indexer and
+stops only its recorded prover container on exit. This avoids an occupied
+shared proof queue; it does not recover an ACC deployment wave whose result is
+already uncertain ([#391](https://github.com/input-output-hk/midnight-passport-sdk/issues/391)).
+Candidate mode does not start or reconcile the
 stable demo's separate Compact 0.35 compatibility prover on port 16320; its
 recorded container and the shared stack's volumes stay untouched.
 For two overlapping local registrations, the source preview accepts

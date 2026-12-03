@@ -147,7 +147,12 @@ export async function startDemoOwnerBundle(
 ) {
   const profile = input.registryProfile ?? 'standalone-0.35';
   assert.ok(profile === 'standalone-0.35' || profile === 'standalone-0.36.1');
-  const endpoint = selectedProver(profile, input.proverUrl, input.candidateBinding);
+  const endpoint = selectedProver(
+    profile,
+    input.proverUrl,
+    input.candidateBinding,
+    process.env.PASSPORT_DEDICATED_RELEASE_PROVER === '1',
+  );
   const demo = new URL(origin);
   assert.equal(demo.origin, origin);
   assert.equal(demo.protocol, 'http:');

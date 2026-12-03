@@ -14,8 +14,10 @@ activated old-binding ACC on that same local chain. The launcher owns a second
 loopback proof service for the recipient's old artifacts. Show both source and
 recipient bindings in the review. The original recipient binding remains pinned
 through reload and recovery; a changed roster must stop before a deposit.
-Candidate account and name claims use the attached release prover; this mode
-does not start the stable demo's separate compatibility prover.
+Candidate account and name claims use the attached release prover by default.
+The opt-in `--dedicated-release-prover` runs a Passport-owned release prover
+while keeping the shared node and indexer attached. Neither mode starts the
+stable demo's separate compatibility prover.
 One connected native browser run passed payment and interrupted-deposit recovery
 with a retained synthetic sender. Fresh funding, physical passkey and online
 acceptance remain open.

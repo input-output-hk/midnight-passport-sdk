@@ -7,12 +7,19 @@ const sharedReleaseProver = 'http://127.0.0.1:6300';
  * @param {string} profile
  * @param {string} [configured]
  * @param {boolean} [candidateBinding]
+ * @param {boolean} [dedicatedRelease]
  */
-export function selectedProver(profile, configured, candidateBinding = false) {
+export function selectedProver(
+  profile,
+  configured,
+  candidateBinding = false,
+  dedicatedRelease = false,
+) {
   if (profile === 'standalone-0.35') {
     if (candidateBinding) {
-      assert.equal(configured, sharedReleaseProver);
-      return sharedReleaseProver;
+      const expected = dedicatedRelease ? compatibilityProver : sharedReleaseProver;
+      assert.equal(configured, expected);
+      return expected;
     }
     assert.ok(!configured || configured === compatibilityProver);
     return compatibilityProver;

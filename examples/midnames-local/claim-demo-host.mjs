@@ -44,10 +44,14 @@ else
     'Unknown local claim ACC binding.',
   );
 // The ordinary 0.35 registry uses its owned compatibility sidecar. A candidate
-// ACC on the shared stack uses the release prover; isolated 0.36.1 keeps its
-// dedicated release prover at the compatibility port.
+// ACC on the shared stack uses the release prover, or the launcher's verified
+// release sidecar. Isolated 0.36.1 uses its own release prover at that port.
+const dedicatedRelease = process.env.PASSPORT_DEDICATED_RELEASE_PROVER === '1';
+assert.ok(!dedicatedRelease || (candidateBinding && !isolated0361));
 const proverUrl =
-  candidateBinding && !isolated0361 ? 'http://127.0.0.1:6300' : 'http://127.0.0.1:16320';
+  candidateBinding && !isolated0361 && !dedicatedRelease
+    ? 'http://127.0.0.1:6300'
+    : 'http://127.0.0.1:16320';
 assert.equal(
   process.env.MN_PROOF_SERVER_URL,
   proverUrl,

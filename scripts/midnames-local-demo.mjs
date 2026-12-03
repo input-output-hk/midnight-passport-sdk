@@ -30,8 +30,11 @@ const lockDir = join(homedir(), '.local/share/midnight-passport');
 const lockPath = join(lockDir, 'midnames-local-demo.lock');
 const template = join(root, 'infra/localnet/docker-compose.ledger9.yml');
 const compatTemplate = join(root, 'infra/localnet/docker-compose.compat-prover.yml');
+const releaseTemplate = join(root, 'infra/localnet/docker-compose.release-prover.yml');
 const compatImage =
   'midnightntwrk/proof-server@sha256:2666c7bd7b4517f8ad135565387f98d14347a9ac715c6c466d4a8a852b545ecf';
+const releaseImage =
+  'ghcr.io/midnight-ntwrk/proof-server@sha256:787ef99db4b4706eb14d94ad389ca45f1c09bcdf740afecb01899bfbda63dc64';
 const defaultProfile = join(
   root,
   'examples/midnames-local/evidence/shared-ledger9-paidfix-deposit-20261118.json',
@@ -61,6 +64,7 @@ const usage = `Usage: nix develop -c node scripts/midnames-local-demo.mjs [check
   --mixed-recipient   Allow an old-binding named recipient with its own local proof service.
   --prepared-registry PATH  Pinned Compact 0.35 registry artifacts for --claim.
   --candidate-assets PATH   Explicit provisional ACC assets on the local release prover.
+  --dedicated-release-prover  Start only a repo-owned release prover for the candidate demo.
   --open              Open the page in the default browser after it is ready.
 
 The fallback uses the repo's digest-pinned Ledger 9 Compose template and a
@@ -72,7 +76,7 @@ and private records are preserved.
 
 class CleanupUnconfirmedError extends Error {}
 
-/** @typedef {{command: 'check'|'stack'|'up'|'stop', profile: string, stateDir: string, passportRepo: string|undefined, contractDir: string|undefined, preparedRegistry: string|undefined, candidateAssets: string|undefined, claimJournalId: string|undefined, claimLanes: 1|2, attachOnly: boolean, mockPasskey: boolean, setup: boolean, claim: boolean, funding: boolean, nightSend: boolean, mixedRecipient: boolean, open: boolean, help: boolean}} DemoOptions */
+/** @typedef {{command: 'check'|'stack'|'up'|'stop', profile: string, stateDir: string, passportRepo: string|undefined, contractDir: string|undefined, preparedRegistry: string|undefined, candidateAssets: string|undefined, claimJournalId: string|undefined, claimLanes: 1|2, attachOnly: boolean, dedicatedReleaseProver: boolean, mockPasskey: boolean, setup: boolean, claim: boolean, funding: boolean, nightSend: boolean, mixedRecipient: boolean, open: boolean, help: boolean}} DemoOptions */
 /** @typedef {{command: string, args: string[], env: NodeJS.ProcessEnv}} ComposeTarget */
 /** @typedef {{networkId: string, registryAddress: string, name: string, accountAddress: string, claimBlock: {height: number, hash: string}}} Claim */
 
@@ -94,6 +98,7 @@ export function parseArgs(argv) {
     claimJournalId: undefined,
     claimLanes: 1,
     attachOnly: false,
+    dedicatedReleaseProver: false,
     mockPasskey: true,
     setup: false,
     claim: false,
@@ -134,6 +139,7 @@ export function parseArgs(argv) {
         result.claimLanes = 2;
       } else result.contractDir = resolve(value);
     } else if (arg === '--attach-only') result.attachOnly = true;
+    else if (arg === '--dedicated-release-prover') result.dedicatedReleaseProver = true;
     else if (arg === '--real-passkey') result.mockPasskey = false;
     else if (arg === '--setup') result.setup = true;
     else if (arg === '--claim') result.claim = true;
@@ -752,17 +758,20 @@ async function startClaimLaneProxy(options, claim, env) {
   return { child, ownerPort: 15193, sponsorPort: 15193 };
 }
 
-/** @param {string} stateDir */
-async function compatProver(stateDir) {
+/** @param {string} stateDir @param {'compat'|'release'} kind */
+async function ownedProver(stateDir, kind) {
   const url = 'http://127.0.0.1:16320/version';
   // Never send a naming witness to an unrecorded listener, even if its version matches.
   await freePort(16320);
-  const project = `${ownedProject(stateDir)}-compat`;
-  const marker = join(stateDir, 'compat-prover.json');
+  const project = `${ownedProject(stateDir)}-${kind}`;
+  const marker = join(stateDir, `${kind}-prover.json`);
+  const sourceTemplate = kind === 'release' ? releaseTemplate : compatTemplate;
+  const image = kind === 'release' ? releaseImage : compatImage;
+  const version = kind === 'release' ? '9.0.2' : '9.0.0-rc.8';
   privateFile(
     marker,
     JSON.stringify(
-      { schemaVersion: 2, project, template: compatTemplate, containerIds: [] },
+      { schemaVersion: 2, project, template: sourceTemplate, containerIds: [] },
       null,
       2,
     ) + '\n',
@@ -770,7 +779,7 @@ async function compatProver(stateDir) {
   const recorded = JSON.parse(readFileSync(marker, 'utf8'));
   assert.equal(recorded.schemaVersion, 2);
   assert.equal(recorded.project, project);
-  assert.equal(recorded.template, compatTemplate);
+  assert.equal(recorded.template, sourceTemplate);
   assert.ok(Array.isArray(recorded.containerIds));
   assert.deepEqual(projectContainerIds(project), recorded.containerIds);
   const running = run('docker', [
@@ -780,46 +789,47 @@ async function compatProver(stateDir) {
     '--format',
     '{{.ID}}',
   ]);
-  assert.equal(running, '', 'Owned compatibility prover is running at another port.');
-  const target = compose(project, compatTemplate, {
+  assert.equal(running, '', `Owned ${kind} prover is running at another port.`);
+  const target = compose(project, sourceTemplate, {
     ...process.env,
-    PASSPORT_COMPAT_PROVER_PROJECT: project,
-    PASSPORT_COMPAT_PROVER_PORT: '16320',
+    ...(kind === 'release'
+      ? { PASSPORT_RELEASE_PROVER_PROJECT: project, PASSPORT_RELEASE_PROVER_PORT: '16320' }
+      : { PASSPORT_COMPAT_PROVER_PROJECT: project, PASSPORT_COMPAT_PROVER_PORT: '16320' }),
   });
   try {
     composeRun(target, ['up', '-d', 'proof-server']);
     const containerIds = projectContainerIds(project);
-    assert.equal(containerIds.length, 1, 'Compatibility prover must own one container.');
+    assert.equal(containerIds.length, 1, `${kind} prover must own one container.`);
     const containerId = containerIds[0];
     assert.ok(containerId);
     const container = JSON.parse(run('docker', ['inspect', '--format', '{{json .}}', containerId]));
     assert.equal(container.Id, containerId);
-    assert.equal(container.Config.Image, compatImage);
+    assert.equal(container.Config.Image, image);
     assert.equal(container.HostConfig.NetworkMode, 'bridge');
     assert.deepEqual(container.HostConfig.PortBindings, {
       '6300/tcp': [{ HostIp: '127.0.0.1', HostPort: '16320' }],
     });
     assert.equal(container.State.Running, true);
-    recordContainers(marker, project, containerIds, compatTemplate);
+    recordContainers(marker, project, containerIds, sourceTemplate);
     for (let attempt = 0; attempt < 30; attempt++) {
       try {
         const response = await fetch(url, { signal: AbortSignal.timeout(4_000) });
-        if (response.ok && (await response.text()) === '9.0.0-rc.8')
+        if (response.ok && (await response.text()) === version)
           return { started: true, project, containerIds };
       } catch {
         /* wait */
       }
       await new Promise((done) => setTimeout(done, 2_000));
     }
-    throw new Error('Owned Compact 0.35 prover did not become ready.');
+    throw new Error(`Owned ${kind} prover did not become ready.`);
   } catch (error) {
     try {
       const containerIds = projectContainerIds(project);
-      recordContainers(marker, project, containerIds, compatTemplate);
+      recordContainers(marker, project, containerIds, sourceTemplate);
       stopRecordedContainers(project, containerIds);
     } catch (cleanupError) {
       throw new CleanupUnconfirmedError(
-        `Owned compatibility prover startup failed and its container could not be confirmed stopped: ${String(error)}; cleanup: ${String(cleanupError)}`,
+        `Owned ${kind} prover startup failed and its container could not be confirmed stopped: ${String(error)}; cleanup: ${String(cleanupError)}`,
       );
     }
     throw error;
@@ -833,11 +843,17 @@ async function demo(options, claim) {
     assert.ok(options.contractDir);
     restoreClaimHostKeys(options.contractDir);
   }
-  // Candidate ACC and registry claims use the attached release prover. Do not
-  // reconcile or start the stable-only compatibility project in this mode.
+  // Candidate claims can use the attached release prover or an explicitly
+  // owned release sidecar. Neither path manages the shared node or indexer.
   const prover = options.candidateAssets
-    ? { started: false, project: undefined, containerIds: undefined }
-    : await compatProver(options.stateDir);
+    ? options.dedicatedReleaseProver
+      ? await ownedProver(options.stateDir, 'release')
+      : { started: false, project: undefined, containerIds: undefined }
+    : await ownedProver(options.stateDir, 'compat');
+  const proofUrl =
+    options.candidateAssets && !options.dedicatedReleaseProver
+      ? 'http://127.0.0.1:6300'
+      : 'http://127.0.0.1:16320';
   /** @type {Awaited<ReturnType<typeof startClaimHost>>[]} */
   const claimHosts = [];
   /** @type {Awaited<ReturnType<typeof startClaimLaneProxy>> | undefined} */
@@ -859,7 +875,8 @@ async function demo(options, claim) {
             PASSPORT_MANIFEST_SHA256: candidateManifest,
             PASSPORT_ARTEFACT_DIR: options.candidateAssets,
             PASSPORT_COMPAT_PROVER: '0',
-            PASSPORT_PUBLIC_PROOF_SERVER_URL: 'http://127.0.0.1:6300',
+            PASSPORT_DEDICATED_RELEASE_PROVER: options.dedicatedReleaseProver ? '1' : '0',
+            PASSPORT_PUBLIC_PROOF_SERVER_URL: proofUrl,
           }
         : {
             PASSPORT_BINDING_ID: 'acc-s3r1.1',
@@ -871,9 +888,7 @@ async function demo(options, claim) {
       MN_NODE_URL: 'http://127.0.0.1:9944',
       MN_INDEXER_URL: 'http://127.0.0.1:8088/api/v4/graphql',
       MN_INDEXER_WS_URL: 'ws://127.0.0.1:8088/api/v4/graphql/ws',
-      MN_PROOF_SERVER_URL: options.candidateAssets
-        ? 'http://127.0.0.1:6300'
-        : 'http://127.0.0.1:16320',
+      MN_PROOF_SERVER_URL: proofUrl,
     };
     if (options.candidateAssets) delete env.PASSPORT_PUBLIC_ZK_BASE_URL;
     for (const key of Object.keys(env)) {
@@ -1004,7 +1019,7 @@ async function demo(options, claim) {
       try {
         stopRecordedContainers(prover.project, prover.containerIds);
       } catch (error) {
-        cleanupErrors.push(`Owned compatibility prover did not confirm shutdown: ${String(error)}`);
+        cleanupErrors.push(`Owned prover did not confirm shutdown: ${String(error)}`);
       }
     }
     if (cleanupErrors.length)
@@ -1022,6 +1037,11 @@ export async function main(argv = process.argv.slice(2)) {
   try {
     if (options.command === 'stop') return stopOwnedStack(options.stateDir);
     if (options.setup && options.command !== 'up') throw new Error('--setup applies only to up.');
+    if (
+      options.dedicatedReleaseProver &&
+      (options.command !== 'up' || !options.candidateAssets || !options.claim)
+    )
+      throw new Error('--dedicated-release-prover needs up with --candidate-assets and --claim.');
     if ((options.claim || options.funding) && options.command !== 'up')
       throw new Error('--claim and --funding apply only to up.');
     if (options.claimJournalId && !options.claim)

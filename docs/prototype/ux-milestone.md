@@ -234,7 +234,8 @@ can open account creation and the standalone name panel in one browser
 session. It uses a separate deployment registry and claim journal and admits
 the candidate only with exact build pins and loopback Indexer API v4. This
 configuration route is now qualified for the bounded local journey below. In the
-local launcher, candidate ACC proofs use the shared release prover on 6300;
+local launcher, candidate ACC proofs use the shared release prover on 6300 by
+default or the opt-in, Passport-owned release sidecar on 16320;
 the pinned Compact 0.35 standalone name registry uses an owned compatibility
 prover on 16320. The browser and sponsor journals must be checked together
 after a fresh native claim run before reporting the journey as qualified.
