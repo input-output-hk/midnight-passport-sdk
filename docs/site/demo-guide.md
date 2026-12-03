@@ -143,6 +143,11 @@ can hold separate ACCs, but the second name quote waits while the first claim is
 live. A later quote request safely archives the first journal only after its
 prepared transaction is proved expired and unsent, or its exact success and
 name/ACC binding are canonically confirmed. Unknown sends remain occupied.
+An opt-in local source preview can route two browser profiles to two separately
+funded sponsor wallets with durable account-to-lane assignments. See the
+[two-lane setup](../../examples/midnames-local/README.md#register-a-name-and-fund-a-passport-account).
+Keep each browser's cookie and saved original. This mode has synthetic routing
+tests; its funded two-browser native issuance gate remains open under #381.
 
 Four workspace groups remain: **Passport account**, **Midnight wallet**, **Audit** and
 **Settings**. The header's **Midnight Passport home** link returns to login before an

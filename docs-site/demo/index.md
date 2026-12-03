@@ -72,6 +72,12 @@ original or an exact canonically confirmed success and then serve the next
 account. An uncertain original still occupies the wallet. Two browsers can use
 separate ACCs, but overlapping claim preparations need independent funded sponsor
 lanes ([issue #381](https://github.com/input-output-hk/midnight-passport-sdk/issues/381)).
+An opt-in **candidate source preview** now starts two separately funded local
+sponsor wallets, private journals, and owner-proof hosts behind a localhost
+router (`--claim-lanes 2`). The first quote binds an ACC and browser cookie to
+one lane; reload, preparation, dispatch, and recovery stay on that lane. This
+has synthetic process tests. A funded two-browser native issuance and restart
+check are still required before presenting simultaneous claims as qualified.
 Do not clear either browser's site data or the sponsor journal.
 An expired quote with no prepared transaction or send fence can be retired by
 the local sponsor when you choose **Continue registration**. The sponsor archives

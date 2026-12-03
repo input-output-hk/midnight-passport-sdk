@@ -84,6 +84,29 @@ test('local Midnames candidate profile requires an explicit asset selection', ()
   assert.equal(stable, '/tmp/demo/claim-journal-stable-candidate-foo');
   assert.equal(candidate, '/tmp/demo/claim-journal-candidate-foo');
   assert.notEqual(stable, candidate);
+  const twoLanes = parseMidnamesArgs([
+    'up',
+    '--claim',
+    '--candidate-assets',
+    '/tmp/assets',
+    '--claim-lanes',
+    '2',
+    '--state-dir',
+    '/tmp/demo',
+  ]);
+  assert.equal(twoLanes.claimLanes, 2);
+  assert.equal(
+    claimJournalDirectory(twoLanes, 1),
+    '/tmp/demo/claim-lane-1/claim-journal-candidate',
+  );
+  assert.equal(
+    claimJournalDirectory(twoLanes, 2),
+    '/tmp/demo/claim-lane-2/claim-journal-candidate',
+  );
+  assert.throws(
+    () => parseMidnamesArgs(['up', '--claim-lanes', '3']),
+    /currently supports exactly 2/,
+  );
 });
 
 test('local claim owner proof uses only the pinned prover for its profile', () => {

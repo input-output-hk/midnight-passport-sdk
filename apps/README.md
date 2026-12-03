@@ -1025,6 +1025,13 @@ release prover on port 6300; the claim sponsor and owner-proof relay check that
 same route at startup. Candidate mode does not start or reconcile the
 stable demo's separate Compact 0.35 compatibility prover on port 16320; its
 recorded container and the shared stack's volumes stay untouched.
+For two overlapping local registrations, the source preview accepts
+`--claim-lanes 2` after provisioning two separate candidate claim sponsors.
+The localhost router binds each account to one funded wallet, private journal
+and owner-proof host. Its HttpOnly browser cookie is required for subsequent
+claim and recovery requests; losing it does not select a new wallet. This is
+not yet a funded two-browser native acceptance result; see #381 and the
+[operator setup](../examples/midnames-local/README.md#register-a-name-and-fund-a-passport-account).
 The [local candidate claim receipt](../examples/midnames-local/evidence/candidate-acc-combined-local-claim-20261122.json)
 records a same-profile synthetic account creation and paid name claim across
 signed heads, followed by a read-only final-head registration check. It does

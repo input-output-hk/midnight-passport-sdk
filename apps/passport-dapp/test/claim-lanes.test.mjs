@@ -1,0 +1,220 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { createServer, request as httpRequest } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { createClaimLaneRouting } from '../../../examples/midnames-local/claim-lane-routing.mts';
+import { claimQuotePath, claimPreparedPath } from '../src/midnames/claim-preparation-transport.ts';
+import { createClaimLaneProxy } from '../../../examples/midnames-local/claim-lane-proxy.mts';
+
+const registryAddress = '12'.repeat(32);
+const accounts = ['34'.repeat(32), '56'.repeat(32), '78'.repeat(32)];
+const lanes = [
+  { id: 'alice', sponsorPort: 15189, ownerPort: 15190 },
+  { id: 'bob', sponsorPort: 15191, ownerPort: 15192 },
+];
+const destination = (accountAddress, name) => ({
+  networkId: 'undeployed',
+  registryAddress,
+  accountAddress,
+  name,
+});
+const quote = (accountAddress, name) => ({
+  ...destination(accountAddress, name),
+  id: 'a1'.repeat(32),
+  sponsorAddress: 'b2'.repeat(32),
+  sponsorPaymentAddress: 'c3'.repeat(32),
+  registryPayee: 'd4'.repeat(32),
+  night: '10',
+  maximumDust: '20',
+  expiresAt: Date.now() + 200_000,
+});
+const token = (setCookie) => setCookie.split(';')[0];
+
+test('two browsers retain separate sponsor wallets and owner-proof lanes across restart', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'passport-claim-lanes-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const routing = createClaimLaneRouting(root, registryAddress, lanes);
+  const first = routing.route(claimQuotePath, destination(accounts[0], 'alice.night'));
+  const second = routing.route(claimQuotePath, destination(accounts[1], 'bob.night'));
+  assert.equal(first.lane.id, 'alice');
+  assert.equal(second.lane.id, 'bob');
+  assert.notEqual(first.setCookie, second.setCookie);
+  assert.match(first.setCookie, /HttpOnly; SameSite=Strict$/);
+  assert.equal(routing.owner(token(first.setCookie)).id, first.lane.id);
+  assert.equal(routing.owner(token(second.setCookie)).id, second.lane.id);
+  const restarted = createClaimLaneRouting(root, registryAddress, lanes);
+  assert.equal(
+    restarted.route(
+      claimPreparedPath,
+      { quote: quote(accounts[0], 'alice.night') },
+      token(first.setCookie),
+    ).lane.id,
+    'alice',
+  );
+  assert.equal(
+    restarted.route(
+      claimPreparedPath,
+      { quote: quote(accounts[1], 'bob.night') },
+      token(second.setCookie),
+    ).lane.id,
+    'bob',
+  );
+  assert.throws(
+    () => restarted.route(claimQuotePath, destination(accounts[2], 'carol.night')),
+    /No independent claim sponsor/,
+  );
+  assert.equal(readdirSync(root).length, 2);
+  for (const name of readdirSync(root)) assert.equal(statSync(join(root, name)).mode & 0o077, 0);
+});
+
+test('foreign browsers cannot read an original or take over an assigned lane', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'passport-claim-lanes-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const routing = createClaimLaneRouting(root, registryAddress, lanes);
+  const first = routing.route(claimQuotePath, destination(accounts[0], 'alice.night'));
+  const second = routing.route(claimQuotePath, destination(accounts[1], 'bob.night'));
+  assert.throws(
+    () =>
+      routing.route(
+        claimPreparedPath,
+        { quote: quote(accounts[0], 'alice.night') },
+        token(second.setCookie),
+      ),
+    /other account claim lane/,
+  );
+  assert.throws(
+    () => routing.route(claimQuotePath, destination(accounts[0], 'alice.night')),
+    /other account claim lane/,
+  );
+  assert.throws(
+    () =>
+      routing.route(
+        claimQuotePath,
+        destination(accounts[2], 'carol.night'),
+        token(first.setCookie),
+      ),
+    /no claim lane/,
+  );
+  assert.throws(
+    () => routing.owner(`passport_claim_lane_${registryAddress}=00`),
+    /Invalid claim lane cookie/,
+  );
+  assert.equal(
+    routing.route(claimQuotePath, destination(accounts[0], 'alice.night'), token(first.setCookie))
+      .lane.id,
+    'alice',
+  );
+});
+
+const listen = async (server) => {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return server.address().port;
+};
+const close = (server) => new Promise((resolve) => server.close(resolve));
+const send = (port, path, input, cookie) =>
+  new Promise((resolve, reject) => {
+    const bytes = input === undefined ? undefined : Buffer.from(JSON.stringify(input));
+    const request = httpRequest(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path,
+        method: bytes ? 'POST' : 'GET',
+        headers: {
+          host: 'localhost:5173',
+          ...(bytes && {
+            origin: 'http://localhost:5173',
+            'content-type': 'application/json',
+            'content-length': bytes.length,
+          }),
+          ...(cookie && { cookie }),
+        },
+      },
+      (response) => {
+        const chunks = [];
+        response.on('data', (chunk) => chunks.push(chunk));
+        response.on('end', () =>
+          resolve({
+            status: response.statusCode,
+            cookie: response.headers['set-cookie']?.[0],
+            body: Buffer.concat(chunks).toString('utf8'),
+          }),
+        );
+      },
+    );
+    request.on('error', reject);
+    request.end(bytes);
+  });
+
+test(
+  'one stalled lane does not block the other, and owner context follows the cookie',
+  { timeout: 5000 },
+  async (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'passport-claim-proxy-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const laneServers = [];
+    const configured = [];
+    for (const id of ['alice', 'bob']) {
+      const sponsor = createServer((request, response) => {
+        assert.equal(request.headers.cookie, undefined);
+        response.writeHead(id === 'alice' ? 423 : 200).end(id);
+      });
+      const owner = createServer((_request, response) => response.writeHead(200).end(id));
+      laneServers.push(sponsor, owner);
+      configured.push({ id, sponsorPort: await listen(sponsor), ownerPort: await listen(owner) });
+    }
+    t.after(async () => {
+      for (const server of laneServers) await close(server);
+    });
+    const proxy = createClaimLaneProxy(root, registryAddress, configured);
+    const port = await listen(proxy);
+    t.after(() => close(proxy));
+    const first = await send(port, claimQuotePath, destination(accounts[0], 'alice.night'));
+    const second = await send(port, claimQuotePath, destination(accounts[1], 'bob.night'));
+    assert.equal(first.status, 423);
+    assert.equal(first.body, 'alice');
+    assert.equal(second.status, 200);
+    assert.equal(second.body, 'bob');
+    assert.equal(
+      (await send(port, '/owner-claim/context', undefined, token(first.cookie))).body,
+      'alice',
+    );
+    assert.equal(
+      (await send(port, '/owner-claim/context', undefined, token(second.cookie))).body,
+      'bob',
+    );
+    assert.equal((await send(port, '/owner-claim/context')).status, 403);
+    assert.equal(
+      (
+        await send(
+          port,
+          claimPreparedPath,
+          { quote: quote(accounts[0], 'alice.night') },
+          token(second.cookie),
+        )
+      ).status,
+      403,
+    );
+    await close(proxy);
+    const reopened = createClaimLaneProxy(root, registryAddress, configured);
+    const reopenedPort = await listen(reopened);
+    t.after(() => close(reopened));
+    assert.equal(
+      (
+        await send(
+          reopenedPort,
+          claimQuotePath,
+          destination(accounts[0], 'alice.night'),
+          token(first.cookie),
+        )
+      ).status,
+      423,
+    );
+    assert.equal(
+      (await send(reopenedPort, '/owner-claim/context', undefined, token(second.cookie))).body,
+      'bob',
+    );
+  },
+);
