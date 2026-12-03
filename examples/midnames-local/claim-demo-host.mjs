@@ -1,7 +1,7 @@
 // Opt-in local registration host. The browser owns the naming witness and proof;
 // this process owns a separate funded sponsor wallet and one durable claim journal.
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -120,6 +120,13 @@ assert.ok(
 privateDirectory(journalDir);
 await verifyPreparedRegistry(prepared, () => {}, registryProfile);
 const seed = privateSeed(seedPath);
+if (process.env.PASSPORT_CLAIM_SPONSOR_SEED_FINGERPRINT) {
+  assert.equal(
+    createHash('sha256').update(Buffer.from(seed, 'hex')).digest('hex'),
+    process.env.PASSPORT_CLAIM_SPONSOR_SEED_FINGERPRINT,
+    'Claim sponsor seed differs from the launcher wallet identity.',
+  );
+}
 const walletModule = await import(pathToFileURL(join(reference, 'src/node/wallet.ts')).href);
 assert.deepEqual(walletModule.CONFIG, {
   networkId,

@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import {
   claimDestination,
   claimQuote,
+  matchesDestination,
   type ClaimDestination,
 } from '../../apps/passport-dapp/src/midnames/claim-quote.ts';
 import { claimReceipt } from '../../apps/passport-dapp/src/midnames/claim-receipt.ts';
@@ -128,6 +129,8 @@ export function createClaimLaneRouting(
     throw new Error('Claim lane assignments require a private directory.');
   const byAccount = new Map<string, Assignment>();
   const byLane = new Set<string>();
+  const pendingAccounts = new Set<string>();
+  const pendingLanes = new Set<string>();
   const entries = readdirSync(directory).filter((entry) => assignmentName.test(entry));
   if (entries.length > laneLimit) throw new Error('Too many claim lane assignments.');
   for (const entry of entries) {
@@ -155,23 +158,47 @@ export function createClaimLaneRouting(
     if (!assignment) {
       if (path !== claimQuotePath || token)
         throw new Error('This browser has no claim lane for that account.');
-      const lane = lanes.find((candidate) => !byLane.has(candidate.id));
+      if (pendingAccounts.has(request.accountAddress))
+        throw new Error('A quote for this account is already in progress.');
+      const lane = lanes.find(
+        (candidate) => !byLane.has(candidate.id) && !pendingLanes.has(candidate.id),
+      );
       if (!lane) throw new Error('No independent claim sponsor is available.');
       const newToken = randomBytes(32).toString('hex');
-      const record: Assignment = {
-        version: 1,
-        networkId: 'undeployed',
-        registryAddress,
-        accountAddress: request.accountAddress,
-        laneId: lane.id,
-        tokenSha256: digest(newToken),
+      pendingAccounts.add(request.accountAddress);
+      pendingLanes.add(lane.id);
+      let active = true;
+      const cancelQuote = () => {
+        if (!active) return;
+        active = false;
+        pendingAccounts.delete(request.accountAddress);
+        pendingLanes.delete(lane.id);
       };
-      createOnce(assignmentPath(directory, request.accountAddress), JSON.stringify(record));
-      byAccount.set(request.accountAddress, record);
-      byLane.add(lane.id);
       return {
         lane,
-        setCookie: `${cookieName(registryAddress)}=${newToken}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict`,
+        cancelQuote,
+        completeQuote(raw: unknown) {
+          if (!active) throw new Error('The quote lane is no longer reserved.');
+          try {
+            const issued = claimQuote(raw);
+            if (!matchesDestination(issued, request))
+              throw new Error('The sponsor quote changed the requested account or name.');
+            const record: Assignment = {
+              version: 1,
+              networkId: 'undeployed',
+              registryAddress,
+              accountAddress: request.accountAddress,
+              laneId: lane.id,
+              tokenSha256: digest(newToken),
+            };
+            createOnce(assignmentPath(directory, request.accountAddress), JSON.stringify(record));
+            byAccount.set(request.accountAddress, record);
+            byLane.add(lane.id);
+            return `${cookieName(registryAddress)}=${newToken}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict`;
+          } finally {
+            cancelQuote();
+          }
+        },
       };
     }
     if (

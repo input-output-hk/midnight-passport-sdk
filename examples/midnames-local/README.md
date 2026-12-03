@@ -343,12 +343,18 @@ separate durable funding receipts under the same private state directory;
 inspect both `claim-lane-{1,2}-wallet-provision.json` files for `complete`.
 Then launch the candidate command with `--claim-lanes 2`. The launcher starts
 two wallet/owner hosts and one loopback router. A browser receives an HttpOnly
-lane cookie with its first quote; the account-to-lane assignment survives
+lane cookie only after a sponsor returns a valid first quote. Refused or invalid
+quotes release provisional capacity. The launcher checks both funded seed
+fingerprints, rejects duplicate sponsor wallets, and pins each lane's wallet
+identity before either host starts. The account-to-lane assignment survives
 restart, and every later quote, proof, preparation, dispatch and recovery must
 use that same browser profile. A missing cookie or occupied capacity refuses
 instead of switching a pending claim to another wallet. The two-lane path has
 synthetic routing tests; funded two-browser native issuance and restart
-acceptance under #381 remain to be recorded. One lane remains the default.
+acceptance under #381 remain to be recorded. A valid quote permanently reserves
+one of the two account lanes, even if it is never prepared; operators must
+reconcile its sponsor journal before considering capacity changes. One lane
+remains the default.
 For a **new** account/name on the same chain, select a new, explicit
 `--claim-journal-id` when starting the demo. The launcher retains the earlier
 journal and uses a separate private directory under `--state-dir`; restart with

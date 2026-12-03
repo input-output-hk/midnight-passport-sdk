@@ -60,7 +60,7 @@ export function createClaimLaneProxy(
         return;
       }
       let payload: Buffer | undefined;
-      let routed: { lane: ClaimLane; setCookie?: string };
+      let routed: ReturnType<typeof routing.route>;
       try {
         if (isClaim) {
           if (incoming.headers['content-type'] !== 'application/json')
@@ -85,15 +85,20 @@ export function createClaimLaneProxy(
           routed = { lane: routing.owner(incoming.headers.cookie) };
         }
       } catch (error) {
-        send(
-          outgoing,
-          error instanceof Error && error.message === 'No independent claim sponsor is available.'
-            ? 423
-            : 403,
-        );
+        if (
+          error instanceof Error &&
+          error.message === 'No independent claim sponsor is available.'
+        ) {
+          outgoing
+            .writeHead(423, { 'cache-control': 'no-store', 'content-type': 'application/json' })
+            .end(JSON.stringify({ code: 'ClaimLaneCapacity' }));
+        } else send(outgoing, 403);
         return;
       }
-      if (routed.setCookie) outgoing.setHeader('set-cookie', routed.setCookie);
+      const provisional =
+        'completeQuote' in routed && routed.completeQuote && routed.cancelQuote
+          ? { completeQuote: routed.completeQuote, cancelQuote: routed.cancelQuote }
+          : undefined;
       outgoing.setHeader('cache-control', 'no-store');
       const upstream = httpRequest(
         {
@@ -111,6 +116,28 @@ export function createClaimLaneProxy(
           },
         },
         (response) => {
+          if (provisional) {
+            if (response.statusCode !== 200) {
+              provisional.cancelQuote();
+            } else {
+              void (async () => {
+                const bytes = await body(response, 8192);
+                if (outgoing.destroyed) {
+                  provisional.cancelQuote();
+                  return;
+                }
+                const cookie = provisional.completeQuote(JSON.parse(bytes.toString('utf8')));
+                outgoing.setHeader('set-cookie', cookie);
+                outgoing.setHeader('content-type', 'application/json');
+                outgoing.writeHead(200).end(bytes);
+              })().catch(() => {
+                provisional.cancelQuote();
+                if (!outgoing.headersSent) send(outgoing, 502);
+                else outgoing.destroy();
+              });
+              return;
+            }
+          }
           if (response.headers['content-type'])
             outgoing.setHeader('content-type', response.headers['content-type']);
           outgoing.writeHead(response.statusCode ?? 502);
@@ -118,9 +145,17 @@ export function createClaimLaneProxy(
         },
       );
       upstream.on('error', () => {
+        provisional?.cancelQuote();
         if (!outgoing.headersSent) send(outgoing, 503);
         else outgoing.destroy();
       });
+      if (provisional)
+        outgoing.on('close', () => {
+          if (!outgoing.writableEnded) {
+            provisional.cancelQuote();
+            upstream.destroy();
+          }
+        });
       if (payload) upstream.end(payload);
       else upstream.end();
     })().catch(() => {

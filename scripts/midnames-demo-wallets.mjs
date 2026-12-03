@@ -3,7 +3,7 @@
 // shared genesis wallet; every submitted transfer has a durable intent record.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   closeSync,
   existsSync,
@@ -192,10 +192,19 @@ try {
   for (const [label, seed] of wallets) {
     assert.ok(label && seed);
     const receiptPath = join(stateDir, label + '-wallet-provision.json');
-    /** @type {{status:string,label:string,transactions:Record<string,string>,submissions:string[],attempts?:unknown[],dustInputs?:number}} */
-    let receipt = { status: 'intent', label, transactions: {}, submissions: [] };
+    const seedFingerprint = createHash('sha256').update(Buffer.from(seed, 'hex')).digest('hex');
+    /** @type {{status:string,label:string,transactions:Record<string,string>,submissions:string[],seedFingerprint?:string,attempts?:unknown[],dustInputs?:number}} */
+    let receipt = {
+      status: 'intent',
+      label,
+      ...(twoClaimSponsors && { seedFingerprint }),
+      transactions: {},
+      submissions: [],
+    };
     if (existsSync(receiptPath)) {
       const prior = JSON.parse(readFileSync(receiptPath, 'utf8'));
+      if (prior.label !== label || (twoClaimSponsors && prior.seedFingerprint !== seedFingerprint))
+        throw new Error(`${label} wallet identity differs from its retained funding original.`);
       if (prior.status === 'complete') continue;
       if (
         label !== 'candidate-funding' ||

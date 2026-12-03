@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fund, manifestStatus, parseArgs } from '../scripts/demo.mjs';
 import {
+  checkedTwoLaneSponsors,
   claimJournalDirectory,
   parseArgs as parseMidnamesArgs,
 } from '../scripts/midnames-local-demo.mjs';
@@ -118,6 +119,47 @@ test('local claim owner proof uses only the pinned prover for its profile', () =
   assert.throws(() => selectedProver('standalone-0.35', 'http://127.0.0.1:6300'));
   assert.throws(() => selectedProver('standalone-0.35', 'http://127.0.0.1:16320', true));
   assert.throws(() => selectedProver('standalone-0.35', 'http://127.0.0.1:9999', true));
+});
+
+test('two claim sponsor lanes pin distinct funded wallet identities before startup', (t) => {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'passport-lane-wallets-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const seeds = ['12'.repeat(32), '34'.repeat(32)];
+  const [firstSeed, secondSeed] = seeds;
+  assert.ok(firstSeed && secondSeed);
+  for (const [index, seed] of seeds.entries()) {
+    const label = `claim-lane-${index + 1}`;
+    const seedFingerprint = createHash('sha256').update(Buffer.from(seed, 'hex')).digest('hex');
+    writeFileSync(join(root, `${label}-seed.private.hex`), seed, { mode: 0o600 });
+    writeFileSync(
+      join(root, `${label}-wallet-provision.json`),
+      JSON.stringify({
+        label,
+        status: 'complete',
+        seedFingerprint,
+      }),
+      { mode: 0o600 },
+    );
+  }
+  checkedTwoLaneSponsors(root);
+  checkedTwoLaneSponsors(root);
+  writeFileSync(join(root, 'claim-lane-2-seed.private.hex'), firstSeed);
+  assert.throws(() => checkedTwoLaneSponsors(root), /seed differs from provisioned wallet/);
+  writeFileSync(join(root, 'claim-lane-2-seed.private.hex'), secondSeed);
+  const changed = createHash('sha256')
+    .update(Buffer.from('56'.repeat(32), 'hex'))
+    .digest('hex');
+  writeFileSync(
+    join(root, 'claim-lane-2-wallet-provision.json'),
+    JSON.stringify({
+      label: 'claim-lane-2',
+      status: 'complete',
+      seedFingerprint: changed,
+    }),
+  );
+  assert.throws(() => checkedTwoLaneSponsors(root), /seed differs from provisioned wallet/);
+  writeFileSync(join(root, 'claim-lane-2-seed.private.hex'), '56'.repeat(32));
+  assert.throws(() => checkedTwoLaneSponsors(root), /wallet changed after its first run/);
 });
 
 test('demo fund command sends a pinned authenticated request with the caller idempotency key', async () => {

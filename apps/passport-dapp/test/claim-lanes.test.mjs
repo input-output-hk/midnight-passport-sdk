@@ -36,8 +36,16 @@ test('two browsers retain separate sponsor wallets and owner-proof lanes across 
   const root = mkdtempSync(join(tmpdir(), 'passport-claim-lanes-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const routing = createClaimLaneRouting(root, registryAddress, lanes);
-  const first = routing.route(claimQuotePath, destination(accounts[0], 'alice.night'));
-  const second = routing.route(claimQuotePath, destination(accounts[1], 'bob.night'));
+  const firstQuote = routing.route(claimQuotePath, destination(accounts[0], 'alice.night'));
+  const secondQuote = routing.route(claimQuotePath, destination(accounts[1], 'bob.night'));
+  const first = {
+    lane: firstQuote.lane,
+    setCookie: firstQuote.completeQuote(quote(accounts[0], 'alice.night')),
+  };
+  const second = {
+    lane: secondQuote.lane,
+    setCookie: secondQuote.completeQuote(quote(accounts[1], 'bob.night')),
+  };
   assert.equal(first.lane.id, 'alice');
   assert.equal(second.lane.id, 'bob');
   assert.notEqual(first.setCookie, second.setCookie);
@@ -73,8 +81,10 @@ test('foreign browsers cannot read an original or take over an assigned lane', (
   const root = mkdtempSync(join(tmpdir(), 'passport-claim-lanes-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const routing = createClaimLaneRouting(root, registryAddress, lanes);
-  const first = routing.route(claimQuotePath, destination(accounts[0], 'alice.night'));
-  const second = routing.route(claimQuotePath, destination(accounts[1], 'bob.night'));
+  const firstQuote = routing.route(claimQuotePath, destination(accounts[0], 'alice.night'));
+  const secondQuote = routing.route(claimQuotePath, destination(accounts[1], 'bob.night'));
+  const first = { setCookie: firstQuote.completeQuote(quote(accounts[0], 'alice.night')) };
+  const second = { setCookie: secondQuote.completeQuote(quote(accounts[1], 'bob.night')) };
   assert.throws(
     () =>
       routing.route(
@@ -106,6 +116,25 @@ test('foreign browsers cannot read an original or take over an assigned lane', (
       .lane.id,
     'alice',
   );
+});
+
+test('a refused or invalid first quote releases capacity without creating a wallet assignment', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'passport-claim-refused-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const routing = createClaimLaneRouting(root, registryAddress, lanes);
+  const rejected = routing.route(claimQuotePath, destination(accounts[0], 'alice.night'));
+  assert.throws(
+    () => rejected.completeQuote(quote(accounts[1], 'bob.night')),
+    /changed the requested account or name/,
+  );
+  assert.deepEqual(readdirSync(root), []);
+  const cancelled = routing.route(claimQuotePath, destination(accounts[0], 'alice.night'));
+  cancelled.cancelQuote();
+  assert.deepEqual(readdirSync(root), []);
+  const next = routing.route(claimQuotePath, destination(accounts[1], 'bob.night'));
+  assert.equal(next.lane.id, 'alice');
+  next.completeQuote(quote(accounts[1], 'bob.night'));
+  assert.equal(readdirSync(root).length, 1);
 });
 
 const listen = async (server) => {
@@ -157,9 +186,19 @@ test(
     const laneServers = [];
     const configured = [];
     for (const id of ['alice', 'bob']) {
+      let issued = 0;
       const sponsor = createServer((request, response) => {
         assert.equal(request.headers.cookie, undefined);
-        response.writeHead(id === 'alice' ? 423 : 200).end(id);
+        void (async () => {
+          let raw = '';
+          for await (const chunk of request) raw += chunk.toString('utf8');
+          if (request.url === claimQuotePath && (id === 'bob' || issued++ === 0)) {
+            const requested = JSON.parse(raw);
+            response
+              .writeHead(200, { 'content-type': 'application/json' })
+              .end(JSON.stringify(quote(requested.accountAddress, requested.name)));
+          } else response.writeHead(id === 'alice' ? 423 : 200).end(id);
+        })();
       });
       const owner = createServer((_request, response) => response.writeHead(200).end(id));
       laneServers.push(sponsor, owner);
@@ -173,10 +212,24 @@ test(
     t.after(() => close(proxy));
     const first = await send(port, claimQuotePath, destination(accounts[0], 'alice.night'));
     const second = await send(port, claimQuotePath, destination(accounts[1], 'bob.night'));
-    assert.equal(first.status, 423);
-    assert.equal(first.body, 'alice');
+    assert.equal(first.status, 200);
+    assert.equal(JSON.parse(first.body).accountAddress, accounts[0]);
     assert.equal(second.status, 200);
-    assert.equal(second.body, 'bob');
+    assert.equal(JSON.parse(second.body).accountAddress, accounts[1]);
+    const full = await send(port, claimQuotePath, destination(accounts[2], 'carol.night'));
+    assert.equal(full.status, 423);
+    assert.equal(JSON.parse(full.body).code, 'ClaimLaneCapacity');
+    assert.equal(
+      (
+        await send(
+          port,
+          claimQuotePath,
+          destination(accounts[0], 'alice.night'),
+          token(first.cookie),
+        )
+      ).status,
+      423,
+    );
     assert.equal(
       (await send(port, '/owner-claim/context', undefined, token(first.cookie))).body,
       'alice',

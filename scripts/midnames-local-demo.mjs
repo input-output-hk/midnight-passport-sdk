@@ -196,8 +196,70 @@ function privateFile(path, content) {
   const file = openSync(path, 'wx', 0o600);
   try {
     writeFileSync(file, content);
+    fsyncSync(file);
   } finally {
     closeSync(file);
+  }
+  const parent = openSync(dirname(path), 'r');
+  try {
+    fsyncSync(parent);
+  } finally {
+    closeSync(parent);
+  }
+}
+
+/** Pin each funded lane wallet before starting either sponsor process.
+ * @param {string} stateDir
+ */
+export function checkedTwoLaneSponsors(stateDir) {
+  /** @type {string[]} */
+  const fingerprints = [];
+  for (const lane of [1, 2]) {
+    const label = `claim-lane-${lane}`;
+    const seedPath = join(stateDir, `${label}-seed.private.hex`);
+    const seedStat = lstatSync(seedPath);
+    assert.ok(seedStat.isFile() && !seedStat.isSymbolicLink() && seedStat.nlink === 1);
+    assert.equal(seedStat.mode & 0o077, 0, 'Claim lane seed has loose permissions.');
+    if (process.getuid) assert.equal(seedStat.uid, process.getuid());
+    const seed = readFileSync(seedPath, 'utf8').trim();
+    assert.match(seed, /^[0-9a-f]{64}$/);
+    assert.notEqual(seed, '0'.repeat(63) + '1');
+    const fingerprint = createHash('sha256').update(Buffer.from(seed, 'hex')).digest('hex');
+    const receipt = JSON.parse(
+      readFileSync(join(stateDir, `${label}-wallet-provision.json`), 'utf8'),
+    );
+    assert.equal(receipt.status, 'complete', `${label} funding original is unresolved.`);
+    assert.equal(receipt.label, label);
+    assert.equal(
+      receipt.seedFingerprint,
+      fingerprint,
+      `${label} seed differs from provisioned wallet.`,
+    );
+    fingerprints.push(fingerprint);
+  }
+  assert.equal(new Set(fingerprints).size, 2, 'Claim lanes must use distinct funded wallets.');
+  for (const name of ['funding', 'candidate-funding', 'claim-sponsor']) {
+    const path = join(stateDir, `${name}-seed.private.hex`);
+    if (!existsSync(path)) continue;
+    const seed = readFileSync(path, 'utf8').trim();
+    assert.match(seed, /^[0-9a-f]{64}$/);
+    const fingerprint = createHash('sha256').update(Buffer.from(seed, 'hex')).digest('hex');
+    assert.ok(
+      !fingerprints.includes(fingerprint),
+      'Claim lane wallet duplicates another demo wallet.',
+    );
+  }
+  for (const lane of [1, 2]) {
+    const directory = join(stateDir, `claim-lane-${lane}`);
+    privateState(directory);
+    const pin = JSON.stringify({
+      version: 1,
+      laneId: `claim-lane-${lane}`,
+      seedFingerprint: fingerprints[lane - 1],
+    });
+    const path = join(directory, 'wallet-identity.json');
+    privateFile(path, pin);
+    assert.equal(readFileSync(path, 'utf8'), pin, 'Claim lane wallet changed after its first run.');
   }
 }
 
@@ -536,7 +598,14 @@ async function startClaimHost(options, claim, env, lane) {
   // its Node grandchild still holds the sponsor wallet and claim journal.
   const child = spawn('node', args, {
     cwd: join(root, 'apps/passport-dapp'),
-    env,
+    env: lane
+      ? {
+          ...env,
+          PASSPORT_CLAIM_SPONSOR_SEED_FINGERPRINT: JSON.parse(
+            readFileSync(join(options.stateDir, `claim-lane-${lane}/wallet-identity.json`), 'utf8'),
+          ).seedFingerprint,
+        }
+      : env,
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   let output = '';
@@ -828,6 +897,7 @@ async function demo(options, claim) {
       if (options.claimLanes === 2) {
         if (options.claimJournalId)
           throw new Error('--claim-journal-id cannot select a wallet in two-lane mode.');
+        checkedTwoLaneSponsors(options.stateDir);
         for (const lane of [1, 2]) claimHosts.push(await startClaimHost(options, claim, env, lane));
         claimProxy = await startClaimLaneProxy(options, claim, env);
       } else claimHosts.push(await startClaimHost(options, claim, env));
