@@ -28,3 +28,27 @@ drain_shared_service() {
   done
   return 1
 }
+
+# The direct child can exit while a wrapper or loader leaves its listener in
+# this launcher's process group. A successful wait alone is not lease finality.
+passport_demo_ports_quiet() {
+  command -v lsof >/dev/null 2>&1 || {
+    echo 'prototype-up: cannot verify demo listeners without lsof; retain lease.' >&2
+    return 1
+  }
+  local port listeners output status busy=0
+  for port in "$@"; do
+    status=0
+    output=$(lsof -nP -iTCP:"$port" -sTCP:LISTEN 2>&1) || status=$?
+    if [ "$status" -gt 1 ] || { [ "$status" -eq 1 ] && [ -n "$output" ]; }; then
+      echo "prototype-up: cannot verify port $port; retain lease." >&2
+      return 1
+    fi
+    listeners=$(printf '%s\n' "$output" | awk 'NR > 1 {print $2}' | sort -u | paste -sd, -)
+    if [ -n "$listeners" ]; then
+      echo "prototype-up: port $port still has listener PID(s) $listeners; retain lease." >&2
+      busy=1
+    fi
+  done
+  [ "$busy" -eq 0 ]
+}

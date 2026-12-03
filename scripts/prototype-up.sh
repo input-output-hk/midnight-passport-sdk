@@ -280,6 +280,17 @@ cleanup() {
     fi
   fi
   if [ "$shared_session" -eq 1 ] && [ "$drained" -eq 1 ]; then
+    # The sponsor lease must outlive every local entry point, even when a
+    # wrapper's direct child exited while its service or Vite child survived.
+    # Wait briefly for normal listener close before treating it as uncertain.
+    quiet=0
+    for _ in $(seq 1 5); do
+      if passport_demo_ports_quiet 8787 5173; then quiet=1; break; fi
+      sleep 1
+    done
+    [ "$quiet" -eq 1 ] || drained=0
+  fi
+  if [ "$shared_session" -eq 1 ] && [ "$drained" -eq 1 ]; then
     # The service is quiescent before the last indexed block becomes the new
     # durable anchor. If attach/finalization fails, retain the active marker.
     if profile=$(bash "$root/scripts/midnight-attach.sh") &&
@@ -348,6 +359,7 @@ else
   (cd "$root" && exec pnpm prototype:service) &
 fi
 service=$!
+echo "prototype-up: owned service child PID $service"
 for _ in $(seq 1 90); do
   curl -sf http://127.0.0.1:8787/config >/dev/null 2>&1 && break
   kill -0 "$service" 2>/dev/null || {
@@ -363,7 +375,7 @@ curl -sf http://127.0.0.1:8787/config >/dev/null 2>&1 || {
 
 echo "prototype-up: starting the dapp at http://localhost:5173 (Ctrl-C stops the dapp, the service and the localnet)"
 cd "$root"
-dapp_command=(pnpm prototype:dapp)
+dapp_command=(node node_modules/vite/bin/vite.js)
 if [ "${PASSPORT_DEDICATED_RELEASE_PROVER:-0}" = 1 ]; then
   [ "${PASSPORT_CANDIDATE_LOCAL:-0}" = 1 ] || {
     echo "prototype-up: the dedicated release prover needs the candidate local profile." >&2
@@ -371,14 +383,15 @@ if [ "${PASSPORT_DEDICATED_RELEASE_PROVER:-0}" = 1 ]; then
   }
   # Vite/Rolldown is the only process that needs WASI. Keep the service's
   # native wallet add-ons and sponsor process on their normal runtime.
-  dapp_command=(env NODE_OPTIONS=--no-addons NAPI_RS_FORCE_WASI=error pnpm prototype:dapp)
+  dapp_command=(env NODE_OPTIONS=--no-addons NAPI_RS_FORCE_WASI=error node node_modules/vite/bin/vite.js)
 fi
 if [ "$stack" = shared-ledger9 ]; then
   # A signal to this launcher interrupts wait, so cleanup can stop the page
   # before asking the direct service child to drain and exit successfully.
-  "${dapp_command[@]}" &
+  (cd "$root/apps/passport-dapp" && exec "${dapp_command[@]}") &
   dapp=$!
+  echo "prototype-up: owned dapp child PID $dapp"
   wait "$dapp"
 else
-  "${dapp_command[@]}"
+  (cd "$root/apps/passport-dapp" && exec "${dapp_command[@]}")
 fi

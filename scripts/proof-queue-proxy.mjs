@@ -55,14 +55,24 @@ export function createProofQueueProxy({ upstreamPort, parallel = 2, maxWaiting =
    *  @param {import('node:http').ServerResponse} response
    *  @param {(() => void) | undefined} [release] */
   const forward = (incoming, response, release) => {
-    let finished = false;
+    let completed = false;
+    let uncertain = false;
     const done = () => {
-      if (finished) return;
-      finished = true;
+      if (completed) return;
+      completed = true;
+      // The client may have disconnected while the prover kept working. Only
+      // the complete upstream reply proves that its slot can be reused.
       release?.();
     };
-    response.once('finish', done);
-    response.once('close', done);
+    const unknown = () => {
+      if (!response.destroyed) response.destroy();
+      // A broken upstream connection does not prove that computation stopped.
+      // Retain this slot until the owned proxy is restarted and reconciled.
+      if (release && !completed && !uncertain) {
+        uncertain = true;
+        console.error('passport-proof-queue: upstream proof completion unknown; slot retained');
+      }
+    };
     const headers = { ...incoming.headers, host: `127.0.0.1:${upstreamPort}` };
     delete headers.connection;
     const upstream = request(
@@ -74,18 +84,31 @@ export function createProofQueueProxy({ upstreamPort, parallel = 2, maxWaiting =
         headers,
       },
       (reply) => {
+        reply.once('end', () => (reply.complete ? done() : unknown()));
+        reply.once('aborted', unknown);
+        reply.once('error', unknown);
+        reply.once('close', () => {
+          if (!reply.complete) unknown();
+        });
+        response.once('close', () => {
+          // Keep reading the upstream reply after a browser timeout. Destroying
+          // it here would free capacity before the prover finished its job.
+          reply.unpipe(response);
+          reply.resume();
+        });
         const replyHeaders = { ...reply.headers };
         delete replyHeaders.connection;
-        response.writeHead(reply.statusCode ?? 502, replyHeaders);
-        reply.pipe(response);
+        if (!response.destroyed) {
+          response.writeHead(reply.statusCode ?? 502, replyHeaders);
+          reply.pipe(response);
+        } else reply.resume();
       },
     );
     upstream.on('error', () => {
-      if (!response.headersSent) response.writeHead(502);
-      response.end();
+      if (!response.destroyed && !response.headersSent) response.writeHead(502).end();
+      unknown();
     });
     incoming.once('aborted', () => upstream.destroy());
-    response.once('close', () => upstream.destroy());
     incoming.pipe(upstream);
   };
 

@@ -60,3 +60,90 @@ test('one loopback queue bounds wallet and browser proof bursts without changing
     await close(prover);
   }
 });
+
+test('a disconnected browser holds its proof slot until the prover completes', async () => {
+  let releaseFirst = () => {};
+  const firstMayFinish = new Promise((resolve) => {
+    releaseFirst = () => resolve(undefined);
+  });
+  let firstStarted = () => {};
+  const firstAccepted = new Promise((resolve) => {
+    firstStarted = () => resolve(undefined);
+  });
+  let active = 0;
+  let peak = 0;
+  let accepted = 0;
+  const prover = createServer(async (request, response) => {
+    for await (const _chunk of request) {
+      // Drain the binary request without retaining witness bytes.
+    }
+    active++;
+    peak = Math.max(peak, active);
+    accepted++;
+    if (accepted === 1) {
+      firstStarted();
+      await firstMayFinish;
+    }
+    response.end('ok');
+    active--;
+  });
+  const upstreamPort = await listen(prover);
+  const proxy = createProofQueueProxy({ upstreamPort, parallel: 1 });
+  const port = await listen(proxy);
+  try {
+    const abort = new AbortController();
+    const first = fetch(`http://127.0.0.1:${port}/prove`, {
+      method: 'POST',
+      body: Uint8Array.of(1),
+      signal: abort.signal,
+    });
+    await firstAccepted;
+    abort.abort();
+    await assert.rejects(first, /abort/i);
+    const second = fetch(`http://127.0.0.1:${port}/prove`, {
+      method: 'POST',
+      body: Uint8Array.of(2),
+    });
+    await delay(30);
+    assert.equal(accepted, 1, 'the second request must wait for upstream completion');
+    releaseFirst();
+    assert.equal((await second).status, 200);
+    assert.equal(accepted, 2);
+    assert.equal(peak, 1);
+  } finally {
+    releaseFirst();
+    await close(proxy);
+    await close(prover);
+  }
+});
+
+test('a truncated upstream reply fails the browser response and retains uncertain capacity', async () => {
+  const prover = createServer(async (request, response) => {
+    for await (const _chunk of request) {
+      // Drain the binary request without retaining witness bytes.
+    }
+    response.writeHead(200, { 'content-length': '10' });
+    response.write('x');
+    await delay(10);
+    response.socket?.destroy();
+  });
+  const upstreamPort = await listen(prover);
+  const proxy = createProofQueueProxy({ upstreamPort, parallel: 1 });
+  const port = await listen(proxy);
+  try {
+    await assert.rejects(
+      async () => {
+        const reply = await fetch(`http://127.0.0.1:${port}/prove`, {
+          method: 'POST',
+          body: Uint8Array.of(3),
+          signal: AbortSignal.timeout(1000),
+        });
+        await reply.arrayBuffer();
+      },
+      (error) => error instanceof Error && error.name !== 'TimeoutError',
+    );
+  } finally {
+    await close(proxy);
+    await close(prover);
+  }
+});
