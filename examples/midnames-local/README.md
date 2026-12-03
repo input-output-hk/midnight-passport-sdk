@@ -350,7 +350,9 @@ identity before either host starts. The account-to-lane assignment survives
 restart, and every later quote, proof, preparation, dispatch and recovery must
 use that same browser profile. A missing cookie or occupied capacity refuses
 instead of switching a pending claim to another wallet. The two-lane path has
-synthetic routing tests; funded two-browser native issuance and restart
+process routing tests and a two-Chrome synthetic browser check with separate
+virtual PRF credentials, cookie jars, owner contexts, reload and proxy restart;
+funded two-browser native issuance and restart
 acceptance under #381 remain to be recorded. If the first quote response and
 cookie are lost, retry after that quote expires. The router releases its lane
 only when every recorded quote has expired and the private sponsor journal

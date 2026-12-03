@@ -147,7 +147,8 @@ An opt-in local source preview can route two browser profiles to two separately
 funded sponsor wallets with durable account-to-lane assignments. See the
 [two-lane setup](../../examples/midnames-local/README.md#register-a-name-and-fund-a-passport-account).
 Keep each browser's cookie and saved original. This mode has synthetic routing
-tests. A lost first quote response can release its lane after quote expiry only
+tests, including two isolated headless Chrome processes. A lost first quote
+response can release its lane after quote expiry only
 if the sponsor journal has no original; prepared or uncertain work remains
 reserved. Its funded two-browser native issuance gate remains open under #381.
 

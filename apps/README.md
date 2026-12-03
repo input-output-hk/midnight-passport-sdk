@@ -1032,7 +1032,9 @@ and owner-proof host. Its HttpOnly browser cookie is required for subsequent
 claim and recovery requests; losing it does not select a new wallet. A lost
 first-quote response can release its lane after every quote expires, only if
 the private sponsor journal proves no preparation or dispatch began. A prepared
-or uncertain original keeps its lane for reconciliation. This is not yet a
+or uncertain original keeps its lane for reconciliation. A two-Chrome synthetic
+browser check covers isolated cookies and restart routing, without ACC proofs
+or paid claims. This is not yet a
 funded two-browser native acceptance result; see #381 and the
 [operator setup](../examples/midnames-local/README.md#register-a-name-and-fund-a-passport-account).
 The [local candidate claim receipt](../examples/midnames-local/evidence/candidate-acc-combined-local-claim-20261122.json)
