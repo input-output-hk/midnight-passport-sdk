@@ -10,7 +10,9 @@ services:
     ports:
       - '127.0.0.1:${PASSPORT_RELEASE_PROVER_PORT:-16320}:6300'
     environment:
-      MIDNIGHT_PROOF_SERVER_NUM_WORKERS: '1'
+      # ACC deployment proves many circuits in one wave. A single worker can
+      # reject the burst before the first transaction is ready to submit.
+      MIDNIGHT_PROOF_SERVER_NUM_WORKERS: '${PASSPORT_RELEASE_PROVER_WORKERS:-8}'
     cap_drop:
       - ALL
     security_opt:

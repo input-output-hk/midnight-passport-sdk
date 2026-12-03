@@ -287,6 +287,14 @@ prover on loopback port 16320. The node and API v4 indexer remain attached to
 the shared stack. The claim sponsor and browser owner-proof relay check the
 selected pinned URL at startup. The ACC sponsor also checks that its internal
 proof URL matches the advertised sidecar URL before accepting an account.
+The owned sidecar defaults to eight proof workers because an ACC deployment
+wave can exhaust a smaller proof queue. Set
+`PASSPORT_RELEASE_PROVER_WORKERS` only for a measured local capacity change;
+the shared prover's worker count is never changed. Starting with prepared
+registry and candidate assets in `--attach-only` mode needs 40 GiB free;
+restoring any missing ACC proof key still needs 50 GiB. Keep the private
+deployment journal and browser profile if a deployment wave stops, since
+earlier waves may already be on chain.
 The launcher records the sidecar's exact
 container ID and stops only that container on exit, preserving all chain state
 and private receipts. Use this flag only with `up --candidate-assets --claim`;

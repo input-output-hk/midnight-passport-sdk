@@ -1068,10 +1068,23 @@ export async function main(argv = process.argv.slice(2)) {
       throw new Error('Pass --contract-dir or --passport-repo for the pinned ACC.');
     if (options.command === 'up') {
       const disk = statfsSync(root);
+      // Reusing a prepared registry and pinned candidate assets does not
+      // compile or restore the ACC. restoreClaimHostKeys retains its own
+      // 50 GiB guard if any proof key is actually missing.
+      const preparedAttach =
+        options.attachOnly &&
+        options.preparedRegistry &&
+        options.candidateAssets &&
+        options.dedicatedReleaseProver;
+      const minimum = preparedAttach ? 40n : 50n;
       assert.ok(
-        BigInt(disk.bavail) * BigInt(disk.bsize) >= 50n * 1024n ** 3n,
-        'Need 50 GiB free before preparing the ACC; clean owned outputs first.',
+        BigInt(disk.bavail) * BigInt(disk.bsize) >= minimum * 1024n ** 3n,
+        `Need ${minimum} GiB free before ${preparedAttach ? 'reusing' : 'preparing'} the ACC; clean owned outputs first.`,
       );
+      if (preparedAttach && BigInt(disk.bavail) * BigInt(disk.bsize) < 50n * 1024n ** 3n)
+        console.warn(
+          'midnames-demo: below 50 GiB; using verified prepared artifacts on the shared stack.',
+        );
     }
     const selected = await stack(options);
     console.log(JSON.stringify(selected.profile));
