@@ -8,7 +8,7 @@ services:
     platform: linux/arm64
     network_mode: bridge
     ports:
-      - '127.0.0.1:${PASSPORT_RELEASE_PROVER_PORT:-16320}:6300'
+      - '127.0.0.1:${PASSPORT_RELEASE_PROVER_PORT:-16321}:6300'
     environment:
       # ACC deployment proves many circuits in one wave. A single worker can
       # reject the burst before the first transaction is ready to submit.

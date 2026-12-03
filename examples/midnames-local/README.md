@@ -283,9 +283,12 @@ browser profile for candidate accounts and their retained claim receipts.
 The candidate ACC and prepared standalone registry's name claims use the shared
 release prover on port 6300 by default. When its proof queue is occupied, add
 `--dedicated-release-prover` to start one digest-pinned, Passport-owned release
-prover on loopback port 16320. The node and API v4 indexer remain attached to
-the shared stack. The claim sponsor and browser owner-proof relay check the
-selected pinned URL at startup. The ACC sponsor also checks that its internal
+prover on loopback port 16321 behind a Passport-owned proof queue on 16320.
+That queue forwards at most two concurrent `/prove` or `/check` requests from
+the ACC wallet, service and browser without storing proof witnesses. The node
+and API v4 indexer remain attached to the shared stack. The claim sponsor and
+browser owner-proof relay check the selected pinned URL at startup. The ACC
+sponsor also checks that its internal
 proof URL matches the advertised sidecar URL before accepting an account.
 The owned sidecar defaults to eight proof workers because an ACC deployment
 wave can exhaust a smaller proof queue. The candidate ACC sponsor also limits

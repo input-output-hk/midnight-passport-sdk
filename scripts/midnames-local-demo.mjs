@@ -760,9 +760,11 @@ async function startClaimLaneProxy(options, claim, env) {
 
 /** @param {string} stateDir @param {'compat'|'release'} kind */
 async function ownedProver(stateDir, kind) {
-  const url = 'http://127.0.0.1:16320/version';
+  const port = kind === 'release' ? 16321 : 16320;
+  const url = `http://127.0.0.1:${port}/version`;
   // Never send a naming witness to an unrecorded listener, even if its version matches.
   await freePort(16320);
+  if (kind === 'release') await freePort(16321);
   const project = `${ownedProject(stateDir)}-${kind}`;
   const marker = join(stateDir, `${kind}-prover.json`);
   const sourceTemplate = kind === 'release' ? releaseTemplate : compatTemplate;
@@ -793,7 +795,7 @@ async function ownedProver(stateDir, kind) {
   const target = compose(project, sourceTemplate, {
     ...process.env,
     ...(kind === 'release'
-      ? { PASSPORT_RELEASE_PROVER_PROJECT: project, PASSPORT_RELEASE_PROVER_PORT: '16320' }
+      ? { PASSPORT_RELEASE_PROVER_PROJECT: project, PASSPORT_RELEASE_PROVER_PORT: '16321' }
       : { PASSPORT_COMPAT_PROVER_PROJECT: project, PASSPORT_COMPAT_PROVER_PORT: '16320' }),
   });
   try {
@@ -807,7 +809,7 @@ async function ownedProver(stateDir, kind) {
     assert.equal(container.Config.Image, image);
     assert.equal(container.HostConfig.NetworkMode, 'bridge');
     assert.deepEqual(container.HostConfig.PortBindings, {
-      '6300/tcp': [{ HostIp: '127.0.0.1', HostPort: '16320' }],
+      '6300/tcp': [{ HostIp: '127.0.0.1', HostPort: String(port) }],
     });
     assert.equal(container.State.Running, true);
     recordContainers(marker, project, containerIds, sourceTemplate);
@@ -836,6 +838,42 @@ async function ownedProver(stateDir, kind) {
   }
 }
 
+/** The candidate wallet and browser use one bounded loopback proof queue. */
+async function startProofQueueProxy() {
+  await freePort(16320);
+  const child = spawn('node', [join(root, 'scripts/proof-queue-proxy.mjs')], {
+    cwd: root,
+    env: process.env,
+    stdio: 'inherit',
+  });
+  try {
+    for (let attempt = 0; attempt < 30; attempt++) {
+      if (child.exitCode !== null || child.signalCode !== null)
+        throw new Error('Owned proof queue exited before readiness.');
+      try {
+        const reply = await fetch('http://127.0.0.1:16320/version', {
+          signal: AbortSignal.timeout(2_000),
+        });
+        if (reply.ok && (await reply.text()) === '9.0.2') return child;
+      } catch {
+        /* wait */
+      }
+      await new Promise((done) => setTimeout(done, 500));
+    }
+    throw new Error('Owned proof queue did not become ready.');
+  } catch (error) {
+    child.kill('SIGINT');
+    await new Promise((done) => {
+      if (child.exitCode !== null || child.signalCode !== null) return done(undefined);
+      child.once('exit', () => done(undefined));
+      setTimeout(() => done(undefined), 15_000).unref();
+    });
+    if (child.exitCode === null && child.signalCode === null)
+      throw new CleanupUnconfirmedError('Owned proof queue did not confirm shutdown.');
+    throw error;
+  }
+}
+
 /** @param {DemoOptions} options @param {Claim|undefined} claim */
 async function demo(options, claim) {
   privateState(options.stateDir);
@@ -854,11 +892,15 @@ async function demo(options, claim) {
     options.candidateAssets && !options.dedicatedReleaseProver
       ? 'http://127.0.0.1:6300'
       : 'http://127.0.0.1:16320';
+  /** @type {import('node:child_process').ChildProcess | undefined} */
+  let proofQueue;
   /** @type {Awaited<ReturnType<typeof startClaimHost>>[]} */
   const claimHosts = [];
   /** @type {Awaited<ReturnType<typeof startClaimLaneProxy>> | undefined} */
   let claimProxy;
   try {
+    if (options.candidateAssets && options.dedicatedReleaseProver)
+      proofQueue = await startProofQueueProxy();
     /** @type {NodeJS.ProcessEnv} */
     const env = {
       ...process.env,
@@ -1014,6 +1056,17 @@ async function demo(options, claim) {
         cleanupErrors.push(
           'Claim host or lane proxy did not confirm shutdown; preserve its journal.',
         );
+    }
+    if (proofQueue) {
+      const queue = proofQueue;
+      queue.kill('SIGINT');
+      await new Promise((done) => {
+        if (queue.exitCode !== null || queue.signalCode !== null) return done(undefined);
+        queue.once('exit', () => done(undefined));
+        setTimeout(() => done(undefined), 15_000).unref();
+      });
+      if (queue.exitCode === null && queue.signalCode === null)
+        cleanupErrors.push('Owned proof queue did not confirm shutdown.');
     }
     if (prover.started && prover.project && prover.containerIds) {
       try {
