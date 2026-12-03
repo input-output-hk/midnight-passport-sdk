@@ -1024,7 +1024,9 @@ The candidate ACC and standalone name claims prove through the shared Ledger 9
 release prover on port 6300 by default. With `--dedicated-release-prover`,
 the launcher owns a digest-pinned release prover on loopback port 16320 and
 points the ACC service, claim sponsor, owner-proof relay and funding service to
-that endpoint. It still attaches to the shared node and API v4 indexer and
+that endpoint after loading the shared profile. The ACC service refuses to
+start if its internal and browser proof URLs differ in this mode. It still
+attaches to the shared node and API v4 indexer and
 stops only its recorded prover container on exit. This avoids an occupied
 shared proof queue; it does not recover an ACC deployment wave whose result is
 already uncertain ([#391](https://github.com/input-output-hk/midnight-passport-sdk/issues/391)).

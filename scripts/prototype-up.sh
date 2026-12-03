@@ -64,6 +64,31 @@ if [ "${PASSPORT_COMPAT_PROVER:-0}" != 0 ]; then
   export PASSPORT_PUBLIC_PROOF_SERVER_URL="$compat_url"
   echo "prototype-up: using isolated Compact 0.35 prover at $compat_url; shared node and v4 indexer remain attached."
 fi
+if [ "${PASSPORT_DEDICATED_RELEASE_PROVER:-0}" != 0 ]; then
+  [ "${PASSPORT_DEDICATED_RELEASE_PROVER:-}" = 1 ] && [ "$stack" = shared-ledger9 ] &&
+    [ "${PASSPORT_CANDIDATE_LOCAL:-0}" = 1 ] && [ "${PASSPORT_COMPAT_PROVER:-0}" = 0 ] || {
+    echo "prototype-up: the dedicated release prover needs the shared Ledger 9 candidate profile." >&2
+    exit 2
+  }
+  release_url=http://127.0.0.1:16320
+  release_version=$(curl --noproxy '*' --fail --silent --show-error --max-time 4 "$release_url/version") || {
+    echo "prototype-up: dedicated release proof server is unavailable." >&2
+    exit 1
+  }
+  [ "$release_version" = 9.0.2 ] || {
+    echo "prototype-up: dedicated release proof server must be pinned 9.0.2; got $release_version." >&2
+    exit 1
+  }
+  if [ -n "${PASSPORT_PUBLIC_PROOF_SERVER_URL:-}" ] && [ "$PASSPORT_PUBLIC_PROOF_SERVER_URL" != "$release_url" ]; then
+    echo "prototype-up: PASSPORT_PUBLIC_PROOF_SERVER_URL must match the dedicated release prover." >&2
+    exit 1
+  fi
+  # The shared profile is sourced above and sets port 6300. Override both the
+  # service's internal endpoint and the browser endpoint after that source.
+  export MN_PROOF_SERVER_URL="$release_url"
+  export PASSPORT_PUBLIC_PROOF_SERVER_URL="$release_url"
+  echo "prototype-up: using dedicated release prover at $release_url; shared node and v4 indexer remain attached."
+fi
 for var in MN_NETWORK_ID MN_NODE_URL MN_INDEXER_URL MN_INDEXER_WS_URL MN_PROOF_SERVER_URL; do
   [ -n "${!var:-}" ] || {
     echo "prototype-up: $stack_file does not set $var." >&2

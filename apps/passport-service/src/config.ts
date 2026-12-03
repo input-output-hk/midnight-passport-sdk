@@ -175,12 +175,21 @@ export function loadConfig(env: NodeJS.ProcessEnv): ServiceConfig {
       throw new Error('passport-service: PASSPORT_ARTEFACT_DIR must be a real directory');
   }
   const stack = loadStack(env);
+  const publicStack = loadPublicStack(env, stack);
+  if (
+    env.PASSPORT_DEDICATED_RELEASE_PROVER === '1' &&
+    (stack.proofServerUri !== 'http://127.0.0.1:16320' ||
+      publicStack.proofServerUri !== stack.proofServerUri)
+  )
+    throw new Error(
+      'passport-service: dedicated release prover requires matching internal and public port 16320',
+    );
   return {
     port: parsePort(env.PASSPORT_SERVICE_PORT ?? '8787'),
     host: env.PASSPORT_SERVICE_HOST || '127.0.0.1',
     corsOrigin: env.PASSPORT_DAPP_ORIGIN ?? 'http://localhost:5173',
     ...stack,
-    publicStack: loadPublicStack(env, stack),
+    publicStack,
     bindingId: env.PASSPORT_BINDING_ID ?? 'acc-s3r1.1',
     contractDir,
     artefactDir: selectedArtefacts

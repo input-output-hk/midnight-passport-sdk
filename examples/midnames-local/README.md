@@ -285,7 +285,9 @@ release prover on port 6300 by default. When its proof queue is occupied, add
 `--dedicated-release-prover` to start one digest-pinned, Passport-owned release
 prover on loopback port 16320. The node and API v4 indexer remain attached to
 the shared stack. The claim sponsor and browser owner-proof relay check the
-selected pinned URL at startup. The launcher records the sidecar's exact
+selected pinned URL at startup. The ACC sponsor also checks that its internal
+proof URL matches the advertised sidecar URL before accepting an account.
+The launcher records the sidecar's exact
 container ID and stops only that container on exit, preserving all chain state
 and private receipts. Use this flag only with `up --candidate-assets --claim`;
 check that port 16320 is free before starting. Candidate mode never starts or

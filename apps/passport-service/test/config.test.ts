@@ -234,6 +234,28 @@ test('public URLs are advertised separately from the service connection URLs', (
   );
 });
 
+test('a dedicated release prover cannot advertise a different endpoint from the sponsor', () => {
+  const dedicated = {
+    ...BASE,
+    PASSPORT_DEDICATED_RELEASE_PROVER: '1',
+    MN_PROOF_SERVER_URL: 'http://127.0.0.1:16320',
+    PASSPORT_PUBLIC_PROOF_SERVER_URL: 'http://127.0.0.1:16320',
+  };
+  assert.equal(loadConfig(dedicated).proofServerUri, dedicated.MN_PROOF_SERVER_URL);
+  assert.throws(
+    () => loadConfig({ ...dedicated, MN_PROOF_SERVER_URL: 'http://127.0.0.1:6300' }),
+    /matching internal and public port 16320/,
+  );
+  assert.throws(
+    () =>
+      loadConfig({
+        ...dedicated,
+        PASSPORT_PUBLIC_PROOF_SERVER_URL: 'http://127.0.0.1:6300',
+      }),
+    /matching internal and public port 16320/,
+  );
+});
+
 test('the refusal of the default sponsor seed names the network and the variable', () => {
   assert.throws(
     () => loadConfig({ ...BASE, MN_NETWORK_ID: 'preprod' }),
