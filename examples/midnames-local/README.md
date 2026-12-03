@@ -412,6 +412,17 @@ records both ACCs. Run the same directory with `--resume-originals` to check
 that exact original without redispatch, then prepare and register the second
 name. The gate saves dispatch intent before the browser click; a response-loss
 resume asks the sponsor whether that same original is still prepared or fenced.
+To exercise a sponsor acknowledgment that the browser never receives, use a
+fresh private output directory with `--drop-first-dispatch-response`. The
+harness forwards browser 1's original dispatch to its live sponsor, requires
+the sponsor's `202` acknowledgment, then aborts only the browser response.
+Browser 2 is already waiting before owner proof. The first browser reconciles
+its saved original; after indexed registration releases the registry turn,
+browser 2 prepares and registers its name. The harness requires one dispatch
+per browser. Keep the output and both profiles on failure, and use
+`--resume-originals` against that directory only after checking its recorded
+phase and sponsor originals. This tests a lost acknowledgment after sponsor
+acceptance, not a connection dropped before sponsor receipt or a physical passkey.
 After a completed run, the same private directory can be checked without a
 new claim by appending `--verify-completed`. It reopens both mock-credential
 profiles, checks their exact original status through the lane router, and

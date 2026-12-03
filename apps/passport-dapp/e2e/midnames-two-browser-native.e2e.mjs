@@ -18,11 +18,14 @@ assert.ok(process.argv[2] && output === process.argv[2], 'Pass an absolute priva
 const requestedMode = process.argv[3];
 const pauseAfterFirst = requestedMode === '--pause-after-first';
 const overlap = requestedMode === '--overlap';
-const resumeMode = pauseAfterFirst || overlap ? undefined : requestedMode;
+const dropFirstDispatchResponse = requestedMode === '--drop-first-dispatch-response';
+const resumeMode =
+  pauseAfterFirst || overlap || dropFirstDispatchResponse ? undefined : requestedMode;
 assert.ok(
   !requestedMode ||
     pauseAfterFirst ||
     overlap ||
+    dropFirstDispatchResponse ||
     [
       '--resume-accounts',
       '--resume-claims',
@@ -86,6 +89,7 @@ const contexts = [];
 const pages = [];
 const sends = [0, 0];
 const network = [];
+const droppedResponses = [];
 const origin = 'http://localhost:5173';
 const chrome =
   process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ??
@@ -99,6 +103,29 @@ async function open(index) {
   contexts.push(context);
   const page = await context.newPage();
   pages.push(page);
+  if (index === 0 && dropFirstDispatchResponse) {
+    // Let the real sponsor receive and acknowledge the original, then lose
+    // only the browser's response. Its journal and transaction stay intact.
+    await page.route(`**${claimDispatchPath}`, async (route) => {
+      if (droppedResponses.length !== 0) {
+        droppedResponses.push({ browser: 1, duplicateAttempt: true });
+        journal.droppedResponses = droppedResponses;
+        save();
+        await route.abort('failed');
+        return;
+      }
+      let status;
+      try {
+        status = (await route.fetch({ timeout: 15_000 })).status();
+      } catch {
+        status = 'transport-error';
+      }
+      droppedResponses.push({ browser: 1, status });
+      journal.droppedResponses = droppedResponses;
+      save();
+      await route.abort('failed');
+    });
+  }
   page.on('request', (request) => {
     if (request.url().endsWith(claimDispatchPath)) sends[index]++;
   });
@@ -355,7 +382,7 @@ try {
     console.log(
       `two-browser native retry PASS: ${names.join(' and ')} registered to separate ACCs`,
     );
-  } else if (overlap) {
+  } else if (overlap || dropFirstDispatchResponse) {
     await prepareClaim(first, 0);
     await reviewQuote(second, 1);
     await second.locator('#claim-prepare').click();
@@ -372,19 +399,27 @@ try {
     journal.phase = 'second-waiting-for-registry-turn';
     save();
     await continueOriginal(first, 0);
+    if (dropFirstDispatchResponse) {
+      assert.deepEqual(droppedResponses, [{ browser: 1, status: 202 }]);
+      assert.ok(
+        network.some(
+          (entry) => entry.browser === 1 && entry.path === claimDispatchPath && entry.failure,
+        ),
+        'The browser did not observe the lost dispatch response.',
+      );
+    }
     journal.phase = 'claim-1-registered';
     save();
     await finishPreparation(second, 1);
     await continueOriginal(second, 1);
     assert.notEqual(journal.claims[0].transaction.sha256, journal.claims[1].transaction.sha256);
-    assert.ok(
-      sends.every((count) => count <= 1),
-      'An original was dispatched twice.',
-    );
+    assert.deepEqual(sends, [1, 1], 'Each original must dispatch exactly once.');
     journal.dispatchCounts = sends;
     journal.phase = 'both-registered';
     save();
-    console.log(`two-browser native overlap PASS: ${names.join(' and ')} registered`);
+    console.log(
+      `two-browser native ${dropFirstDispatchResponse ? 'lost-ack recovery' : 'overlap'} PASS: ${names.join(' and ')} registered`,
+    );
   } else {
     // Both browsers stay open, but the registry's root state is mutated once
     // at a time. Parallel proofs can charge a sponsor fee while a claim fails.
