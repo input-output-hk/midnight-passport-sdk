@@ -15,9 +15,12 @@ import { saveIsolationReceipt } from '../../../scripts/qualification/native-isol
 assert.equal(process.env.PASSPORT_MIDNAMES_TWO_BROWSER_NATIVE, '1');
 const output = resolve(process.argv[2] ?? '');
 assert.ok(process.argv[2] && output === process.argv[2], 'Pass an absolute private output path.');
-const resumeMode = process.argv[3];
+const requestedMode = process.argv[3];
+const pauseAfterFirst = requestedMode === '--pause-after-first';
+const resumeMode = pauseAfterFirst ? undefined : requestedMode;
 assert.ok(
-  !resumeMode ||
+  !requestedMode ||
+    pauseAfterFirst ||
     [
       '--resume-accounts',
       '--resume-claims',
@@ -45,15 +48,23 @@ if (resuming) {
   assert.equal(journal.schemaVersion, 1);
   if (resumeMode === '--verify-completed')
     assert.match(journal.phase, /^both-registered(?:-after-retry)?$/);
-  else assert.equal(journal.phase, 'stopped-for-reconciliation');
+  else if (resumeMode === '--resume-failed')
+    assert.equal(journal.phase, 'stopped-for-reconciliation');
   assert.ok(journal.accounts.length <= 2);
-  if (
-    resumeMode === '--resume-originals' ||
-    resumeMode === '--resume-failed' ||
-    resumeMode === '--verify-completed'
-  ) {
+  if (resumeMode === '--resume-originals') {
+    assert.equal(journal.accounts.length, 2, 'Both ACCs must be retained for original resume.');
+    assert.ok(journal.claims.length >= 1 && journal.claims.length <= 2);
+    assert.ok(journal.dispatches.length <= journal.claims.length);
+    for (const phase of journal.dispatches)
+      assert.ok(['attempted', 'sent-or-unknown'].includes(phase));
+  } else if (resumeMode === '--resume-failed' || resumeMode === '--verify-completed') {
     assert.equal(journal.claims.length, 2, 'Both originals must be recorded.');
-    assert.deepEqual(journal.dispatches, ['sent-or-unknown', 'sent-or-unknown']);
+    assert.equal(journal.dispatches[0], 'sent-or-unknown');
+    assert.ok(
+      resumeMode === '--resume-failed'
+        ? ['attempted', 'sent-or-unknown'].includes(journal.dispatches[1])
+        : journal.dispatches[1] === 'sent-or-unknown',
+    );
   } else {
     assert.deepEqual(journal.claims, [], 'Claims require their own original reconciliation.');
     assert.deepEqual(journal.dispatches, [], 'Sent originals cannot use account-only resume.');
@@ -218,6 +229,55 @@ async function reconcileClaim(page, index) {
   throw new Error(`${name}: original remains unresolved: ${latest}`);
 }
 
+async function continueOriginal(page, index) {
+  const saved = journal.claims[index];
+  if (saved) {
+    assert.equal(saved.accountAddress, journal.accounts[index]);
+    assert.equal(saved.name, names[index]);
+    await page.waitForFunction(
+      (name) => document.querySelector('#claim-recovery-name')?.value === name,
+      names[index],
+      { timeout: 60_000 },
+    );
+    const raw = await page.locator('#claim-recovery-receipt').inputValue();
+    if (raw) {
+      const browserOriginal = claimReceipt(JSON.parse(raw));
+      assert.deepEqual(browserOriginal, saved, 'The browser and runner originals differ.');
+    } else {
+      await page
+        .locator('#claim-recovery-status')
+        .filter({ hasText: /^Registered\. The original claim and current registry record match/ })
+        .waitFor({ timeout: 60_000 });
+    }
+  } else await prepareClaim(page, index);
+  const receipt = journal.claims[index];
+  const observed = await page.evaluate(
+    async ({ path, original }) => {
+      const response = await fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify(original),
+      });
+      return { status: response.status, body: await response.text() };
+    },
+    { path: claimStatusPath, original: receipt },
+  );
+  assert.equal(observed.status, 200, 'The sponsor could not identify the exact original.');
+  const sponsor = JSON.parse(observed.body);
+  if (sponsor.status === 'prepared') {
+    journal.dispatches[index] = 'attempted';
+    save();
+    await page.locator('#claim-dispatch').click();
+    journal.dispatches[index] = 'sent-or-unknown';
+    save();
+  } else if (sponsor.status === 'sent-or-unknown') {
+    journal.dispatches[index] = 'sent-or-unknown';
+    save();
+  } else throw new Error(`The original sponsor status is ${sponsor.status}.`);
+  await reconcileClaim(page, index);
+}
+
 try {
   const first = await open(0);
   const second = await open(1);
@@ -245,30 +305,9 @@ try {
     journal.completedStatusVerifiedAt = new Date().toISOString();
     save();
     console.log('two-browser completed originals: read-only status PASS after lane turnover');
-  } else if (resumeMode === '--resume-originals') {
-    for (const [index, page] of pages.entries()) {
-      await page.waitForFunction(
-        (name) => document.querySelector('#claim-recovery-name')?.value === name,
-        names[index],
-        { timeout: 60_000 },
-      );
-      assert.equal(journal.claims[index].accountAddress, journal.accounts[index]);
-    }
-    await Promise.all(pages.map((page, index) => reconcileClaim(page, index)));
-    assert.deepEqual(sends, [0, 0], 'Original reconciliation must not dispatch again.');
-    journal.phase = 'both-registered';
-    save();
-    console.log(`two-browser native PASS: ${names.join(' and ')} registered to separate ACCs`);
   } else if (resumeMode === '--resume-failed') {
     await reconcileClaim(first, 0);
     assert.ok(journal.claims[1], 'The failed original must be retained.');
-    if (
-      journal.retry &&
-      journal.claims[1].transaction.sha256 !== journal.retry.failedOriginal.transaction.sha256
-    )
-      throw new Error(
-        'A fresh retry original exists; reconcile that exact original before retrying.',
-      );
     if (!journal.retry) {
       await second
         .locator('#claim-recovery-status')
@@ -286,15 +325,20 @@ try {
       journal.phase = 'failed-original-released';
       save();
     }
-    assert.equal(journal.retry.phase, 'released');
-    await prepareClaim(second, 1);
+    assert.ok(['released', 'prepared', 'sent-or-unknown'].includes(journal.retry.phase));
+    if (journal.claims[1].transaction.sha256 === journal.retry.failedOriginal.transaction.sha256)
+      await prepareClaim(second, 1);
+    assert.notEqual(
+      journal.claims[1].transaction.sha256,
+      journal.retry.failedOriginal.transaction.sha256,
+    );
     journal.retry.phase = 'prepared';
     save();
-    await second.locator('#claim-dispatch').click();
+    await continueOriginal(second, 1);
     journal.retry.phase = 'sent-or-unknown';
     save();
-    await reconcileClaim(second, 1);
-    assert.deepEqual(sends, [0, 1], 'Only the failed account may dispatch a fresh original.');
+    assert.equal(sends[0], 0, 'The confirmed first original must not dispatch again.');
+    assert.ok(sends[1] <= 1, 'The retry original was dispatched more than once.');
     journal.phase = 'both-registered-after-retry';
     save();
     console.log(
@@ -303,37 +347,35 @@ try {
   } else {
     // Both browsers stay open, but the registry's root state is mutated once
     // at a time. Parallel proofs can charge a sponsor fee while a claim fails.
-    await prepareClaim(first, 0);
-    await first.locator('#claim-dispatch').click();
-    journal.dispatches[0] = 'sent-or-unknown';
-    save();
-    await reconcileClaim(first, 0);
-    assert.equal(sends[0], 1, 'The first original may be dispatched once only.');
+    await continueOriginal(first, 0);
+    assert.ok(sends[0] <= 1, 'The first original was dispatched more than once.');
     journal.phase = 'claim-1-registered';
     save();
-    await prepareClaim(second, 1);
-    assert.notEqual(journal.claims[0].transaction.sha256, journal.claims[1].transaction.sha256);
-    for (const [index, page] of pages.entries()) {
-      const foreign = journal.claims[1 - index].transaction.sha256;
-      assert.equal(
-        await page.evaluate(
-          (digest) => Object.values(localStorage).some((value) => value.includes(digest)),
-          foreign,
-        ),
-        false,
-        `browser ${index + 1}: foreign receipt crossed profiles`,
-      );
+    if (pauseAfterFirst) {
+      journal.phase = 'paused-after-first';
+      journal.dispatchCounts = sends;
+      save();
+      console.log(`two-browser native PAUSED after exact first original ${names[0]}`);
+    } else {
+      await continueOriginal(second, 1);
+      assert.notEqual(journal.claims[0].transaction.sha256, journal.claims[1].transaction.sha256);
+      for (const [index, page] of pages.entries()) {
+        const foreign = journal.claims[1 - index].transaction.sha256;
+        assert.equal(
+          await page.evaluate(
+            (digest) => Object.values(localStorage).some((value) => value.includes(digest)),
+            foreign,
+          ),
+          false,
+          `browser ${index + 1}: foreign receipt crossed profiles`,
+        );
+      }
+      assert.ok(sends[1] <= 1, 'The second original was dispatched more than once.');
+      journal.dispatchCounts = sends;
+      journal.phase = 'both-registered';
+      save();
+      console.log(`two-browser native PASS: ${names.join(' and ')} registered to separate ACCs`);
     }
-    journal.phase = 'both-prepared';
-    save();
-    await second.locator('#claim-dispatch').click();
-    journal.dispatches[1] = 'sent-or-unknown';
-    save();
-    await reconcileClaim(second, 1);
-    assert.deepEqual(sends, [1, 1], 'Reconciliation must never resend an original.');
-    journal.phase = 'both-registered';
-    save();
-    console.log(`two-browser native PASS: ${names.join(' and ')} registered to separate ACCs`);
   }
 } catch (error) {
   if (resumeMode !== '--verify-completed') journal.phase = 'stopped-for-reconciliation';

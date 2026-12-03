@@ -122,12 +122,14 @@ test('a canonically completed original frees its sponsor lane while retaining ol
   renameSync(journal, archive);
   mkdirSync(journal, { mode: 0o700 });
   assert.equal(routing.retireCompleted(receipt), false, 'An archive needs its indexed marker.');
+  assert.equal(routing.retireArchivedCompleted(), 0);
   writeFileSync(
     join(archive, 'claim-indexed-success.json'),
     JSON.stringify({ receipt, finalizedHash: 'ab'.repeat(32) }),
     { mode: 0o600 },
   );
-  assert.equal(routing.retireCompleted(receipt), true);
+  assert.equal(routing.retireArchivedCompleted(), 1);
+  assert.equal(routing.retireArchivedCompleted(), 0);
   assert.equal(routing.retireCompleted(receipt), false);
   assert.equal(routing.route(claimStatusPath, receipt, cookie).lane.id, 'alice');
   assert.throws(() => routing.route(claimStatusPath, receipt), /only its original status/);

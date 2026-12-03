@@ -121,8 +121,18 @@ export function createClaimLaneProxy(
               error.message !== 'No independent claim sponsor is available.'
             )
               throw error;
-            await settleCompletedLanes();
-            routed = routing.route(path, input, incoming.headers.cookie);
+            routing.retireArchivedCompleted();
+            try {
+              routed = routing.route(path, input, incoming.headers.cookie);
+            } catch (recheckError) {
+              if (
+                !(recheckError instanceof Error) ||
+                recheckError.message !== 'No independent claim sponsor is available.'
+              )
+                throw recheckError;
+              await settleCompletedLanes();
+              routed = routing.route(path, input, incoming.headers.cookie);
+            }
           }
         } else {
           if (incoming.method === 'POST') {

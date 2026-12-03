@@ -394,6 +394,12 @@ through separate live sponsors in sequence. It checks each original receipt and
 reconciles an unknown response without resending. Keep the private output and
 browser profiles if the gate stops; do not rerun it against an unresolved
 original. This gate intentionally does not use a person's Chrome or Safari data.
+For a bounded restart check, start a fresh private output directory with
+`--pause-after-first`; it stops after the first original is registered and
+records both ACCs. Run the same directory with `--resume-originals` to check
+that exact original without redispatch, then prepare and register the second
+name. The gate saves dispatch intent before the browser click; a response-loss
+resume asks the sponsor whether that same original is still prepared or fenced.
 After a completed run, the same private directory can be checked without a
 new claim by appending `--verify-completed`. It reopens both mock-credential
 profiles, checks their exact original status through the lane router, and

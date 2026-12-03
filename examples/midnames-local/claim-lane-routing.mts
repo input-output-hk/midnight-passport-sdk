@@ -371,6 +371,35 @@ export function createClaimLaneRouting(
     });
     return true;
   };
+  // The sponsor may archive an indexed success before the next browser asks
+  // for a quote. In that case the active journal is empty, so polling it alone
+  // cannot release the old assignment. Recheck only exact archived successes.
+  const retireArchivedCompleted = (): number => {
+    let retired = 0;
+    for (const assignment of [...byAccount.values()]) {
+      const lane = lanes.find((candidate) => candidate.id === assignment.laneId);
+      if (!lane?.journalDirectory) continue;
+      const parent = dirname(lane.journalDirectory);
+      const archives = readdirSync(parent).filter((entry) =>
+        /^claim-journal-completed-[0-9a-f]{64}$/.test(entry),
+      );
+      if (archives.length > 256) throw new Error('Too many completed claim journals.');
+      for (const archive of archives) {
+        const marker = readClaimRecord(
+          join(parent, archive, 'claim-indexed-success.json'),
+          claimReceiptLimit,
+        );
+        if (!marker || typeof marker !== 'object' || !('receipt' in marker)) continue;
+        const receipt = claimReceipt(marker.receipt);
+        if (receipt.accountAddress !== assignment.accountAddress) continue;
+        if (archive !== `claim-journal-completed-${receipt.transaction.sha256}`)
+          throw new Error('Completed claim journal transaction differs.');
+        if (retireCompleted(receipt)) retired++;
+        break;
+      }
+    }
+    return retired;
+  };
   const route = (path: string, input: unknown, cookie?: string) => {
     const request = destination(path, input);
     if (request.registryAddress !== registryAddress)
@@ -486,5 +515,5 @@ export function createClaimLaneRouting(
     if (!lane) throw new Error('The owner proof claim lane is unavailable.');
     return lane;
   };
-  return { route, owner, retireCompleted };
+  return { route, owner, retireCompleted, retireArchivedCompleted };
 }
