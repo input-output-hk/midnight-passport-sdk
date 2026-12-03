@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { createMidnamesIndexer } from '../../apps/passport-dapp/src/midnames/ledger-reader.ts';
+import { nodeProjectId } from './check-known-mapping.mjs';
 
 const requireApp = createRequire(new URL('../../apps/passport-dapp/package.json', import.meta.url));
 const { getContractLedger } = await import(requireApp.resolve('@midnames/sdk/core'));
@@ -14,15 +15,16 @@ const profile = Object.freeze({
   networkId: 'mainnet',
   indexerUrl: 'https://api.midnames.com/api/v4/graphql',
   indexerWsUrl: 'wss://api.midnames.com/api/v4/graphql/ws',
-  nodeUrl: 'https://rpc.mainnet.midnight.network/',
+  nodeUrl: 'https://rpc.midnight-mainnet.blockfrost.io/',
   registryAddress: '83b0d57aba442f92e12b5cdf92642adb9927ccd554a9061b5bd0992fc72596bb',
 });
+const projectId = nodeProjectId({ networkId: profile.networkId, nodeRpcUrl: profile.nodeUrl });
 
 async function nodeResult(method, params = []) {
   const response = await fetch(profile.nodeUrl, {
     method: 'POST',
     redirect: 'error',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', project_id: projectId },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
     signal: AbortSignal.timeout(15_000),
   });
@@ -122,7 +124,7 @@ async function scan() {
       targetTypeCounts: counts,
       nonRootContractTargetCount: nonRootContractTargets,
       limits: [
-        'One Midnames-hosted indexer plus one public node, not independent indexer operators or a cryptographic state inclusion proof.',
+        'One Midnames-hosted indexer plus one Blockfrost node, not independent indexer operators or a cryptographic state inclusion proof.',
         'A contract target candidate is not a verified Passport ACC or an independently known name mapping.',
         'This is a dated block observation; later writes or another registry can change the result.',
         'No ownership, delegated passport.night subdomain, claim, payment, physical passkey, or released SDK is qualified.',

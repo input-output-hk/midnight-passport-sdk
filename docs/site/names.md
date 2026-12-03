@@ -282,12 +282,16 @@ online Passport profile.
 A later [23 November registry scan](../../examples/midnames-online/evidence/mainnet-registry-contract-target-scan-20261123.json)
 used the [read-only scanner](../../examples/midnames-online/scan-mainnet-registry.mjs)
 to compare the pinned Mainnet registry's Indexer API v4 state bytes with the
-public node at the same canonical finalized block. At the recorded block, all
-150 non-root records had shielded primary targets; the root was tagged
-`ContractAddr` with an all-zero target. That snapshot supplies no name-to-ACC
+then-public Midnight-hosted node at the same canonical finalized block. At the
+recorded block, all 150 non-root records had shielded primary targets; the root
+was tagged `ContractAddr` with an all-zero target. That snapshot supplies no name-to-ACC
 contract-call candidate. It uses one indexer and one node, with no independent provider or
 cryptographic inclusion proof, and does not establish future absence or
 ownership. Online Passport admission remains disabled.
+
+The [Mainnet RPC has since moved to Blockfrost](https://docs.midnight.network/relnotes/network).
+The scanner now needs a host-only Mainnet project ID to repeat the read; the
+historical receipt does not qualify the new provider route.
 
 For a local host using Midnight Preprod, the optional
 [Blockfrost indexer proxy](../../examples/midnames-online/README.md) exposes the

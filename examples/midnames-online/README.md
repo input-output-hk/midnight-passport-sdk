@@ -55,14 +55,18 @@ for the Preprod profile or the qualification above.
 
 ## Read-only Mainnet registry target scan
 
-The pinned transitional Mainnet registry can be inspected without a wallet or
-project token. This diagnostic compares the registry bytes returned by the
-explicit Midnames Indexer API v4 reader with `midnight_contractState` from the
-public Mainnet node at the **same node-canonical finalized block**. It counts
-target classes in the registry; it does not discover ownership or prove that
-an address is a deployed Passport ACC. Use a fresh receipt path:
+The pinned transitional Mainnet registry can be inspected without a wallet.
+The [Midnight-hosted Mainnet RPC was retired](https://docs.midnight.network/relnotes/network),
+so this diagnostic requires a Midnight **Mainnet** Blockfrost project ID on the
+host. It compares the registry bytes returned by the explicit Midnames Indexer
+API v4 reader with `midnight_contractState` from Blockfrost's Mainnet node at
+the **same node-canonical finalized block**. It counts target classes in the
+registry; it does not discover ownership or prove that an address is a deployed
+Passport ACC. Keep the ID out of the command line, URL, logs and receipt. Use a
+fresh receipt path:
 
 ```sh
+export BLOCKFROST_PROJECT_ID=<your-nightmainnet-project-id>
 nix develop -c pnpm --filter passport-dapp exec node --import tsx \
   ../../examples/midnames-online/scan-mainnet-registry.mjs \
   /private/fresh-mainnet-registry-scan.json
@@ -73,7 +77,8 @@ at its selected finalized block found 151 zone records: the root record was
 tagged `ContractAddr` with an all-zero target, and 150 names had shielded
 targets. It found **zero non-root contract targets** in that
 registry snapshot. The indexer state bytes matched the separately queried
-public node. [MIP-0007](https://github.com/midnightntwrk/midnight-improvement-proposals/blob/main/mips/mip-0007-name-service-registry-and-resolver.md)
+then-public Midnight-hosted node. That historical receipt does not verify the
+new Blockfrost route. [MIP-0007](https://github.com/midnightntwrk/midnight-improvement-proposals/blob/main/mips/mip-0007-name-service-registry-and-resolver.md)
 routes a contract call through a `ContractAddr` primary
 target; a default/profile field or wallet target cannot fill that class. This
 is a dated, single-indexer observation, not a claim that no

@@ -37,13 +37,16 @@ provider, or node-verified state. Public `passport.night` issuance remains
 unqualified.
 
 A [later read-only Mainnet registry scan](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-online/evidence/mainnet-registry-contract-target-scan-20261123.json)
-compared the pinned registry's Indexer API v4 bytes with the public node at
-the same canonical finalized block. The 151 zone records contained a root
-tagged `ContractAddr` with an all-zero target and 150 shielded targets, with
+compared the pinned registry's Indexer API v4 bytes with the then-public
+Midnight-hosted node at the same canonical finalized block. The 151 zone records
+contained a root tagged `ContractAddr` with an all-zero target and 150 shielded targets, with
 no non-root contract target for a Passport ACC call at that block. This is a
 single indexer and one node;
 it does not qualify independent providers, future state, an ACC mapping,
 public parent ownership, or cryptographic inclusion proof.
+That RPC was [retired in November 2026](https://docs.midnight.network/relnotes/network).
+The read-only scanner now requires a host-held Mainnet Blockfrost project ID;
+the historical receipt does not verify that newer provider route.
 
 A later [independent local indexer read](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/independent-indexer-local-provenance-20261122.json)
 at signed `aa0d436d` used a second self-hosted Indexer API v4 instance with
