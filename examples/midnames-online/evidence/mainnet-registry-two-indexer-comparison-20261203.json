@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "midnames-mainnet-two-indexer-registry-byte-comparison",
+  "scanner": "examples/midnames-online/compare-mainnet-indexers.mjs",
+  "observedAt": "2026-12-03T03:59:35.223Z",
+  "networkId": "mainnet",
+  "registryAddress": "83b0d57aba442f92e12b5cdf92642adb9927ccd554a9061b5bd0992fc72596bb",
+  "selectedBlock": {
+    "height": 3717563,
+    "hash": "2dcc022cbacdd0a0732dadf07715a7baccbb75146e92cb19ddfd6ff6b0b4625f"
+  },
+  "nodeFinalizedHeight": 3717677,
+  "indexerReads": [
+    {
+      "origin": "https://api.midnames.com",
+      "stateBytes": 107554,
+      "stateSha256": "84f9f9fc3855e5d6837fd7e5a72317ec93f9bbee1a6fb6f4eb5a4e44ddc67a0e"
+    },
+    {
+      "origin": "https://midnight-mainnet.blockfrost.io",
+      "stateBytes": 107554,
+      "stateSha256": "84f9f9fc3855e5d6837fd7e5a72317ec93f9bbee1a6fb6f4eb5a4e44ddc67a0e"
+    }
+  ],
+  "nodeOrigin": "https://rpc.midnight-mainnet.blockfrost.io",
+  "nodeStateSha256": "84f9f9fc3855e5d6837fd7e5a72317ec93f9bbee1a6fb6f4eb5a4e44ddc67a0e",
+  "allMatchNode": true,
+  "limits": [
+    "Two named indexer origins do not prove independent backend ownership or cryptographic state inclusion.",
+    "This registry has no known Passport ACC contract target at the selected block; no online name-to-ACC admission follows.",
+    "A dated read does not qualify later blocks or another registry."
+  ]
+}

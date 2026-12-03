@@ -246,6 +246,12 @@ It is a dated observation from one hosted indexer and one node. It cannot
 qualify a known Passport ACC mapping, independent indexer operators, or later
 registry state. #315/#247 online admission remains open.
 
+A [same-block two-indexer comparison](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-online/evidence/mainnet-registry-two-indexer-comparison-20261203.json)
+matched Midnames' and Blockfrost's registry state hashes to the canonical
+node. This strengthens the read-path evidence but does not prove distinct
+backend ownership, supply an ACC contract target, or satisfy #315/#247 online
+admission.
+
 The [one-head local receipt](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/candidate-onehead-create-claim-pay-20261122.json) combines a fresh ACC, paid user-owned name claim and named two-leg NIGHT payments under a synthetic passkey. The browser now also offers a random local `demo-<24 hex characters>.night` suggestion when the user has not chosen a label; it restores an earlier credential-scoped selection instead of replacing it. The suggestion does not reserve or claim a name, and no physical-provider or online qualification follows from it.
 
 A newer [candidate binding native run](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/candidate-acc-named-night-send-20261122.json)

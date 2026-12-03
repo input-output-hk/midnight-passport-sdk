@@ -301,6 +301,14 @@ the all-zero root. This is a dated, single-indexer observation with no
 non-root contract-call target, independently known ACC mapping, or second
 indexer operator. It does not qualify online Passport admission.
 
+A [second read at that exact block](../../examples/midnames-online/evidence/mainnet-registry-two-indexer-comparison-20261203.json)
+matched the registry state hash through both Midnames' v4 indexer and
+Blockfrost's Mainnet indexer to the canonical node. This demonstrates two
+configured read paths at one finalized block; distinct origins alone cannot
+prove independent backend ownership. No contract-call ACC candidate or
+operator-supplied known mapping was established, so #315 online admission
+remains open.
+
 For a local host using Midnight Preprod, the optional
 [Blockfrost indexer proxy](../../examples/midnames-online/README.md) exposes the
 v4 HTTP/WebSocket paths to the browser and adds the project ID only upstream.

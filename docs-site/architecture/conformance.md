@@ -57,6 +57,14 @@ observation**, but it remains one Midnames-hosted indexer and one Blockfrost
 node. It does not establish an ACC mapping, independent indexer operators,
 parent-name control, or online Passport conformance.
 
+A [second 3 December read](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-online/evidence/mainnet-registry-two-indexer-comparison-20261203.json)
+queried the same finalized block through Midnames' v4 indexer and Blockfrost's
+Mainnet indexer. Both 107,554-byte registry state hashes matched the canonical
+node state. This demonstrates two configured read paths, while distinct
+origins alone do not prove separate backend operators or cryptographic state
+inclusion. There is still no known Passport ACC contract target in this
+registry snapshot and no online name-to-ACC admission.
+
 A later [independent local indexer read](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/independent-indexer-local-provenance-20261122.json)
 at signed `aa0d436d` used a second self-hosted Indexer API v4 instance with
 separate storage and credentials. Both indexers returned identical serialized

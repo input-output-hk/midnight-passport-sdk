@@ -101,6 +101,26 @@ inclusion proof. It does not identify a deployed Passport ACC, establish
 `passport.night` control, or qualify an online name-to-ACC mapping. Later
 blocks or another registry can differ; online admission remains disabled.
 
+For a second read path, compare that fresh scan's exact block through the
+Midnames-hosted v4 indexer and Blockfrost's Mainnet indexer, then check both
+registry states against the canonical finalized Blockfrost node. The same
+host-held Mainnet project ID is used only for the Blockfrost endpoints:
+
+```sh
+nix develop -c pnpm --filter passport-dapp exec node --import tsx \
+  ../../examples/midnames-online/compare-mainnet-indexers.mjs \
+  /private/fresh-mainnet-registry-scan.json \
+  /private/fresh-two-indexer-comparison.json
+```
+
+The [3 December two-indexer receipt](evidence/mainnet-registry-two-indexer-comparison-20261203.json)
+records matching 107,554-byte registry state hashes from both indexer origins
+and the node at block 3,717,563. The script refuses an old-RPC scan, wrong
+Mainnet token, noncanonical or unfinalized block, missing state, and indexer
+disagreement. Distinct origins alone do not prove separate backend ownership
+or cryptographic state inclusion. This read still finds no known Passport ACC
+mapping and cannot enable the online profile.
+
 The Caddyfile was checked with Caddy 2.9.1. A local synthetic upstream check
 verified HTTP and WebSocket path rewrites, upstream header injection, local
 preflight, rejection of untrusted and missing origins, replacement of an
