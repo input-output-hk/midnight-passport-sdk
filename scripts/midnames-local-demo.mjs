@@ -760,11 +760,13 @@ async function startClaimLaneProxy(options, claim, env) {
 
 /** @param {string} stateDir @param {'compat'|'release'} kind */
 async function ownedProver(stateDir, kind) {
-  const port = kind === 'release' ? 16321 : 16320;
+  // Both pin types sit behind the same owned two-slot loopback queue, so the
+  // wallet's balancing proofs cannot bypass the ACC circuit admission limit.
+  const port = 16321;
   const url = `http://127.0.0.1:${port}/version`;
   // Never send a naming witness to an unrecorded listener, even if its version matches.
   await freePort(16320);
-  if (kind === 'release') await freePort(16321);
+  await freePort(16321);
   const project = `${ownedProject(stateDir)}-${kind}`;
   const marker = join(stateDir, `${kind}-prover.json`);
   const sourceTemplate = kind === 'release' ? releaseTemplate : compatTemplate;
@@ -796,7 +798,7 @@ async function ownedProver(stateDir, kind) {
     ...process.env,
     ...(kind === 'release'
       ? { PASSPORT_RELEASE_PROVER_PROJECT: project, PASSPORT_RELEASE_PROVER_PORT: '16321' }
-      : { PASSPORT_COMPAT_PROVER_PROJECT: project, PASSPORT_COMPAT_PROVER_PORT: '16320' }),
+      : { PASSPORT_COMPAT_PROVER_PROJECT: project, PASSPORT_COMPAT_PROVER_PORT: '16321' }),
   });
   try {
     composeRun(target, ['up', '-d', 'proof-server']);
@@ -839,7 +841,8 @@ async function ownedProver(stateDir, kind) {
 }
 
 /** The candidate wallet and browser use one bounded loopback proof queue. */
-async function startProofQueueProxy() {
+/** @param {'9.0.2'|'9.0.0-rc.8'} expectedVersion */
+async function startProofQueueProxy(expectedVersion) {
   await freePort(16320);
   const child = spawn('node', [join(root, 'scripts/proof-queue-proxy.mjs')], {
     cwd: root,
@@ -854,7 +857,7 @@ async function startProofQueueProxy() {
         const reply = await fetch('http://127.0.0.1:16320/version', {
           signal: AbortSignal.timeout(2_000),
         });
-        if (reply.ok && (await reply.text()) === '9.0.2') return child;
+        if (reply.ok && (await reply.text()) === expectedVersion) return child;
       } catch {
         /* wait */
       }
@@ -899,8 +902,8 @@ async function demo(options, claim) {
   /** @type {Awaited<ReturnType<typeof startClaimLaneProxy>> | undefined} */
   let claimProxy;
   try {
-    if (options.candidateAssets && options.dedicatedReleaseProver)
-      proofQueue = await startProofQueueProxy();
+    if (prover.started)
+      proofQueue = await startProofQueueProxy(options.candidateAssets ? '9.0.2' : '9.0.0-rc.8');
     /** @type {NodeJS.ProcessEnv} */
     const env = {
       ...process.env,

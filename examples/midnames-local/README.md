@@ -266,8 +266,10 @@ Use `--contract-dir /absolute/path/to/prepared/contract` instead of
 `--passport-repo` to reuse a pinned ACC export and avoid another key build.
 The launcher runs the repo's `demo up` checks, uses a separate private
 deployment registry, and selects a compatible Compact 0.35 prover. If a
-compatible prover already listens on port 16320, it is only read; otherwise
-the launcher starts and later stops its own no-volume prover project. Ctrl-C
+prover or queue already listens on ports 16321 or 16320, startup refuses.
+The launcher starts its own no-volume compat prover on 16321 behind a bounded
+loopback proof queue on 16320, then stops both on exit. The queue limits wallet
+balancing and ACC circuit proofs together to two in-flight requests. Ctrl-C
 drains only its demo services and stops only fallback containers that this
 invocation started. Receipts, browser state, and Docker volumes are retained.
 
