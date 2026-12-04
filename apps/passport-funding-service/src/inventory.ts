@@ -10,7 +10,12 @@ import type { FundingConfig } from './config.ts';
 
 interface InventoryState {
   readonly unshielded: {
-    readonly progress: { isStrictlyComplete(): boolean };
+    readonly progress: {
+      isStrictlyComplete(): boolean;
+      readonly isConnected?: boolean;
+      readonly appliedId?: bigint;
+      readonly highestTransactionId?: bigint;
+    };
     readonly balances: Readonly<Record<string, bigint>>;
   };
 }
@@ -34,19 +39,56 @@ export type InventoryReadOutcome =
   | 'snapshot-regressed'
   | 'teardown-error';
 
+/** Host-only categories. Never log wallet indices, balances, or provider errors. */
+export interface InventoryProgressDiagnostic {
+  readonly reason: 'disconnected' | 'behind' | 'ahead' | 'not-complete' | 'unknown';
+  readonly lag: 'one' | 'two-to-ten' | 'more-than-ten' | undefined;
+  readonly advanced: boolean;
+}
+
+function progressDiagnostic(
+  progress: InventoryState['unshielded']['progress'],
+  advanced: boolean,
+): InventoryProgressDiagnostic {
+  const { isConnected, appliedId, highestTransactionId } = progress;
+  if (isConnected === false) return { reason: 'disconnected', lag: undefined, advanced };
+  if (
+    isConnected !== true ||
+    typeof appliedId !== 'bigint' ||
+    typeof highestTransactionId !== 'bigint'
+  )
+    return { reason: 'unknown', lag: undefined, advanced };
+  const gap = highestTransactionId - appliedId;
+  if (gap < 0n) return { reason: 'ahead', lag: undefined, advanced };
+  if (gap === 0n) return { reason: 'not-complete', lag: undefined, advanced };
+  return {
+    reason: 'behind',
+    lag: gap === 1n ? 'one' : gap <= 10n ? 'two-to-ten' : 'more-than-ten',
+    advanced,
+  };
+}
+
 /** Fixed, secret-free outcomes for host diagnostics; the public refusal stays generic. */
 export function walletInventory(
   wallet: InventoryWallet,
-  observe?: (outcome: InventoryReadOutcome) => void,
+  observe?: (outcome: InventoryReadOutcome, progress?: InventoryProgressDiagnostic) => void,
 ): Promise<FundingInventory> {
   return new Promise((resolve, reject) => {
     let subscription: { unsubscribe(): void } | undefined;
     let settled = false;
     let subscriptionFailed = false;
     let sawUnsynced = false;
+    let lastProgress: InventoryState['unshielded']['progress'] | undefined;
+    let lastAppliedId: bigint | undefined;
+    let advanced = false;
     const report = (outcome: InventoryReadOutcome) => {
       try {
-        observe?.(outcome);
+        observe?.(
+          outcome,
+          outcome === 'sync-timeout' && lastProgress
+            ? progressDiagnostic(lastProgress, advanced)
+            : undefined,
+        );
       } catch {
         // Diagnostics cannot change the wallet admission decision.
       }
@@ -97,8 +139,17 @@ export function walletInventory(
           try {
             // A confirmed deposit can precede the wallet's next indexed state. Allow
             // bounded catch-up, without admitting stale balances or retrying a send.
-            if (state.unshielded.progress.isStrictlyComplete()) finish(state);
-            else sawUnsynced = true;
+            const progress = state.unshielded.progress;
+            if (progress.isStrictlyComplete()) finish(state);
+            else {
+              sawUnsynced = true;
+              lastProgress = progress;
+              if (typeof progress.appliedId === 'bigint') {
+                if (lastAppliedId !== undefined && progress.appliedId > lastAppliedId)
+                  advanced = true;
+                lastAppliedId = progress.appliedId;
+              }
+            }
           } catch {
             finish(undefined, 'progress-error');
           }

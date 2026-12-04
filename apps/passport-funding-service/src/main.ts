@@ -25,6 +25,7 @@ import {
   inventoryRoute,
   walletInventory,
   type InventoryReadOutcome,
+  type InventoryProgressDiagnostic,
   type InventoryWallet,
 } from './inventory.ts';
 import type { createMidnightWalletPorts } from '@input-output-hk/mn-passport-adapter-midnight-js';
@@ -86,9 +87,18 @@ const wallet = (await setup.setupWallet(config.walletSeed)) as {
     unshieldedKeystore: { signDataAsync(payload: Uint8Array): Promise<unknown> };
   };
 };
-const observeInventory = (outcome: InventoryReadOutcome) => {
+const observeInventory = (
+  outcome: InventoryReadOutcome,
+  progress?: InventoryProgressDiagnostic,
+) => {
   if (outcome !== 'synced')
-    console.warn(JSON.stringify({ kind: 'funding-inventory-observation', outcome }));
+    console.warn(
+      JSON.stringify({
+        kind: 'funding-inventory-observation',
+        outcome,
+        ...(progress && { progress }),
+      }),
+    );
 };
 const backend = createWalletFundingBackend({
   inventory: () => walletInventory(wallet.walletCtx.wallet, observeInventory),

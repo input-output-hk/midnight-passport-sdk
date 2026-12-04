@@ -123,6 +123,84 @@ test('an unsynchronized stream times out without admitting its stale balance', a
   assert.equal(unsubscribed, true);
   assert.deepEqual(outcomes, ['sync-timeout']);
 });
+test('a catch-up timeout reports bounded host-only progress without admitting stale funds', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let unsubscribed = 0;
+  const observations: unknown[] = [];
+  const pending = walletInventory(
+    {
+      state: () => ({
+        subscribe(observer) {
+          const emit = (appliedId: bigint) =>
+            observer.next({
+              unshielded: {
+                progress: {
+                  isStrictlyComplete: () => false,
+                  isConnected: true,
+                  appliedId,
+                  highestTransactionId: 8n,
+                },
+                balances: { [night]: 100n },
+              },
+            });
+          emit(5n);
+          queueMicrotask(() => emit(6n));
+          return { unsubscribe: () => unsubscribed++ };
+        },
+      }),
+    },
+    (outcome, progress) => observations.push({ outcome, progress }),
+  );
+  await Promise.resolve();
+  const refused = assert.rejects(pending, { code: 'FundingWalletUnavailable' });
+  t.mock.timers.tick(5000);
+  await refused;
+  assert.equal(unsubscribed, 1);
+  assert.deepEqual(observations, [
+    {
+      outcome: 'sync-timeout',
+      progress: { reason: 'behind', lag: 'two-to-ten', advanced: true },
+    },
+  ]);
+  assert.doesNotMatch(JSON.stringify(observations), /appliedId|highestTransactionId|balances/);
+});
+
+test('a disconnected timeout is distinct from a connected wallet with inconsistent progress', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const [isConnected, expected] of [
+    [false, 'disconnected'],
+    [true, 'not-complete'],
+  ] as const) {
+    const observations: unknown[] = [];
+    const pending = walletInventory(
+      {
+        state: () => ({
+          subscribe(observer) {
+            observer.next({
+              unshielded: {
+                progress: {
+                  isStrictlyComplete: () => false,
+                  isConnected,
+                  appliedId: 8n,
+                  highestTransactionId: 8n,
+                },
+                balances: { [night]: 100n },
+              },
+            });
+            return { unsubscribe() {} };
+          },
+        }),
+      },
+      (outcome, progress) => observations.push({ outcome, progress }),
+    );
+    const refused = assert.rejects(pending, { code: 'FundingWalletUnavailable' });
+    t.mock.timers.tick(5000);
+    await refused;
+    assert.deepEqual(observations, [
+      { outcome: 'sync-timeout', progress: { reason: expected, lag: undefined, advanced: false } },
+    ]);
+  }
+});
 test('stream failures discard provider details', async () => {
   for (const throwing of [true, false]) {
     const outcomes: string[] = [];

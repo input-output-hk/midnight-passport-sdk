@@ -340,6 +340,13 @@ In the later source preview, `funding-inventory-observation` host logs distingui
 `teardown-error`. These fixed values contain no wallet balances or addresses; the
 client still receives the same generic unavailable response. A timeout category
 does not identify the upstream wallet cause by itself.
+The next source preview adds a host-only `progress` category to `sync-timeout`:
+`disconnected`, `behind`, `ahead`, `not-complete`, or `unknown`. A `behind`
+observation includes only a bounded lag bucket (`one`, `two-to-ten`, or
+`more-than-ten`) and whether the applied index advanced during that read.
+Raw wallet indices and balances remain absent. These categories distinguish a
+transport disconnection from wallet catch-up without changing deposit admission
+or proving the provider's internal cause. They are not returned to the browser.
 The demo disables unavailable deposits while keeping configured assets visible for ACC balance
 reads and withdrawals. Allowlisting a custom color does not mint it: provision that exact asset
 in this funding wallet on this chain before offering it. Changing chains does not carry inventory
