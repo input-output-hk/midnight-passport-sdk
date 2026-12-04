@@ -81,7 +81,7 @@ const FENCE_PREFLIGHT_ERROR =
 export class NightOwnerPreSubmitRefused extends Error {
   constructor(cause: unknown) {
     super(
-      'The owner call stopped before the durable submission fence. The pinned adapter dispatched no NIGHT withdrawal; review a new payment when ready.',
+      'The owner call stopped before the durable submission fence. The pinned adapter dispatched no NIGHT withdrawal. Check the wallet fee state before another payment.',
       { cause },
     );
     this.name = 'NightOwnerPreSubmitRefused';

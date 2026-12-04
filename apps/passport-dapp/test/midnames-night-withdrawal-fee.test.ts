@@ -4,6 +4,7 @@ import {
   assertExactNightWithdrawalFee,
   checkedNightWithdrawalFeeRequest,
   deviceNightWithdrawalFee,
+  NightWithdrawalFeeFailure,
 } from '../src/wallet/night-withdrawal-fee.js';
 import type { NightBridgeTransaction } from '../src/midnames/night-bridge-output.js';
 
@@ -118,4 +119,61 @@ test('device wallet balances Dust and signs only an exact fenced withdrawal, wit
   assert.deepEqual(await balance(request), Uint8Array.of(3, 4));
   assert.deepEqual(calls, ['dust-ready', 'adopt', 'balance', 'sign', 'finalize']);
   assert.equal('submitTransaction' in facade, false);
+});
+
+test('fee failure reports the stage and whether a wallet reservation was actually reverted', async () => {
+  for (const failAt of ['balance', 'sign', 'finalize'] as const) {
+    for (const revertFails of [false, true]) {
+      const calls: string[] = [];
+      const recipe = {};
+      const facade = {
+        adoptTransaction() {
+          return {};
+        },
+        async balanceUnboundTransaction() {
+          calls.push('balance');
+          if (failAt === 'balance') throw new Error('private balance detail');
+          return recipe;
+        },
+        async signRecipe() {
+          calls.push('sign');
+          if (failAt === 'sign') throw new Error('private sign detail');
+          return recipe;
+        },
+        async finalizeRecipe() {
+          calls.push('finalize');
+          if (failAt === 'finalize') throw new Error('private finalize detail');
+          return { serialize: () => Uint8Array.of(3) };
+        },
+        async revert(value: unknown) {
+          assert.equal(value, recipe);
+          calls.push('revert');
+          if (revertFails) throw new Error('private revert detail');
+        },
+      } as unknown as Parameters<typeof deviceNightWithdrawalFee>[0];
+      const prepare = deviceNightWithdrawalFee(
+        facade,
+        async () => {
+          throw new Error('The fake facade must not request a real signature.');
+        },
+        bridge,
+        'undeployed',
+        async () => {},
+        () => transaction,
+      );
+      await assert.rejects(prepare(request), (error) => {
+        assert.ok(error instanceof NightWithdrawalFeeFailure);
+        assert.equal(error.stage, failAt);
+        assert.equal(error.cleanup, failAt === 'balance' || revertFails ? 'unknown' : 'reverted');
+        assert.equal(error.message, 'NIGHT withdrawal fee preparation failed.');
+        return true;
+      });
+      assert.deepEqual(calls, [
+        'balance',
+        ...(failAt === 'balance' ? [] : ['sign']),
+        ...(failAt === 'finalize' ? ['finalize'] : []),
+        ...(failAt === 'balance' ? [] : ['revert']),
+      ]);
+    }
+  }
 });

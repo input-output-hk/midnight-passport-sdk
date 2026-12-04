@@ -6,7 +6,12 @@ import {
 } from '@input-output-hk/mn-passport-account/background';
 import { browserBackgroundPort } from '@input-output-hk/mn-passport-adapter-browser/background';
 import { devWalletSession, walletApiError } from './lifecycle.js';
-import type { DevWallet, DevWalletConfig, DevWalletConnectedApi } from './contracts.js';
+import type {
+  DevWallet,
+  DevWalletApiError,
+  DevWalletConfig,
+  DevWalletConnectedApi,
+} from './contracts.js';
 export type * from './contracts.js';
 
 export async function createDevWallet(
@@ -92,14 +97,9 @@ export async function createDevWallet(
     async balanceWithdrawalFee(request) {
       try {
         const result = await client.request('balanceNightWithdrawalFee', request);
-        if (
-          !(result instanceof Uint8Array) ||
-          result.length === 0 ||
-          result.length > 4 * 1024 * 1024
-        )
-          throw new Error('Invalid balanced NIGHT withdrawal reply.');
-        return Uint8Array.from(result);
+        return checkedNightWithdrawalFeeReply(result);
       } catch (error) {
+        if (error instanceof NightWithdrawalFeeWorkerError) throw error;
         throw walletBackgroundError(error);
       }
     },
@@ -140,6 +140,54 @@ export async function createDevWallet(
     },
     nightBridge,
   );
+}
+
+const FEE_STAGES = new Set([
+  'request',
+  'wallet-ready',
+  'balance',
+  'sign',
+  'finalize',
+  'output-check',
+]);
+const FEE_CLEANUP = new Set(['not-needed', 'reverted', 'unknown']);
+
+/** Fixed worker diagnostics; never project an arbitrary provider exception. */
+export class NightWithdrawalFeeWorkerError extends Error implements DevWalletApiError {
+  readonly type = 'DAppConnectorAPIError' as const;
+  readonly code = 'InternalError' as const;
+  readonly reason: string;
+  constructor(
+    readonly stage: string,
+    readonly cleanup: string,
+  ) {
+    super(
+      cleanup === 'unknown'
+        ? `NIGHT fee preparation stopped at ${stage}; wallet reservation cleanup is unconfirmed. Reconnect and inspect the wallet before another payment.`
+        : `NIGHT fee preparation stopped at ${stage} before submission.`,
+    );
+    this.name = 'NightWithdrawalFeeWorkerError';
+    this.reason = this.message;
+  }
+}
+
+export function checkedNightWithdrawalFeeReply(value: unknown): Uint8Array {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('Invalid balanced NIGHT withdrawal reply.');
+  const row = value as Record<string, unknown>;
+  if (row.status === 'failed') {
+    if (!FEE_STAGES.has(row.stage as string) || !FEE_CLEANUP.has(row.cleanup as string))
+      throw new Error('Invalid balanced NIGHT withdrawal reply.');
+    throw new NightWithdrawalFeeWorkerError(row.stage as string, row.cleanup as string);
+  }
+  if (
+    row.status !== 'prepared' ||
+    !(row.bytes instanceof Uint8Array) ||
+    row.bytes.length === 0 ||
+    row.bytes.length > 4 * 1024 * 1024
+  )
+    throw new Error('Invalid balanced NIGHT withdrawal reply.');
+  return Uint8Array.from(row.bytes);
 }
 
 function checkedNightLegReply(value: unknown) {

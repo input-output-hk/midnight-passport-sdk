@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BackgroundError } from '@input-output-hk/mn-passport-account/background';
-import { validateWalletReply, walletBackgroundError } from '../src/wallet/dev-wallet.js';
+import {
+  checkedNightWithdrawalFeeReply,
+  NightWithdrawalFeeWorkerError,
+  validateWalletReply,
+  walletBackgroundError,
+} from '../src/wallet/dev-wallet.js';
 
 test('worker failures keep the connector API error taxonomy and never expose provider details', () => {
   for (const code of ['Closed', 'Unavailable'] as const) {
@@ -44,4 +49,41 @@ test('worker reply validation strips extensions and refuses malformed balances b
       }),
     /Invalid worker/,
   );
+});
+
+test('NIGHT fee worker projects only fixed stage and cleanup diagnostics', () => {
+  const bytes = Uint8Array.of(1, 2);
+  const prepared = checkedNightWithdrawalFeeReply({ status: 'prepared', bytes });
+  assert.deepEqual(prepared, bytes);
+  assert.notEqual(prepared, bytes);
+  for (const cleanup of ['reverted', 'unknown']) {
+    assert.throws(
+      () =>
+        checkedNightWithdrawalFeeReply({
+          status: 'failed',
+          stage: 'sign',
+          cleanup,
+          privateProviderMessage: 'secret must not cross',
+        }),
+      (error) => {
+        assert.ok(error instanceof NightWithdrawalFeeWorkerError);
+        assert.equal(error.type, 'DAppConnectorAPIError');
+        assert.equal(error.code, 'InternalError');
+        assert.equal(error.stage, 'sign');
+        assert.equal(error.cleanup, cleanup);
+        assert.doesNotMatch(error.message, /secret must not cross/);
+        return true;
+      },
+    );
+  }
+  for (const value of [
+    { status: 'prepared', bytes: new Uint8Array() },
+    { status: 'prepared', bytes: 'private value' },
+    { status: 'failed', stage: 'private value', cleanup: 'unknown' },
+    { status: 'failed', stage: 'sign', cleanup: 'private value' },
+  ])
+    assert.throws(
+      () => checkedNightWithdrawalFeeReply(value),
+      /Invalid balanced NIGHT withdrawal reply/,
+    );
 });

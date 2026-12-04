@@ -75,8 +75,19 @@ const methods: Record<string, (input: unknown) => Promise<unknown>> = {
   },
   async balanceNightWithdrawalFee(input) {
     if (!wallet?.nightBridge) throw new Error('Wallet unavailable.');
-    const { checkedNightWithdrawalFeeRequest } = await import('./night-withdrawal-fee.js');
-    return wallet.nightBridge.balanceWithdrawalFee(checkedNightWithdrawalFeeRequest(input));
+    const { checkedNightWithdrawalFeeRequest, NightWithdrawalFeeFailure } =
+      await import('./night-withdrawal-fee.js');
+    try {
+      const bytes = await wallet.nightBridge.balanceWithdrawalFee(
+        checkedNightWithdrawalFeeRequest(input),
+      );
+      return { status: 'prepared', bytes };
+    } catch (error) {
+      if (!(error instanceof NightWithdrawalFeeFailure)) throw error;
+      // The background channel ordinarily reports only Rejected. These two
+      // fixed enums reveal the safe fee stage without leaking wallet errors.
+      return { status: 'failed', stage: error.stage, cleanup: error.cleanup };
+    }
   },
   async prepareDustRegistration() {
     if (!wallet?.nightBridge) throw new Error('Wallet unavailable.');
