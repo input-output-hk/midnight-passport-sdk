@@ -289,6 +289,15 @@ refreshed its state from the chain. At one node-finalized block, the sender
 held 9 NIGHT units and the recipient held 5. The payment was not resent.
 Physical passkeys and online providers remain unqualified.
 
+A later [shared Ledger 9 two-browser run](../../examples/midnames-local/evidence/shared-ledger9-two-browser-named-night-20261204.json)
+used two independent mock-passkey Chrome profiles with activated, named and
+funded ACCs. A reviewed 1-unit send to the other profile's name finalized its
+withdrawal and deposit; separate reopened account reads showed 10/10 → 9/11.
+The Passport-owned proof queue now admits only local browser preflights with
+the wallet SDK's tracing headers. Pre-submit owner failures are archived only
+when the submission callback was never entered. One older no-ID outbound
+original in the recipient profile remains preserved for separate inspection.
+
 The later [fresh-process recovery run](../../examples/midnames-local/evidence/compact0361-connected-browser-night-recovery-20261123.json)
 interrupted the deposit proof after a new 1 NIGHT withdrawal had finalized.
 It reopened the same synthetic account and payment journal in another Chrome

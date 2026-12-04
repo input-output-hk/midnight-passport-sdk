@@ -301,6 +301,9 @@ and API v4 indexer remain attached to the shared stack. The claim sponsor and
 browser owner-proof relay check the selected pinned URL at startup. The ACC
 sponsor also checks that its internal
 proof URL matches the advertised sidecar URL before accepting an account.
+The queue answers browser proof preflights only for the local Vite origin and
+the wallet SDK's `content-type`, `b3` and `traceparent` headers. Preflights do
+not consume a proof slot; binary POST bodies still pass through unchanged.
 The owned sidecar defaults to eight proof workers because an ACC deployment
 wave can exhaust a smaller proof queue. The candidate ACC sponsor also limits
 each transaction to two concurrent circuit requests and retries only a proof
@@ -483,6 +486,15 @@ finality. It qualifies this local router and mock-passkey profile only. Other
 hosts and online deployments need a coordinator shared by all writers. The
 [earlier native receipt](evidence/registry-turn-two-browser-native-20261203.json)
 remains retained with its original source pin.
+The [shared-chain named-payment receipt](evidence/shared-ledger9-two-browser-named-night-20261204.json)
+continues those two browser profiles after separate ACC funding. The sender's
+built-in wallet received NIGHT and registered DUST. One reviewed 1-unit payment
+to the other browser's registered name finalized both original legs; fresh
+independent browser reads observed ACC balances 10/10 → 9/11. Earlier owner
+attempts that failed before the durable submission callback were archived as
+pre-submit refusals. An older no-ID original in the recipient browser remains
+preserved for separate reconciliation. This run covers the shared local Ledger 9
+candidate with development mock passkeys, not physical or online providers.
 For a **new** account/name on the same chain, select a new, explicit
 `--claim-journal-id` when starting the demo. The launcher retains the earlier
 journal and uses a separate private directory under `--state-dir`; restart with
@@ -619,6 +631,9 @@ If proving fails before a transaction is prepared, the private receipt records
 and confirming there are no prepared bytes, rerun the same command with
 `--retry-pre-submit`; it requires the exact same recipient and amounts, retains
 the previous refusal, and still cannot retry a fenced or submitted transfer.
+For the earlier 10,000 NIGHT helper plan, an exact `Insufficient funds`
+pre-submit refusal may retry the same recipient with the current 1,000 NIGHT
+plan. The prior amounts and refusal remain in the receipt history.
 
 Restart the same Passport demo, reconnect that wallet, choose **Enable DUST
 generation**, and wait for a positive DUST balance before sending by name.

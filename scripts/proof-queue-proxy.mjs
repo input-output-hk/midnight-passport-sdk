@@ -113,6 +113,34 @@ export function createProofQueueProxy({ upstreamPort, parallel = 2, maxWaiting =
   };
 
   const server = createServer(async (incoming, response) => {
+    // The local Vite page and its wallet worker use a different loopback port.
+    // Answer only their proof preflight; it must not occupy a proving slot.
+    if (incoming.method === 'OPTIONS' && (incoming.url === '/prove' || incoming.url === '/check')) {
+      const origin = incoming.headers.origin;
+      const requestedMethod = incoming.headers['access-control-request-method'];
+      const requestedHeaders = incoming.headers['access-control-request-headers'];
+      const allowedHeaders = new Set(['content-type', 'b3', 'traceparent']);
+      const headers =
+        requestedHeaders?.split(',').map((header) => header.trim().toLowerCase()) ?? [];
+      if (
+        (origin !== 'http://localhost:5173' && origin !== 'http://127.0.0.1:5173') ||
+        requestedMethod !== 'POST' ||
+        headers.some((header) => !allowedHeaders.has(header))
+      ) {
+        response.writeHead(403).end();
+        return;
+      }
+      response
+        .writeHead(204, {
+          'access-control-allow-origin': origin,
+          'access-control-allow-methods': 'POST',
+          'access-control-allow-headers': 'content-type, b3, traceparent',
+          'access-control-max-age': '600',
+          vary: 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
+        })
+        .end();
+      return;
+    }
     if (incoming.method === 'GET' && incoming.url === '/version') {
       forward(incoming, response);
       return;

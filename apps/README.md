@@ -37,6 +37,13 @@ The launcher verifies a finalized `.night` claim and activated ACC before
 enabling the external resolver and named NIGHT control. A fresh chain needs
 ACC creation, registry bootstrap, and name claim first; opening the page does
 not fund a new sender or submit a payment.
+When the Passport-owned proof queue fronts a dedicated release prover, it
+answers the local browser wallet's `/prove` and `/check` preflights for the
+wallet SDK tracing headers without taking a proof slot. The
+[two-browser shared-chain receipt](../examples/midnames-local/evidence/shared-ledger9-two-browser-named-night-20261204.json)
+records a reviewed named NIGHT send after both accounts were funded and named.
+The run used development mock passkeys; an older uncertain original in the
+recipient profile remains retained for separate reconciliation.
 An isolated Ledger 9 acceptance run at signed `46add31e` exercised the actual
 Passport name form with a virtual credential, sponsor quote, owner proof,
 reviewed send, lost response and same-profile recovery. Its ACC login connector

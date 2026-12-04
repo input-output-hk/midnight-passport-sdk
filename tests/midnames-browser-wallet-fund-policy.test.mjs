@@ -54,9 +54,20 @@ test('only an exact pre-submit refusal can reuse the same local wallet original'
       browserWalletFundingPlan(state, state, address, '--retry-pre-submit').prior,
       refusal,
     );
+    const legacyUnfunded = {
+      ...refusal,
+      amounts: ['100000000', '1000000000000'],
+      error: 'Insufficient funds',
+    };
+    writeFileSync(plan.receiptPath, JSON.stringify(legacyUnfunded));
+    assert.deepEqual(
+      browserWalletFundingPlan(state, state, address, '--retry-pre-submit').prior,
+      legacyUnfunded,
+    );
     for (const unsafe of [
       { ...refusal, status: 'fenced' },
       { ...refusal, amounts: ['100000000', '1000000000000'] },
+      { ...legacyUnfunded, transaction: { hash: 'a'.repeat(64) } },
       { ...refusal, transaction: { hash: 'a'.repeat(64) } },
     ]) {
       writeFileSync(plan.receiptPath, JSON.stringify(unsafe));

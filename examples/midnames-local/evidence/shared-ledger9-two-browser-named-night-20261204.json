@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "kind": "shared-ledger9-two-browser-named-night-send",
+  "date": "2026-12-04",
+  "result": "PASS_WITH_OLDER_UNCERTAIN_ORIGINAL_PRESERVED",
+  "profile": {
+    "networkId": "undeployed",
+    "genesisHash": "0x823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+    "indexerApi": "v4",
+    "accountBinding": "acc-s3r1.1-zkir036",
+    "registryAddress": "90e8734cc3ddc8aaf649b969ecfb61828f75d580725670a0718ed19a8f4a8fe0",
+    "browserCredential": "two independent headless Chrome profiles with development mock PRF passkeys",
+    "stack": "attached shared Ledger 9 node and indexer; Passport-owned release prover and two-slot proof queue"
+  },
+  "accounts": [
+    {
+      "name": "e2e381a-d531d67b37.night",
+      "address": "2d09ae20bd0949b71708972e1e9a304cf9adbe0697eacad6d50c5ea8d9b750c0",
+      "role": "sender",
+      "nightBefore": "10",
+      "nightAfter": "9"
+    },
+    {
+      "name": "e2e381b-121ce71b1c.night",
+      "address": "4f38882c0d2d6edbadef35d0c3a8fa9252f674a26b0bbafbd360433a7bf5449d",
+      "role": "recipient",
+      "nightBefore": "10",
+      "nightAfter": "11"
+    }
+  ],
+  "preparation": {
+    "twoAccsActivatedAndNamesRegistered": true,
+    "independentAccFundingFinalized": true,
+    "senderDeviceWalletFundingFinalizedAtBlock": 202416,
+    "senderDustRegistrationFinalized": true,
+    "olderOversizedWalletFundingRefusalRetainedBeforeLowerAmountRetry": true,
+    "browserProofPreflight": "local origin and b3, content-type, traceparent accepted; invalid proof returned HTTP 400"
+  },
+  "redactedPreFixTrace": [
+    {
+      "step": "ACC owner proof",
+      "observation": "/v1/prove-tx job completed before any withdrawal submission callback"
+    },
+    {
+      "step": "browser wallet DUST fee proof",
+      "observation": "Chrome requested POST /prove with b3, content-type and traceparent; the preflight failed before the upstream prover saw this request"
+    },
+    {
+      "step": "original journal",
+      "observation": "submission callback never entered; new reproduced originals archived as pre-submit-refused, with no withdrawal ID"
+    }
+  ],
+  "payment": {
+    "requestId": "953a2165-0233-4152-bf7f-a5e738624a76",
+    "amountNightSmallestUnits": "1",
+    "reviewConfirmations": 1,
+    "withdrawalHash": "b465e7de0630b9eeb3d6244e4e0590aa135a0de094cce738cc7216a83831ef5c",
+    "depositHash": "6f8a6a4f2db4d47578db7ee18ceefa0a20d297db4b023bdf8b9e4f44596c19c5",
+    "browserReportedBothLegsFinalized": true,
+    "completedHistoryAfterReload": true,
+    "senderActivePaymentAfterReload": false,
+    "separateBrowserAccountReopensObservedBalances": true
+  },
+  "preservedEarlierAttempt": {
+    "browser": "recipient profile, from an earlier outbound attempt",
+    "requestId": "1184ce03-3276-42af-b743-9404f15f8551",
+    "status": "active owner attempt without a saved withdrawal ID",
+    "retiredOrRetried": false,
+    "effectOnThisReversePayment": "none"
+  },
+  "privateReceiptSha256": {
+    "twoBrowserRegistration": "51a649dd1fbc20c8a54e5bebec60b92aaeb8c6839dad0209661548710b3f8781",
+    "namedPaymentAndAuditTrace": "5ba03c92838aa2f762f811f117ed4ddf3b08294e214cd118b8ea2aed466f2aa7",
+    "senderReopen": "a0f3f40183fc57e45f4d5d5ab858acf46a6cc4a3407e995cef13966266bfaf81",
+    "recipientReopen": "56f40658ffe30a002cd7e870d48b89df082797d4a1b9e8168b49a89ba5beab11",
+    "senderCompletedJournal": "0ffb0bef7edfb90a9ab97e642cc35ca486597815f07b63a6b594d65f176ae7ea",
+    "browserProofPreflight": "fbc5f1e7678db704722efdbb9225d014492333c06c76147c08631df027c813a0",
+    "preFixChromeRequestFailure": "e62de6e98afd1bc6d6d853ec756d5741b9c815c4495348bb57e9d1f0c5db750b",
+    "preFixWalletCauseTree": "c42153272c8f532547450bcbb66e796d7e9fdd150580560d12c209d6f85e3143",
+    "olderPreservedOutboundAttempt": "abce0a6ef7502a3cba3fe7e0028e63ed4dc49347afd604ea8f71aa24929badfa"
+  },
+  "limits": [
+    "Shared local Ledger 9 candidate profile and development mock passkeys only.",
+    "An older uncertain outbound original remains in the recipient browser and must be reconciled separately.",
+    "Physical passkeys, online Midnames, and public testnet provider behavior were not qualified by this run."
+  ]
+}

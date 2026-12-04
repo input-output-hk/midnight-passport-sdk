@@ -4,6 +4,7 @@ import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 
 export const BROWSER_WALLET_FUND_AMOUNTS = [100_000_000n, 100_000_000_000n];
+const LEGACY_UNFUNDED_AMOUNTS = ['100000000', '1000000000000'];
 
 /** One local synthetic wallet gets one original transfer; a new ID cannot bypass its fence. */
 /** @param {string} stateDir @param {string} reference @param {string} recipient @param {string} mode */
@@ -41,9 +42,14 @@ export function browserWalletFundingPlan(stateDir, reference, recipient, mode) {
         parsed.recipient === recipient &&
         Array.isArray(parsed.amounts) &&
         parsed.amounts.length === amounts.length &&
-        parsed.amounts.every(
+        (parsed.amounts.every(
           (/** @type {unknown} */ amount, /** @type {number} */ index) => amount === amounts[index],
-        ) &&
+        ) ||
+          (parsed.error === 'Insufficient funds' &&
+            parsed.amounts.every(
+              (/** @type {unknown} */ amount, /** @type {number} */ index) =>
+                amount === LEGACY_UNFUNDED_AMOUNTS[index],
+            ))) &&
         !('transaction' in parsed) &&
         !('returned' in parsed) &&
         !('block' in parsed) &&
