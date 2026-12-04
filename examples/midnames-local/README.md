@@ -578,6 +578,14 @@ explicit `reconciled-pre-click` receipt only with its preserved failed bytes and
 zero-click evidence. A clicked or uncertain original never takes this path.
 The test uses mock passkeys and real local services. It does not fund the
 browser's separate sender wallet or qualify an online or physical provider.
+The [repeatable native receipt](evidence/shared-ledger9-repeatable-two-browser-funding-payment-20261204.json)
+records one UI funding click in each retained Chrome profile at signed source
+`f655faab`: the ACC balances moved 26/34 → 36/44 smallest NIGHT units, all four
+funding transactions finalized, and strict inventory recovered on the same
+sponsor. The existing named-payment gate then finalized one reviewed 1-unit
+NIGHT send to browser 2's `.night` name, leaving 35/45; a separate node-state
+read checked both ACCs at the same finalized block. The receipt also preserves
+the runner's initial zero-click locator failure and exact lock reconciliation.
 
 For a repeatable post-funding payment gate, first finish the two-browser name
 runner above and fund both ACCs through their separate browser profiles. Fund

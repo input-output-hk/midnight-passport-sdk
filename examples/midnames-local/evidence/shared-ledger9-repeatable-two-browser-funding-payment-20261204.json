@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "kind": "shared-ledger9-repeatable-two-browser-funding-and-named-payment",
+  "runtimeSourceHead": "f655faab70ad63e9ce3526f788900c8ed478ec34",
+  "profile": "local Ledger 9, Indexer API v4, candidate ACC, two independent saved Chrome mock-passkey profiles",
+  "scope": "One opt-in native funding run and read-only verification, then one reviewed named NIGHT payment and read-only verification on the same source and continuously running sponsor.",
+  "registration": {
+    "accountCount": 2,
+    "registeredNames": ["e2e381a-cedeb27b1d.night", "e2e381b-6e2814ee0f.night"],
+    "claimBlocks": [208484, 208497],
+    "note": "The activated ACCs and paid names were retained from an earlier native run; this receipt did not create or claim them. The funding runner checked both original claim transactions against the node-finalized chain before each click."
+  },
+  "preClickFailure": {
+    "cause": "The first runner waited for a hidden Ready status to become visible and stopped before opening an account.",
+    "fundClicks": 0,
+    "capturedFundingRequests": 0,
+    "accBalancesSmallestNightUnits": [26, 34],
+    "reconciliation": "The original runner exited, its browser context closed, both ACC balances were unchanged, and only its exact owned lock was released. The failed bytes and a reconciled-pre-click marker remain retained."
+  },
+  "funding": {
+    "sameSponsorProcessThroughout": true,
+    "sequentialUiClicks": [1, 1],
+    "distinctDurableSponsorRequests": 2,
+    "balanceUnit": "smallest NIGHT units",
+    "before": [26, 34],
+    "after": [36, 44],
+    "canonicalSuccessBlocks": {
+      "browser1Preparation": 210825,
+      "browser1Deposit": 210828,
+      "browser2Preparation": 210844,
+      "browser2Deposit": 210847
+    },
+    "strictInventoryObservations": {
+      "browser1": [
+        "unavailable",
+        "unavailable",
+        "unavailable",
+        "unavailable",
+        "unavailable",
+        "unavailable",
+        "available"
+      ],
+      "browser2": ["unavailable", "available"]
+    },
+    "readOnlyVerify": "PASS; both live original scopes, results, preparation identifiers and deposit hashes matched the retained receipt and node-finalized blocks."
+  },
+  "namedPayment": {
+    "reviewedRecipient": "e2e381b-6e2814ee0f.night",
+    "amount": "1 smallest unit of NIGHT",
+    "clicks": 1,
+    "balanceUnit": "smallest NIGHT units",
+    "before": [36, 44],
+    "after": [35, 45],
+    "canonicalSuccessBlocks": {
+      "withdrawal": 210867,
+      "deposit": 210878
+    },
+    "readOnlyVerify": "PASS; the saved payment and both finalized transaction blocks were checked without another send."
+  },
+  "nodeStateComparison": {
+    "blockHeight": 210890,
+    "blockHash": "c7c47e601435f970743daa9a3ce07a2df0947071a79bebd7fdc3b51fbdfeec04",
+    "protocolVersion": 2001100,
+    "result": "Both ACC state byte strings matched the node at this block and decoded to 35/45 smallest NIGHT units."
+  },
+  "privateReceiptSha256": {
+    "failedPreClickBytes": "bdb52175d09214e2f78452f2c7c2e110bc4d5167992418f49bbfe59aaf9ac991",
+    "reconciledPreClick": "78b853ba77399e54b448fe4bcf06b199c1397d508679a645fec6f1e3964c5264",
+    "funding": "97ee4bd48f640e68b6d0e8d86cd89e7895912f6521efca981c259363fcffbb58",
+    "namedPayment": "a0580335224733c7228e1e6d99021eb981fcac9e85a8d7f540a9b19cbcbb4a1f",
+    "nodeStateComparison": "b4b7159d65a20a131bf255d7c3f30c01ac123e92de5d6ee556a4ec8947e21a31",
+    "fullLocalGate": "d5465af4283b0b350e5eea477e345e162855f93e472cc2f011f6f7653a7134de"
+  },
+  "limits": [
+    "This is one local synthetic-profile run. It does not qualify Chrome or Safari physical passkeys, online Midnames providers, an installed package or a release.",
+    "The post-credit inventory delay recovered under the pinned wallet provider; its internal cause is not established.",
+    "The sponsor wallet and both browser profiles were retained. No shared stack lifecycle operation or state reset was performed."
+  ]
+}
