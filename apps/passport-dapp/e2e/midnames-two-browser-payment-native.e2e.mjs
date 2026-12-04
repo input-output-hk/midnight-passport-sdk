@@ -77,6 +77,29 @@ if (sending) {
   for (const file of readdirSync(output)) {
     if (!/^two-browser-payment-(?:native|[a-z0-9-]+)\.json$/.test(file)) continue;
     const previous = JSON.parse(readFileSync(join(output, file), 'utf8'));
+    if (previous.phase === 'reconciled-pre-click') {
+      const failedBytes = readFileSync(join(output, `${file}.failed`));
+      const failed = JSON.parse(failedBytes);
+      assert.equal(failed.phase, 'stopped-for-reconciliation');
+      assert.equal(previous.reconciliation?.kind, 'no-payment-click');
+      assert.equal(previous.reconciliation?.lockReleased, true);
+      assert.equal(
+        previous.reconciliation?.failedReceiptSha256,
+        createHash('sha256').update(failedBytes).digest('hex'),
+      );
+      assert.equal(previous.runId, failed.runId);
+      assert.equal(previous.sourceHead, failed.sourceHead);
+      assert.equal(previous.sourceTree, failed.sourceTree);
+      assert.deepEqual(previous.accounts, failed.accounts);
+      assert.deepEqual(previous.names, failed.names);
+      assert.deepEqual(previous.browserEngines, failed.browserEngines);
+      for (const recorded of [failed, previous]) {
+        assert.equal(recorded.clicks, 0);
+        assert.equal(recorded.review, undefined);
+        assert.equal(recorded.payment, undefined);
+      }
+      continue;
+    }
     assert.equal(previous.phase, 'completed', 'An earlier payment run needs reconciliation.');
   }
 }
