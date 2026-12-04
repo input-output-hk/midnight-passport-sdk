@@ -248,6 +248,7 @@ try {
       ref: isolated0361
         ? fileURLToPath(new URL('./registry-0361-client/', import.meta.url))
         : reference,
+      paramsPath: join(dirname(dirname(journalDir)), 'public-params', 'bls_midnight_2p15'),
       registryProfile,
       ...(candidateBinding && { proverUrl, candidateBinding: true }),
     },

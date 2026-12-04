@@ -1,59 +1,68 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { Readable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 import { selectedProver } from './claim-owner-prover.mjs';
+import { ownerParams } from './owner-params.mjs';
 
 const app = new URL('../../apps/passport-dapp/', import.meta.url);
 const load = (name) => import(import.meta.resolve(name, new URL('package.json', app).href));
-const maximumProofRequest = 64 * 1024 * 1024;
+const zkirNodeEntry = fileURLToPath(
+  import.meta.resolve('@midnightntwrk/zkir-v3', new URL('package.json', app).href),
+);
+const zkirBrowserEntry = join(dirname(zkirNodeEntry), 'midnight_zkir_wasm.js');
 const routes = {
   '/owner-artifact/bzkir': 'zkir/create_domain.bzkir',
   '/owner-artifact/prover': 'keys/create_domain.prover',
   '/owner-artifact/verifier': 'keys/create_domain.verifier',
 };
 
-async function relayProof(request, response, origin, endpoint) {
-  const size = Number(request.headers['content-length']);
-  if (
-    request.method !== 'POST' ||
-    request.headers.origin !== origin ||
-    request.headers['content-type'] !== 'application/octet-stream' ||
-    !Number.isSafeInteger(size) ||
-    size < 1 ||
-    size > maximumProofRequest
-  ) {
-    response.writeHead(403).end();
-    return;
-  }
-  const upstream = await fetch(endpoint + request.url.slice('/owner-proof'.length), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(size) },
-    body: Readable.toWeb(request),
-    duplex: 'half',
-    redirect: 'error',
-    signal: AbortSignal.timeout(85_000),
-  });
-  if (!upstream.ok || !upstream.body) {
-    await upstream.body?.cancel();
-    response.writeHead(502).end();
-    return;
-  }
-  response.writeHead(200, { 'Content-Type': 'application/octet-stream' });
-  Readable.fromWeb(upstream.body)
-    .on('error', () => response.destroy())
-    .pipe(response);
+function verifiedParams(bytes) {
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  assert.equal(hash, ownerParams.sha256, 'Public owner proof parameters differ from their pin.');
+  return bytes;
 }
 
-function ownerMiddleware(assets, context, publicOrigin, endpoint) {
+async function loadParams(path) {
+  if (path && existsSync(path)) {
+    const stat = lstatSync(path);
+    assert.ok(stat.isFile() && !stat.isSymbolicLink() && stat.nlink === 1);
+    return verifiedParams(readFileSync(path));
+  }
+  const answer = await fetch(ownerParams.source, {
+    redirect: 'error',
+    signal: AbortSignal.timeout(60_000),
+  });
+  assert.equal(answer.status, 200, 'Public owner proof parameters are unavailable.');
+  const bytes = verifiedParams(Buffer.from(await answer.arrayBuffer()));
+  if (path) {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    const temporary = `${path}.${randomBytes(8).toString('hex')}.tmp`;
+    try {
+      writeFileSync(temporary, bytes, { flag: 'wx', mode: 0o600 });
+      renameSync(temporary, path);
+    } finally {
+      if (existsSync(temporary)) unlinkSync(temporary);
+    }
+  }
+  return bytes;
+}
+
+function ownerMiddleware(assets, context, publicOrigin, paramsPath) {
+  let parameters;
   return {
     name: 'midnames-owner-local',
     configurePreviewServer(server) {
@@ -71,11 +80,21 @@ function ownerMiddleware(assets, context, publicOrigin, endpoint) {
           response.end(JSON.stringify(context));
           return;
         }
-        if (request.url === '/owner-proof/check' || request.url === '/owner-proof/prove') {
-          void relayProof(request, response, origin, endpoint).catch(() => {
-            if (!response.headersSent) response.writeHead(502).end();
-            else response.destroy();
+        if (request.method === 'GET' && request.url === `/owner-artifact/params/${ownerParams.k}`) {
+          parameters ??= loadParams(paramsPath).catch((error) => {
+            parameters = undefined;
+            throw error;
           });
+          void parameters.then(
+            (bytes) => {
+              response.writeHead(200, {
+                'Content-Type': 'application/octet-stream',
+                'Cache-Control': 'private, max-age=3600',
+              });
+              response.end(bytes);
+            },
+            () => response.writeHead(502).end(),
+          );
           return;
         }
         if (request.method === 'GET' && Object.hasOwn(routes, request.url)) {
@@ -104,7 +123,12 @@ function stageOwnerSources(input, root) {
   symlinkSync(join(input.ref, 'node_modules'), join(root, 'node_modules'));
   writeFileSync(join(root, 'registry.mjs'), registry);
   copyFileSync(manifestUrl, join(root, 'registry-manifest.json'));
-  for (const name of ['claim-owner-browser-entry.mjs', 'deletion-credit.mjs'])
+  for (const name of [
+    'claim-owner-browser-entry.mjs',
+    'claim-owner-proof-worker.mjs',
+    'owner-params.mjs',
+    'deletion-credit.mjs',
+  ])
     copyFileSync(new URL(name, import.meta.url), join(root, name));
 }
 
@@ -124,6 +148,10 @@ function ownerViteConfig(root, plugins, profile) {
               },
             ]
           : []),
+        {
+          find: '@midnightntwrk/zkir-v3',
+          replacement: zkirBrowserEntry,
+        },
         {
           find: /^(node:)?buffer$/,
           replacement: new URL('node_modules/buffer/index.js', app).pathname,
@@ -148,7 +176,7 @@ export async function startDemoOwnerBundle(
 ) {
   const profile = input.registryProfile ?? 'standalone-0.35';
   assert.ok(profile === 'standalone-0.35' || profile === 'standalone-0.36.1');
-  const endpoint = selectedProver(
+  selectedProver(
     profile,
     input.proverUrl,
     input.candidateBinding,
@@ -181,13 +209,14 @@ export async function startDemoOwnerBundle(
       root,
       [
         wasm(),
-        ownerMiddleware(input.assets, context, origin, endpoint),
+        ownerMiddleware(input.assets, context, origin, input.paramsPath),
         { name: 'midnames-owner-stage', closePreviewServer: removeStage },
       ],
       profile,
     );
     config.preview.port = port;
     config.base = '/owner-claim/';
+    config.worker = { format: 'es', plugins: () => [wasm()] };
     const entry = join(root, 'demo-entry.mjs');
     writeFileSync(entry, "export { proveReviewedClaim } from './claim-owner-browser-entry.mjs';");
     config.build.rollupOptions = {
@@ -208,7 +237,7 @@ export async function startDemoOwnerBundle(
 }
 
 export async function ownerPage(input, setPhase = () => {}) {
-  const endpoint = selectedProver(input.registryProfile ?? 'standalone-0.35', input.proverUrl);
+  selectedProver(input.registryProfile ?? 'standalone-0.35', input.proverUrl);
   assert.equal(input.indexerUrl, 'http://127.0.0.1:18108/api/v4/graphql');
   assert.equal(input.indexerWsUrl, 'ws://127.0.0.1:18108/api/v4/graphql/ws');
   const reviewedQuote = input.reviewedQuote;
@@ -250,9 +279,10 @@ export async function ownerPage(input, setPhase = () => {}) {
     };
     const config = ownerViteConfig(
       root,
-      [wasm(), ownerMiddleware(input.assets, context, undefined, endpoint)],
+      [wasm(), ownerMiddleware(input.assets, context, undefined, input.paramsPath)],
       input.registryProfile ?? 'standalone-0.35',
     );
+    config.worker = { format: 'es', plugins: () => [wasm()] };
     setPhase('browser-build');
     await build(config);
     const site = await preview(config);
@@ -266,8 +296,10 @@ export async function ownerPage(input, setPhase = () => {}) {
       const context = await browser.newContext();
       const page = await context.newPage();
       let proofRequests = 0;
+      let privateProofRequests = 0;
       page.on('request', (request) => {
-        if (request.url().endsWith('/owner-proof/prove')) proofRequests++;
+        if (request.url().includes('/owner-artifact/params/')) proofRequests++;
+        if (request.url().includes('/owner-proof/')) privateProofRequests++;
       });
       const cdp = await context.newCDPSession(page);
       await cdp.send('WebAuthn.enable');
@@ -317,17 +349,18 @@ export async function ownerPage(input, setPhase = () => {}) {
           { quote: reviewedQuote, credential: id, visible },
         );
         assert.equal(await page.locator('#claim-review').innerText(), visible);
-        assert.equal(proofRequests, 0, 'No naming proof before quote review.');
+        assert.equal(proofRequests, 0, 'No naming proof parameters before quote review.');
         assert.ok(reviewedQuote.expiresAt > Date.now());
         await page.locator('#claim-approve').click();
         result = await page.evaluate(() => globalThis.midnamesReviewedProof);
-        assert.ok(proofRequests > 0, 'The approved browser performed naming proof.');
+        assert.ok(proofRequests > 0, 'The approved browser loaded local naming proof parameters.');
       } else {
         result = await page.evaluate(
           ({ scope, credential }) => globalThis.midnamesOwner.prove(scope, credential),
           { scope: publicInput, credential: id },
         );
       }
+      assert.equal(privateProofRequests, 0, 'The browser did not send a private proof preimage.');
       setPhase('browser-recover');
       await page.reload();
       await page.waitForFunction(() => globalThis.midnamesOwner, undefined, { timeout: 15_000 });

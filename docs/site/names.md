@@ -487,6 +487,15 @@ available only with the explicitly isolated `acc-s3r1.1-zkir036` candidate
 binding and the opt-in local send gate described below. The ordinary shared
 demo remains on `standalone-0.35`.
 
+**Current-source proof boundary:** The local claim host builds a browser
+worker for `create_domain`. It serves only hash-pinned public circuit artifacts
+and a verified, cached public parameter file; the worker receives the private
+proof preimage from the page without posting it to the loopback prover. This
+source change has a bundle and public-artifact smoke check, but no exact-head
+browser claim or indexed native claim receipt yet. Earlier browser and chain
+receipts below used the loopback proof relay and cannot establish this newer
+on-device boundary. Online owner proving remains unqualified.
+
 A subsequent [isolated headless Chromium check](../../examples/midnames-local/evidence/compact0361-browser-owner-proof-20261123.json) used the pinned 0.36.1 browser
 client and a virtual PRF credential to prove a reviewed, **unsent** claim from
 fixture-supplied terms. It made no proof request before automated quote

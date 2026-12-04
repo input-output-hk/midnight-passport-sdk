@@ -38,6 +38,7 @@
     "@midnightntwrk/wallet-sdk-hd": "3.1.0-rc.0",
     "@midnightntwrk/wallet-sdk-shielded": "4.0.0-rc.0",
     "@midnightntwrk/wallet-sdk-unshielded-wallet": "4.0.0-rc.0",
+    "@midnightntwrk/zkir-v3": "3.2.1",
     "buffer": "6.0.3",
     "rxjs": "7.8.2"
   },

@@ -291,14 +291,15 @@ shared release prover on port 6300 by default, selects separate deployment and c
 journals, and pins the candidate in both service and browser. The ordinary
 `acc-s3r1.1` demo and online binding policy remain unchanged. Use a dedicated
 browser profile for candidate accounts and their retained claim receipts.
-The candidate ACC and prepared standalone registry's name claims use the shared
-release prover on port 6300 by default. When its proof queue is occupied, add
+The candidate ACC and claim sponsor wallet use the shared release prover on
+port 6300 by default. The name owner's `create_domain` proof runs in its browser
+worker. When the shared proof queue is occupied, add
 `--dedicated-release-prover` to start one digest-pinned, Passport-owned release
 prover on loopback port 16321 behind a Passport-owned proof queue on 16320.
 That queue forwards at most two concurrent `/prove` or `/check` requests from
-the ACC wallet, service and browser without storing proof witnesses. The node
-and API v4 indexer remain attached to the shared stack. The claim sponsor and
-browser owner-proof relay check the selected pinned URL at startup. The ACC
+the ACC wallet, service and sponsor wallet without storing proof witnesses. The
+node and API v4 indexer remain attached to the shared stack. The claim sponsor
+checks the selected pinned URL at startup. The ACC
 sponsor also checks that its internal
 proof URL matches the advertised sidecar URL before accepting an account.
 The queue answers browser proof preflights only for the local Vite origin and
@@ -320,9 +321,13 @@ and private receipts. Use this flag only with `up --candidate-assets --claim`;
 check that port 16320 is free before starting. Candidate mode never starts or
 reconciles the stable demo's owned compatibility prover. Its recorded container,
 the shared stack and their volumes remain untouched.
-The local owner-proof bundle runs in a separate process with the pinned Rolldown
-WASI binding. The sponsor keeps its native wallet and private journal in its own
-process; a bundle startup failure stops both processes without sending a claim.
+The local owner bundle runs in a separate process with the pinned Rolldown WASI
+binding. Its browser worker proves `create_domain` locally, fetching only pinned
+public circuit bytes and parameters from the owner host. The host verifies and
+caches the public parameter download; a first run needs access to the pinned
+parameter source. The sponsor keeps its native wallet and private journal in
+its own process; a bundle startup failure stops both processes without sending
+a claim.
 The candidate launcher requires `--claim` and a verified standalone registry profile.
 
 The [synthetic shared-chain receipt](evidence/candidate-acc-combined-local-claim-20261122.json)
@@ -1978,16 +1983,19 @@ To exercise the actual loopback route on an isolated chain, run the same
 Chromium profile. The fixture delegates two synthetic NIGHT outputs to the
 sponsor's DUST address. A separate owner process launches a browser page on
 `localhost`. Chromium uses a virtual WebAuthn credential to derive the naming
-witness, constructs the call, and sends proving requests through the owner
-process to the fixed loopback prover. The browser checks the compiled
-`create_domain` artifact hashes. Both HTTP hops refuse redirects.
+witness and constructs the call. Current source proves `create_domain` in a
+browser worker and checks the public circuit artifact hashes. Earlier linked
+native receipts used the loopback owner-proof relay; they do not qualify the
+new worker path. The current source still needs exact-head browser and native
+claim qualification before this privacy boundary is accepted.
 The private `worker.json` records the original NIGHT split and DUST registration
 transaction identifiers as `dustSetup`. If the sponsor's DUST inputs do not
 appear within three minutes, the failure reports its last sync state and input
 count. Preserve that run and reconcile its original registration before any
 retry; a fresh isolated run has a different chain and transaction history.
-The relay and loopback prover receive sensitive proof payloads and run within
-the owner trust boundary. Use a prover the owner controls.
+The earlier relay and loopback prover received sensitive proof payloads and
+ran within the owner trust boundary. Do not treat those receipts as proof that
+the naming witness stayed on device.
 The owner process returns the proved transaction and public commitment to
 the sponsor after checking that the same credential yields the same commitment
 after a reload. The sponsor rechecks the registry price, payee, name

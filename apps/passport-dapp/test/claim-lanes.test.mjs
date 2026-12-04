@@ -435,6 +435,7 @@ test(
       403,
     );
     assert.equal((await send(port, '/owner-claim/context')).status, 403);
+    assert.equal((await send(port, '/owner-proof/prove', {}, token(first.cookie))).status, 404);
     assert.equal(
       (
         await send(

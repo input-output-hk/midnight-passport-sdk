@@ -1037,10 +1037,11 @@ service refuses before owner signing. A
 finalized one mixed payment and recovered a second after its deposit proof was
 interrupted. This remains a provisional local route; fresh candidate funding,
 physical passkey, online and installed-package support remain open.
-The candidate ACC and standalone name claims prove through the shared Ledger 9
-release prover on port 6300 by default. With `--dedicated-release-prover`,
+The candidate ACC and claim sponsor wallet use the shared Ledger 9 release
+prover on port 6300 by default. The name owner's proof runs in its browser
+worker. With `--dedicated-release-prover`,
 the launcher owns a digest-pinned release prover on loopback port 16320 and
-points the ACC service, claim sponsor, owner-proof relay and funding service to
+points the ACC service, claim sponsor and funding service to
 that endpoint after loading the shared profile. The ACC service refuses to
 start if its internal and browser proof URLs differ in this mode. It still
 attaches to the shared node and API v4 indexer and
@@ -1072,6 +1073,12 @@ process, avoiding a macOS native-loader stall without changing the sponsor's
 native wallet process. With the dedicated prover option, the demo launcher
 also sets that binding only for the Vite page process, leaving the ACC service
 and funded wallets on their normal runtime.
+The name owner's `create_domain` proof runs in a browser worker. The worker
+fetches hash-checked public circuit keys and parameters from the local claim
+host; the naming PRF witness and serialized proof preimage stay in the browser.
+The host caches the public parameters after their first verified download.
+This changes the name-claim proof boundary only: ACC deployment and funding
+continue to use their configured prover and wallet processes.
 On a macOS host where `tsx`/`esbuild` or Vite's native Rolldown loader stalls
 before the service or page listens, set `PASSPORT_NODE_SOURCE_LOADER=1` and
 `PASSPORT_VITE_WASI=1` for the local demo. The first flag runs the pinned Node

@@ -353,7 +353,7 @@ For the separate provisional `acc-s3r1.1-zkir036` candidate, the source-only
 page path requires the exact local manifest, standalone registry profile,
 loopback service and Indexer API v4 endpoints. Its saved payment record carries
 that binding pin and cannot be resumed under the stable binding. The candidate
-claim sponsor and owner-proof relay pin the shared release prover on port 6300
+claim sponsor pins the shared release prover on port 6300
 by default, or the opt-in Passport-owned release sidecar on port 16320;
 the ordinary Compact 0.35 profile keeps its separate prover on port 16320. The
 candidate launcher exposes named sending only with explicit
