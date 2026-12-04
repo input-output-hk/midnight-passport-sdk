@@ -646,6 +646,9 @@ async function startClaimHost(options, claim, env, lane) {
         }
       : env,
     stdio: ['ignore', 'pipe', 'inherit'],
+    // Keep an in-flight original alive until this launcher stops the exact
+    // host after the demo child has drained.
+    detached: true,
   });
   let output = '';
   try {
@@ -712,6 +715,7 @@ async function startClaimLaneProxy(options, claim, env) {
     cwd: join(root, 'apps/passport-dapp'),
     env,
     stdio: ['ignore', 'pipe', 'inherit'],
+    detached: true,
   });
   try {
     await new Promise((done, reject) => {
@@ -848,6 +852,10 @@ async function startProofQueueProxy(expectedVersion) {
     cwd: root,
     env: process.env,
     stdio: 'inherit',
+    // The terminal must not interrupt this queue before the demo child has
+    // drained accepted wallet/deployment work. The finally block stops this
+    // exact child only after that drain completes.
+    detached: true,
   });
   try {
     for (let attempt = 0; attempt < 30; attempt++) {
