@@ -408,6 +408,8 @@ const HINTS: Readonly<Record<string, string>> = {
     "The service's contract artefacts do not match the ones this page was built for. Restart both with the same manifest.",
   ProverUnavailable:
     'The proving service did not answer in time. It may be busy with a deployment; wait, then retry.',
+  MutationUnsettled:
+    'Keep this passkey and local site data. An account deployment may already be on chain; the operator must reconcile the original waves before another account attempt.',
   SponsorRejected: 'The service refused to sponsor the transaction.',
   FundingAssetUnavailable: 'The funding wallet needs more of this asset. No transfer was started.',
   FundingWalletUnavailable:

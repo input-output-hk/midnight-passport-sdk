@@ -1030,6 +1030,10 @@ attaches to the shared node and API v4 indexer and
 stops only its recorded prover container on exit. This avoids an occupied
 shared proof queue; it does not recover an ACC deployment wave whose result is
 already uncertain ([#391](https://github.com/input-output-hk/midnight-passport-sdk/issues/391)).
+When `/v1/deploy` receives an explicit proof-server capacity refusal, its
+public job reports `MutationUnsettled` and the page asks the owner to retain
+the original passkey and site data. A generic deploy failure still has its
+existing sponsor error; neither result proves that no wave was submitted.
 The owner-proof bundle uses the pinned Rolldown WASI binding in a separate
 process, avoiding a macOS native-loader stall without changing the sponsor's
 native wallet process. With the dedicated prover option, the demo launcher

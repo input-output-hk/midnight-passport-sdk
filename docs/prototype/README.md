@@ -38,6 +38,12 @@ and [click-through guide](demo.md). The use-case catalogue distinguishes availab
 from completed real-provider qualification.
 
 The standalone service exposes `POST /v1/prove-tx` and `POST /v1/deploy` as request-and-poll jobs (`GET /v1/jobs/{id}`), plus `/v1/sponsor/balance`, `/v1/sponsor/submit`, `/v1/config`, and verified `/v1/zk/{bindingId}` artefacts. The browser uses these versioned routes. The legacy routes remain for older clients; both route sets share the same serial proof/deploy queue and deployment cap.
+An explicit proof-server `JobQueueFull` refusal in a deployment job is reported as
+`MutationUnsettled` with a capacity message, distinct from sponsor policy refusal.
+Because an earlier wave may already be included, the demo tells the owner to keep
+the original passkey and site data for operator reconciliation. The default
+browser deployment job is still process-local; this classification does not
+recover its partial waves or authorize a fresh deployment.
 
 This is a working prototype of the Passport **account API** and the web app that carries its heavy
 lifting. The prototype called the account API the "DApp Connector API"; every operation in it is the

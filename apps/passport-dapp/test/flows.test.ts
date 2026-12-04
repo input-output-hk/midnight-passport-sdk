@@ -286,6 +286,7 @@ test('an error carries its code, its message and a hint for each connector code'
     'AccountNotFound',
     'ArtefactIntegrity',
     'ProverUnavailable',
+    'MutationUnsettled',
     'SponsorRejected',
     'NetworkMismatch',
     'InternalError',

@@ -12,6 +12,27 @@ import { serial } from './queue.js';
 
 const TX_LIMIT = 8 * 1024 * 1024;
 const DEPLOY_LIMIT = 4 * 1024;
+const DEPLOY_CAPACITY_MESSAGE =
+  'The proof server is full. This deployment may be partial; preserve the original attempt and reconcile its waves before creating another account.';
+
+/** Recognise only an explicit prover refusal, never a generic deploy or sponsor failure. */
+function deployCapacityRefusal(cause: unknown): boolean {
+  let current = cause;
+  for (let depth = 0; depth < 4 && current instanceof Error; depth++) {
+    if (
+      /\bJobQueueFull\b/.test(current.message) ||
+      /Failed Proof Server response:.*code="429"/.test(current.message)
+    )
+      return true;
+    current = current.cause;
+  }
+  return false;
+}
+function publicJobFailure(step: PassportStep, code: PassportErrorCode, cause: unknown) {
+  return step === 'deploy' && deployCapacityRefusal(cause)
+    ? { code: 'MutationUnsettled' as const, message: DEPLOY_CAPACITY_MESSAGE }
+    : { code, message: `${step} failed` };
+}
 
 export interface V1ChainRouteOptions {
   readonly jobs: JobStore;
@@ -73,15 +94,19 @@ export function v1ChainRoute(backend: ChainBackend, options: V1ChainRouteOptions
           event('end');
           return result;
         } catch (cause) {
-          event('error', { code, message: `${step} failed` });
+          const publicError = publicJobFailure(step, code, cause);
+          event('error', publicError);
           throw cause;
         }
       },
       (cause) => {
+        const failure = publicJobFailure(step, code, cause);
         log(
-          `passport-service: /v1/${step} failed: ${cause instanceof Error ? cause.message : String(cause)}`,
+          failure.code === 'MutationUnsettled'
+            ? 'passport-service: /v1/deploy failed: proof server capacity refusal'
+            : `passport-service: /v1/${step} failed: ${cause instanceof Error ? cause.message : String(cause)}`,
         );
-        return { code, message: `${step} failed` };
+        return failure;
       },
     );
   };
