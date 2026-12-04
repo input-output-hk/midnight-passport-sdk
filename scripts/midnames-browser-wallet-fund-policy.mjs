@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 
-export const BROWSER_WALLET_FUND_AMOUNTS = [100_000_000n, 1_000_000_000_000n];
+export const BROWSER_WALLET_FUND_AMOUNTS = [100_000_000n, 100_000_000_000n];
 
 /** One local synthetic wallet gets one original transfer; a new ID cannot bypass its fence. */
 /** @param {string} stateDir @param {string} reference @param {string} recipient @param {string} mode */
 export function browserWalletFundingPlan(stateDir, reference, recipient, mode) {
-  assert.equal(mode, '--send', 'Expected --send for an explicit local wallet transfer.');
+  assert.ok(
+    mode === '--send' || mode === '--retry-pre-submit',
+    'Expected --send or --retry-pre-submit for an explicit local wallet transfer.',
+  );
   assert.ok(
     isAbsolute(stateDir) && resolve(stateDir) === stateDir,
     'Use an absolute state directory.',
@@ -24,10 +27,37 @@ export function browserWalletFundingPlan(stateDir, reference, recipient, mode) {
   );
   const key = createHash('sha256').update(recipient).digest('hex').slice(0, 24);
   const receiptPath = join(stateDir, `browser-wallet-fund-${key}.json`);
-  assert.ok(
-    !existsSync(receiptPath),
-    `Original transfer exists; inspect ${receiptPath} before retrying.`,
-  );
+  const amounts = BROWSER_WALLET_FUND_AMOUNTS.map(String);
+  let prior;
+  if (mode === '--retry-pre-submit') {
+    assert.ok(existsSync(receiptPath), `No original transfer exists at ${receiptPath}.`);
+    const stat = lstatSync(receiptPath);
+    assert.ok(stat.isFile() && !stat.isSymbolicLink(), 'Original receipt must be a regular file.');
+    const parsed = JSON.parse(readFileSync(receiptPath, 'utf8'));
+    assert.ok(
+      parsed?.schemaVersion === 1 &&
+        parsed.status === 'pre-submit-refused' &&
+        parsed.networkId === 'undeployed' &&
+        parsed.recipient === recipient &&
+        Array.isArray(parsed.amounts) &&
+        parsed.amounts.length === amounts.length &&
+        parsed.amounts.every(
+          (/** @type {unknown} */ amount, /** @type {number} */ index) => amount === amounts[index],
+        ) &&
+        !('transaction' in parsed) &&
+        !('returned' in parsed) &&
+        !('block' in parsed) &&
+        !('submissions' in parsed) &&
+        (!parsed.attempts || (Array.isArray(parsed.attempts) && parsed.attempts.length < 5)),
+      'Original transfer is not a matching pre-submit refusal; reconcile it before retrying.',
+    );
+    prior = parsed;
+  } else {
+    assert.ok(
+      !existsSync(receiptPath),
+      `Original transfer exists; inspect ${receiptPath} before retrying.`,
+    );
+  }
   return {
     stateDir,
     reference,
@@ -36,5 +66,6 @@ export function browserWalletFundingPlan(stateDir, reference, recipient, mode) {
     bytesPath: join(stateDir, `browser-wallet-fund-${key}.private.bin`),
     registry: join(stateDir, 'registry-candidate.json'),
     amounts: BROWSER_WALLET_FUND_AMOUNTS,
+    prior,
   };
 }
