@@ -26,6 +26,14 @@ proof interruption. Node-checked balances moved 35/45 → 34/46 → 33/47
 smallest NIGHT units. This advances #318's local recovery gate, while its
 online/provider/name-policy gates and #315/#247/#316 remain open.
 
+A [5 December Chromium/WebKit local journey](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-chromium-webkit-named-night-20261205.json)
+activated two ACCs with independent persistent Playwright profiles and mock
+passkeys, registered different names through overlapping claim lanes, funded
+both accounts through their UIs, and finalized one reviewed named NIGHT send.
+Read-only reopened profiles confirmed 10/10 → 9/11 smallest NIGHT units. This qualifies the local
+cross-engine synthetic path, while physical Safari passkeys, online name
+authority and release acceptance remain open.
+
 The milestone groups candidate work; it does not commit every Passport v1.0 promise to one SDK release. [Architecture conformance](/architecture/conformance) maps the implemented subset to the broader target. [The host guide](/guides/hosts#midnames-source-preview) links the local operator and demo recipes.
 
 **Later isolated evidence, 23 November 2026:** The

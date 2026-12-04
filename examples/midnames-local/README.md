@@ -452,7 +452,10 @@ PASSPORT_MIDNAMES_TWO_BROWSER_NATIVE=1 nix develop -c \
   /absolute/private/new-two-browser-receipt-directory --overlap
 ```
 
-It uses two separate headless Chrome profiles with mock passkeys, activates two
+It defaults to two separate headless Chrome profiles with mock passkeys. Set
+`PASSPORT_MIDNAMES_SECOND_BROWSER=webkit` on a **fresh** run to use Playwright
+WebKit for browser 2; the engine choice is saved with the profiles and checked
+on resume, funding and payment. The gate activates two
 real local ACCs in sequence. Both browsers review a quote while the first holds
 the registry turn; the second waits before owner proof and payment. Each then
 prepares and dispatches its distinct paid name through its own live sponsor.
@@ -565,7 +568,7 @@ were retained from earlier registration. The provider cause, online behavior and
 passkeys remain outside this run.
 
 To repeat the two **Passport UI** deposits on an existing, completed two-browser
-name run, keep the same private directory and both saved Chrome profiles. The
+name run, keep the same private directory and both saved browser profiles. The
 shared demo must have a funded, strictly synchronized NIGHT funding wallet.
 Run the opt-in gate with a fresh run ID and no other user of these profiles:
 
@@ -599,6 +602,15 @@ NIGHT send to browser 2's `.night` name, leaving 35/45; a separate node-state
 read checked both ACCs at the same finalized block. The receipt also preserves
 the runner's initial zero-click locator failure and exact lock reconciliation.
 
+A later [Chromium/WebKit native journey](evidence/shared-ledger9-chromium-webkit-named-night-20261205.json)
+used fresh persistent mock-passkey profiles for two ACC activations, overlapping
+claims, separate UI deposits and a reviewed named send of one smallest NIGHT
+unit. The reopened balances were 10/10 → 9/11 smallest NIGHT units. Its sender wallet needed a separate
+local genesis transfer and DUST registration before payment; the first payment
+attempt stopped with zero clicks, then its exact lock and receipt were
+reconciled before the successful run. This does not qualify physical Safari
+passkeys or an online Midnames provider.
+
 For a repeatable post-funding payment gate, first finish the two-browser name
 runner above and fund both ACCs through their separate browser profiles. Fund
 the sender's built-in wallet with the guarded local helper below while the
@@ -615,16 +627,20 @@ The gate requires a clean committed source tree and an existing two-browser
 registration receipt. It records source commit/tree, both starting balances and
 a conservative click intent before the browser action. It retains the original
 transaction IDs after finality and reopens each
-independent mock-passkey Chrome profile and checks the resulting balances,
+independent mock-passkey browser profile and checks the resulting balances,
 sender journal, the recipient's unchanged active originals, and both
 transactions against the canonical finalized node. An exclusive private run
 lock prevents another process or a different run ID from sending concurrently.
 It never funds an ACC, a browser wallet, or DUST automatically. If the run
 stops, keep its lock and original; do not invoke `--send` again or choose a new
-run ID to bypass it. A completed receipt releases the run lock and permits
+run ID to bypass it. If **zero send clicks** occurred, an exact archived failed
+receipt and recorded release of that run's lock permit a new ID; the runner
+checks the preserved bytes, hash, accounts, browser engines and zero-click
+state. Any clicked or uncertain original remains fenced. A completed receipt
+releases the run lock and permits
 `--verify run-20261204b` for a read-only reopen without rewriting that receipt.
-Choose a new run ID only for a separately reviewed payment after every earlier
-run is complete. An absent browser journal does not prove that earlier site
+Choose a new run ID only after every earlier run is complete or has the exact
+zero-click reconciliation above. An absent browser journal does not prove that earlier site
 data was never lost. This local candidate gate does not qualify physical or
 online providers.
 

@@ -1108,8 +1108,11 @@ or uncertain original keeps its lane for reconciliation. A two-Chrome synthetic
 browser check covers isolated cookies and restart routing. A separate shared
 Ledger 9 run activated two ACCs, registered distinct `.night` names through the
 two funded lanes, funded both ACCs and finalized a three-unit named NIGHT send
-between them. That run used mock passkeys and real proofs; it does not qualify
-physical passkeys or an isolated Chromium/WebKit acceptance. Parallel registry
+between them. A later [Chromium/WebKit native journey](../examples/midnames-local/evidence/shared-ledger9-chromium-webkit-named-night-20261205.json)
+repeated activation, overlapping claims, separate UI deposits and a named send
+of one smallest NIGHT unit with persistent Playwright profiles and mock passkeys.
+Reopened balances were 10/10 → 9/11 smallest NIGHT units. Neither run qualifies physical Safari passkeys or
+an online provider. Parallel registry
 proofs raced on one root and charged one failed claim's sponsor fee, so the
 native gate serializes claim preparation and dispatch while leaving both
 browsers open; see [#389](https://github.com/input-output-hk/midnight-passport-sdk/issues/389) and the

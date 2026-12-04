@@ -241,6 +241,12 @@ and 212310. This strengthens the local two-leg and original-intent subset of
 #318; it does not resolve P2's public namespace, real-provider consent, or
 P8's independent online operator requirements.
 
+A later [Chromium/WebKit local receipt](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-chromium-webkit-named-night-20261205.json)
+records separate persistent Playwright mock-passkey profiles completing two
+ACC activations, overlapping registrations, UI deposits and one reviewed named
+NIGHT send of one smallest unit. Reopened balances moved 10/10 → 9/11 smallest NIGHT units. WebKit engine coverage does
+not establish physical Safari passkey custody or online name authority.
+
 The later [isolated 0.36.1 routing-refusal evidence](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/compact0361-native-routing-refusals-20261123.json)
 tests MIP-0007's address-class distinction for this local subset. A name with
 the bytes of a supported ACC but an `UnshieldedAddr` target was refused before

@@ -32,6 +32,10 @@ The [local two-browser claim receipt](../../examples/midnames-local/evidence/sha
 records paid registration with mock passkeys and browser-local owner proof on
 the shared Ledger 9 chain; physical providers and online names need separate
 qualification.
+A later [Chromium/WebKit journey](../../examples/midnames-local/evidence/shared-ledger9-chromium-webkit-named-night-20261205.json)
+reopened both mock-passkey profiles after separate claims, deposits and a
+named NIGHT send. It is Playwright WebKit coverage, not physical Safari
+passkey qualification.
 
 For the current `acc-s3r1.1` setup, funding flow, audit status and operator handover, see the
 [engineering handover](../site/handover.md). The run evidence below is historical and names the

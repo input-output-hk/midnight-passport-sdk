@@ -129,8 +129,13 @@ independent mock passkeys and saved originals to catch cross-profile recovery
 leaks. A separate shared Ledger 9 run with two headless Chrome profiles and
 mock passkeys completed two ACC activations, two paid name claims, funding and
 a three-unit named NIGHT transfer. The sending and receiving ACC balances moved
-from 10/10 to 7/13, and both transfer legs finalized. This is a local native
-result; isolated Chromium/WebKit and physical-passkey acceptance remain open.
+from 10/10 to 7/13, and both transfer legs finalized. A later
+[Chromium/WebKit local journey](../../examples/midnames-local/evidence/shared-ledger9-chromium-webkit-named-night-20261205.json)
+used persistent Playwright profiles and mock passkeys for two activations,
+overlapping claims, separate UI deposits and a reviewed named send of one
+smallest NIGHT unit. Its reopened balances were 10/10 → 9/11 smallest NIGHT
+units. Physical Safari passkeys and online
+provider acceptance remain open.
 The live claim gate prepares registry proofs in sequence after a parallel
 attempt exposed a fee-success/claim-failure race. See
 [#389](https://github.com/input-output-hk/midnight-passport-sdk/issues/389).

@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "kind": "shared-ledger9-chromium-webkit-named-night-journey",
+  "date": "2026-12-05",
+  "result": "PASS",
+  "scope": "One shared Ledger 9 local chain, two independent persistent Playwright browser profiles, development mock PRF passkeys, real ACC and Midnames transactions. No physical Safari or online provider qualification.",
+  "source": {
+    "registrationAndFundingHead": "861e8bf498ae59e9dc081ece36acdee190bf128c",
+    "paymentHead": "cc8d449aafe86cc33bdc21c738bffa2b412b1da0",
+    "paymentTree": "1fd82e9117b7d6eb599d9c756ea66815b59e0add",
+    "fullGateLogSha256": "17d6318212f1e6d8084c34c596238ff1822e8373d069ae1052a0fa9a6aec03bc",
+    "independentReview": "source-only APPROVE at exact signed payment head"
+  },
+  "profile": {
+    "networkId": "undeployed",
+    "indexerApi": "v4",
+    "genesisHash": "0x823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+    "accountBinding": "acc-s3r1.1-zkir036",
+    "accBalanceUnit": "smallest NIGHT unit",
+    "registryAddress": "90e8734cc3ddc8aaf649b969ecfb61828f75d580725670a0718ed19a8f4a8fe0",
+    "browserEngines": ["chromium", "webkit"],
+    "credential": "development mock PRF passkey in each separate persistent profile",
+    "stack": "attached shared node and indexer with Passport-owned proof queue and claim lanes"
+  },
+  "accounts": [
+    {
+      "role": "sender",
+      "name": "e2e381a-daeaddcfbe.night",
+      "address": "f28b187e3dd1529da098a4cfde86acbd835c2f278f6c28bebcb9fac9b4433f68",
+      "depositBefore": "0",
+      "depositAfter": "10",
+      "paymentBefore": "10",
+      "paymentAfter": "9"
+    },
+    {
+      "role": "recipient",
+      "name": "e2e381b-046c06ddfc.night",
+      "address": "ebfd397cd74547953b11a873ad03f74e2a442134ad3a93258a898e01f9c3770e",
+      "depositBefore": "0",
+      "depositAfter": "10",
+      "paymentBefore": "10",
+      "paymentAfter": "11"
+    }
+  ],
+  "registration": {
+    "overlappingQuoteAndWaitingTurn": true,
+    "secondProofWaitedForAdmission": true,
+    "eachOriginalDispatchedOnce": [1, 1],
+    "readOnlyStatusAfterReopen": true,
+    "publicOwnerParametersLoadedInEachBrowser": [1, 1],
+    "privateOwnerProofRequests": [0, 0]
+  },
+  "funding": {
+    "separateUiDepositOriginals": 2,
+    "eachAmount": "10",
+    "eachAmountUnit": "smallest NIGHT unit",
+    "canonicalPreparationAndDeposit": [
+      [
+        {
+          "kind": "preparation",
+          "hash": "8fa85abbdafac87e354f09a751b7508773b46ec1031a0d27a464734889091adc",
+          "height": 213102,
+          "status": "SUCCESS"
+        },
+        {
+          "kind": "deposit",
+          "hash": "97e8969a5d5b3856b56828c291a50415572e2ed05f63ab61d00bbc57e95913c7",
+          "height": 213105,
+          "status": "SUCCESS"
+        }
+      ],
+      [
+        {
+          "kind": "preparation",
+          "hash": "cd2c037b5be781e47aa8a1978f297eb449666d3cffb8a330c5780c8c60c61749",
+          "height": 213128,
+          "status": "SUCCESS"
+        },
+        {
+          "kind": "deposit",
+          "hash": "22d1942dcc9c8734b3695bbb8beb2e84da323f0a4e9072435cfd63ba82c1d47a",
+          "height": 213131,
+          "status": "SUCCESS"
+        }
+      ]
+    ]
+  },
+  "deviceWallet": {
+    "distinctFromAcc": true,
+    "localGenesisTransferHash": "8380f18907833a8ad463e29db7e1ce279c8d5f602faaf118db7877126676ebbc",
+    "localGenesisTransferHeight": 213211,
+    "dustRegistrationHash": "1345a4ed14c64bd2e5a041e0cff523f8d1743fa84115ae66e4df2d4886d8ffc2",
+    "dustPositive": true
+  },
+  "preSubmitPaymentRecovery": {
+    "firstAttemptClicks": 0,
+    "firstAttemptPhase": "reconciled-pre-click",
+    "exactFailedCopySha256": "2f3813677a9a84a09f5c4295dd025e28b488e18129eff037047b2439bcbbd951",
+    "leaseReleasedAfterZeroClick": true,
+    "subsequentRunId": "cw-webkit-final"
+  },
+  "payment": {
+    "amount": "1",
+    "amountUnit": "smallest NIGHT unit",
+    "reviewedSendClicks": 1,
+    "requestId": "476e1ef1-1978-4e5f-bc84-3917cba99250",
+    "withdrawalHash": "0c1436935a368deaf4cf69eaa35fe4fa837d908347e19b5830d309b0ea980353",
+    "withdrawalHeight": 213311,
+    "depositHash": "65b0f58f7ac5bfb7a445186f6c29a0dd5f0c2d2709c70c7a18ba16ce1c20746e",
+    "depositHeight": 213320,
+    "reopenedProfileVerification": true,
+    "balancesBefore": ["10", "10"],
+    "balancesAfter": ["9", "11"]
+  },
+  "privateReceiptSha256": {
+    "registration": "5c487655bcd6234b214044c1e44a4185b5a4bfe475f91fbe6712b5d19a95ce27",
+    "funding": "321a7c893f99b8b30ac55292f814662e75fdc671a29055b79ea5157e765e5174",
+    "payment": "b991ab8d395d8727ac68523b88aede0769c9d353ac57016567c005152d5adae3",
+    "walletTransfer": "9e51ec7d8675aadeada1986a7ff08c9a799ad5b43e4d05db9e32551fd7b5972a",
+    "dustRegistration": "e725b60ef722cb4649b68b8fbbeb0e96e1963e44004c91df95fba54a317d8753"
+  },
+  "limits": [
+    "Playwright WebKit with software mock passkey is not a physical Safari/iCloud passkey test.",
+    "Local candidate registry and shared Ledger 9 only; public online Midnames routing remains disabled until qualified chain-state ownership is available.",
+    "The two ACCs and names are test artifacts on the shared chain; this run does not reset them."
+  ]
+}
