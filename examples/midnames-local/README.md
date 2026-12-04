@@ -515,6 +515,17 @@ attempts that failed before the durable submission callback were archived as
 pre-submit refusals. An older no-ID original in the recipient browser remains
 preserved for separate reconciliation. This run covers the shared local Ledger 9
 candidate with development mock passkeys, not physical or online providers.
+A [fresh combined two-browser run](evidence/shared-ledger9-two-browser-complete-journey-20261204.json)
+started with two newly activated ACCs and paid names in the same isolated
+Chrome profiles. Registration ran at signed `220b6290`; funding and payment
+ran at signed `6996f641` after a docs-and-evidence-only commit. After the
+first claim's lost browser response was reconciled, each ACC received one
+deposit of 10 smallest units of NIGHT. The sender's separate wallet was
+funded and registered for DUST, then one automated payment of 1 smallest unit
+of NIGHT to the other browser's name finalized both legs. Read-only reopen and
+node-finalized checks found ACC balances 10/10 → 9/11 in the same smallest
+units and unchanged name-to-ACC bindings. This qualifies one local mock-passkey
+chain, not online or physical providers.
 
 For a repeatable post-funding payment gate, first finish the two-browser name
 runner above and fund both ACCs through their separate browser profiles. Fund

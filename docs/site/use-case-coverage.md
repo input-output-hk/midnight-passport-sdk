@@ -151,6 +151,15 @@ funded mock-passkey ACCs. After both original legs finalized, separate browser
 reopens observed source/recipient balances 10/10 → 9/11. Its local proof queue
 accepts the wallet SDK's tracing-header preflight. An older no-ID original in
 the recipient browser remains preserved and is outside that completed payment.
+A [fresh combined run](../../examples/midnames-local/evidence/shared-ledger9-two-browser-complete-journey-20261204.json)
+then linked two new ACC activations, paid names, separate deposits of 10
+smallest units of NIGHT, sender-wallet DUST registration and one named
+payment of 1 smallest unit of NIGHT in the same two mock-passkey browser
+profiles. A lost claim response reconciled without a
+duplicate dispatch; six funding/payment transactions and both name bindings
+were rechecked at node-finalized blocks. ACC balances moved 10/10 → 9/11
+smallest units of NIGHT. This is one shared local Ledger 9 chain, not online or
+real-provider qualification.
 
 These are mapped tests, not exhaustive coverage of every parameter, circuit,
 interleaving or provider. The 52 proof/66 pure circuit inventory does not imply

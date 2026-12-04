@@ -46,4 +46,11 @@ physical passkey and online qualification remain open.
 6. **Issue and use a bounded grant:** approve scope, await publication, then make a matching withdrawal. Compare the grantee route with a full-owner route. Revoke on-chain rather than merely clearing a local key.
 7. **Inspect Activity and Audit:** retain a public operation reference even after cancellation or uncertainty. A new click is not safe until the prior result is reconciled.
 
+A [combined local two-browser receipt](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-two-browser-complete-journey-20261204.json)
+links account activation, paid name registration, separate ACC funding,
+sender-wallet DUST and a named payment of 1 smallest unit of NIGHT in the same
+two mock-passkey profiles. Both payment legs and name bindings were rechecked
+at node-finalized blocks. The browser approvals were automated; this does not
+qualify human consent, physical passkeys, or online naming.
+
 Some scenarios require real provider capability, complete rosters, sufficient funding, and a compatible localnet. A synthetic browser test or source check does not establish all of these. [Testing and qualification](/operations/quality) identifies the evidence tier and remaining limits.
