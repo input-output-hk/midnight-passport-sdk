@@ -161,6 +161,15 @@ were rechecked at node-finalized blocks. ACC balances moved 10/10 → 9/11
 smallest units of NIGHT. This is one shared local Ledger 9 chain, not online or
 real-provider qualification.
 
+The [same profiles' between-leg recovery](../../examples/midnames-local/evidence/shared-ledger9-two-browser-deposit-interruption-20261204.json)
+then finalized a second reviewed 1-smallest-unit NIGHT withdrawal and blocked
+deposit proving before the deposit original was fenced. A fresh browser
+process reopened that original and finalized only the saved output's deposit;
+the withdrawal ID was unchanged and a read-only reopen did not replay it.
+Canonical finalized transaction checks and fresh ACC reads found 9/11 → 8/12
+smallest units. This is a local synthetic interruption test, not online or
+physical-passkey recovery.
+
 These are mapped tests, not exhaustive coverage of every parameter, circuit,
 interleaving or provider. The 52 proof/66 pure circuit inventory does not imply
 52 fully supported typed/browser workflows.

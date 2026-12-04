@@ -568,6 +568,20 @@ recovery cannot be proved, it retains the run lock and original receipt for
 manual reconciliation; do not start another send under a new run ID. A
 completed recovery run supports the same read-only `--verify <run-id>` command.
 
+A [shared Ledger 9 between-leg recovery](evidence/shared-ledger9-two-browser-deposit-interruption-20261204.json)
+passed at signed `11ee0360` using the same two mock-passkey Chrome profiles as
+the combined journey. From ACC balances 9/11, one reviewed payment of 1
+smallest unit of NIGHT finalized its withdrawal. The harness blocked three
+subsequent browser deposit-proof POSTs before a deposit original was fenced;
+the recipient still held 11. A fresh sender browser process reopened the
+saved original and one resume click finalized only its deposit. The saved
+withdrawal transaction ID was unchanged, both legs were checked against the
+canonical finalized node, and fresh ACC balances became 8/12 smallest units.
+A separate read-only `--verify` pass reopened the same archived original
+without sending again. The local synthetic profile and interruption point are
+recorded in the redacted receipt; online and physical-provider recovery remain
+unqualified.
+
 For a **new** account/name on the same chain, select a new, explicit
 `--claim-journal-id` when starting the demo. The launcher retains the earlier
 journal and uses a separate private directory under `--state-dir`; restart with

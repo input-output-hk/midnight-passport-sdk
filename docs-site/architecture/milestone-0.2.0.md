@@ -224,6 +224,16 @@ name-to-ACC bindings. This links the local #316–#318 journey but does not
 qualify online names or physical
 passkeys.
 
+At signed `11ee0360`, a [between-leg continuation in those same two browser profiles](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-two-browser-deposit-interruption-20261204.json)
+finalized one reviewed withdrawal of 1 smallest unit of NIGHT, then blocked
+deposit proving before a deposit original was fenced. A fresh sender browser
+process reopened the saved original and finalized only its deposit, without a
+second withdrawal. Canonical finalized checks and fresh ACC reads found 9/11
+→ 8/12 smallest units; a separate read-only reopen did not replay the payment.
+This qualifies one local #318 between-leg failure and recovery point. Other
+interruption points, physical passkeys, and online name/provider routing remain
+separate gates.
+
 For #379, an [isolated candidate-to-old native payment](https://github.com/input-output-hk/midnight-passport-sdk/blob/codex/373-archived-quote-recovery/examples/midnames-local/evidence/candidate-to-old-night-send-20261123.json)
 at signed `e54fbff0` checked both complete on-chain rosters independently and
 finalized a 4 NIGHT source withdrawal and old-recipient deposit on release
