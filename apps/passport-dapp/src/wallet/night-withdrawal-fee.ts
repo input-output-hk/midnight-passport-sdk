@@ -86,6 +86,22 @@ type FeeFacade = Pick<
   'adoptTransaction' | 'balanceUnboundTransaction' | 'signRecipe' | 'finalizeRecipe' | 'revert'
 >;
 
+export type NightWithdrawalFeeStage =
+  'request' | 'wallet-ready' | 'balance' | 'sign' | 'finalize' | 'output-check';
+export type NightWithdrawalFeeCleanup = 'not-needed' | 'reverted' | 'unknown';
+
+/** Safe diagnostic fields only; the worker never sends the underlying error. */
+export class NightWithdrawalFeeFailure extends Error {
+  constructor(
+    readonly stage: NightWithdrawalFeeStage,
+    readonly cleanup: NightWithdrawalFeeCleanup,
+    cause: unknown,
+  ) {
+    super('NIGHT withdrawal fee preparation failed.', { cause });
+    this.name = 'NightWithdrawalFeeFailure';
+  }
+}
+
 /** The device wallet pays Dust only; it never dispatches this owner withdrawal. */
 export function deviceNightWithdrawalFee(
   facade: FeeFacade,
@@ -103,33 +119,49 @@ export function deviceNightWithdrawalFee(
     if (balancing) throw new Error('The device wallet is already balancing a NIGHT withdrawal.');
     balancing = true;
     let reservation: Parameters<FeeFacade['revert']>[0] | undefined;
+    let stage: NightWithdrawalFeeStage = 'request';
     try {
       const request = checkedNightWithdrawalFeeRequest(value);
       if (networkId !== 'undeployed' || request.bridge !== bridge)
         throw new Error('The NIGHT fee wallet differs from the reviewed bridge.');
       assertExactNightWithdrawalFee(decode(request.proven, 'pre-binding'), request);
+      stage = 'wallet-ready';
       await ready();
       const adopted = facade.adoptTransaction(request.proven, 'Unbound');
       // The proved value output is intentionally unbalanced at this stage.
       // The wallet contributes only Dust fees.
+      stage = 'balance';
       const recipe = await facade.balanceUnboundTransaction(adopted, {
         ttl: new Date(Date.now() + 60_000),
         tokenKindsToBalance: ['dust'],
       });
       reservation = recipe;
+      stage = 'sign';
       const signed = await facade.signRecipe(recipe, sign);
       reservation = signed;
+      stage = 'finalize';
       const finalized = await facade.finalizeRecipe(signed);
       reservation = finalized;
       const bytes = finalized.serialize();
       // This wallet SDK's local validation snapshot omits ACC contract state. The
       // exact finalized action/output guard runs here; node admission and the
       // journaled finalized-chain check still decide transaction success.
+      stage = 'output-check';
       assertExactNightWithdrawalFee(decode(bytes, 'binding'), request);
       return Uint8Array.from(bytes);
     } catch (error) {
-      if (reservation) await facade.revert(reservation).catch(() => undefined);
-      throw error;
+      // A balance call can reserve internally before it rejects without returning
+      // a recipe. Only a successful explicit revert confirms local cleanup.
+      let cleanup: NightWithdrawalFeeCleanup = stage === 'balance' ? 'unknown' : 'not-needed';
+      if (reservation) {
+        try {
+          await facade.revert(reservation);
+          cleanup = 'reverted';
+        } catch {
+          cleanup = 'unknown';
+        }
+      }
+      throw new NightWithdrawalFeeFailure(stage, cleanup, error);
     } finally {
       balancing = false;
     }

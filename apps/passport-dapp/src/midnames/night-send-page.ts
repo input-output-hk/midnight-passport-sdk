@@ -11,7 +11,7 @@ import { byId } from '../ui-dom.js';
 import type { DevWallet } from '../wallet/contracts.js';
 import { createMidnamesIndexer, createMidnamesLedgerReads } from './ledger-reader.js';
 import { localCandidateAccount } from './candidate-account.js';
-import { createConnectedNightSend } from './night-send-host.js';
+import { createConnectedNightSend, NightOwnerPreSubmitRefused } from './night-send-host.js';
 import { localNightBinding } from './local-binding.js';
 import { validNightCredentialBytes } from './night-send-credential.js';
 import {
@@ -421,6 +421,8 @@ export function createNamedNightPage(
           : 'The original NIGHT payment remains pending. Keep its IDs and resume only those legs.',
       );
     } catch (error) {
+      if (error instanceof NightOwnerPreSubmitRefused)
+        traceOperation('namedNight.preSubmitRefused', { requestId: request.requestId });
       if (error instanceof NightDepositInterrupted) {
         traceOperation('namedNight.pending', {
           requestId: request.requestId,

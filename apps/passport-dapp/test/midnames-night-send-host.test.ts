@@ -9,7 +9,10 @@ import {
 import type { NetworkConfig, Prover } from '@input-output-hk/mn-passport-account/ports';
 import { accModule } from '../src/acc-module.js';
 import { createMidnamesNameService } from '../src/midnames/resolver.js';
-import { createConnectedNightSend } from '../src/midnames/night-send-host.js';
+import {
+  createConnectedNightSend,
+  NightOwnerPreSubmitRefused,
+} from '../src/midnames/night-send-host.js';
 import { openBrowserNightSendJournal } from '../src/midnames/night-send-journal.js';
 import type { NightBridgeTransaction } from '../src/midnames/night-bridge-output.js';
 import {
@@ -161,6 +164,7 @@ async function connectedJourney(
   recoverRepoint = false,
   recoverUnavailable = false,
   mixedRecipient = false,
+  preSubmitFailure = false,
 ) {
   const factory = new IDBFactory();
   const finalized = new Set<string>();
@@ -207,6 +211,10 @@ async function connectedJourney(
       calls.push('owner');
       assert.deepEqual(value, { color: '00'.repeat(32), amount: '4', recipient: bridgeAddress });
       assert.ok(options?.beforeSubmit);
+      if (preSubmitFailure) {
+        preSubmitFailure = false;
+        throw new Error('proof failed before the owner submission callback');
+      }
       if (switchAt === 'withdrawal') selected = false;
       await options.beforeSubmit({
         networkId: 'undeployed',
@@ -381,6 +389,20 @@ async function connectedJourney(
     );
   let host = await openHost();
 
+  if (preSubmitFailure) {
+    await assert.rejects(() => host.send(request), NightOwnerPreSubmitRefused);
+    assert.equal(await host.readActive(), undefined);
+    const journal = await openBrowserNightSendJournal(factory, selectedScope);
+    assert.equal((await journal.readRefused(request.requestId))?.reason, 'pre-submit-refused');
+    journal.close();
+    host = await openHost();
+    const next = { ...request, requestId: 'b1234567-a123-4123-8123-a123456789ab' };
+    assert.equal((await host.send(next)).phase, 'withdrawal-pending');
+    assert.equal((await host.readActive())?.withdrawal?.hash, withdrawal.hash);
+    assert.deepEqual(calls, ['review', 'owner', 'review', 'owner', 'approved']);
+    return;
+  }
+
   if (refusal) {
     await assert.rejects(
       () =>
@@ -551,7 +573,14 @@ async function connectedJourney(
   assert.equal(await switched.readActive(), undefined);
 
   switchAt = 'withdrawal';
-  await assert.rejects(() => switched.send(request), /selected UI owner changed/);
+  await assert.rejects(
+    () => switched.send(request),
+    (error) => {
+      assert.ok(error instanceof NightOwnerPreSubmitRefused);
+      assert.match(String(error.cause), /selected UI owner changed/);
+      return true;
+    },
+  );
   assert.equal(calls.filter((call) => call === 'owner').length, ownerCalls + 1);
   selected = true;
   assert.equal((await switched.readActive())?.withdrawal, undefined);
@@ -559,6 +588,48 @@ async function connectedJourney(
 
 test('connected NIGHT host reopens the original journal through withdrawal, deposit and archive', async () => {
   await connectedJourney(network);
+});
+
+test('pre-submit refusal shows only the fixed fee stage and cleanup through nested causes', () => {
+  const worker = Object.assign(new Error('private wallet detail'), {
+    name: 'NightWithdrawalFeeWorkerError',
+    stage: 'balance',
+    cleanup: 'unknown',
+  });
+  const wrapped = new Error('private account detail', { cause: worker });
+  const refusal = new NightOwnerPreSubmitRefused(wrapped);
+  assert.match(refusal.message, /Fee preparation stopped at balance/);
+  assert.match(refusal.message, /reservation cleanup is unconfirmed/);
+  assert.doesNotMatch(refusal.message, /private wallet|private account/);
+  const forged = new NightOwnerPreSubmitRefused(
+    Object.assign(new Error('private wallet detail'), {
+      name: 'NightWithdrawalFeeWorkerError',
+      stage: 'private value',
+      cleanup: 'unknown',
+    }),
+  );
+  assert.doesNotMatch(forged.message, /private value|private wallet/);
+  const accessor = new Error('private top level');
+  Object.defineProperty(accessor, 'cause', {
+    get() {
+      throw new Error('getter-fired');
+    },
+  });
+  const accessorRefusal = new NightOwnerPreSubmitRefused(accessor);
+  assert.equal(accessorRefusal.name, 'NightOwnerPreSubmitRefused');
+  assert.doesNotMatch(accessorRefusal.message, /getter-fired|private top level/);
+  const proxyRefusal = new NightOwnerPreSubmitRefused(
+    new Proxy(
+      {},
+      {
+        getOwnPropertyDescriptor: () => {
+          throw new Error('proxy-fired');
+        },
+      },
+    ),
+  );
+  assert.equal(proxyRefusal.name, 'NightOwnerPreSubmitRefused');
+  assert.doesNotMatch(proxyRefusal.message, /proxy-fired/);
 });
 
 test('connected NIGHT host resumes only the reviewed original deposit after a name repoint', async () => {
@@ -583,6 +654,7 @@ test('pinned local candidate reopens the same two-leg original and rejects a non
   await connectedJourney(candidate, true, undefined, true);
   await connectedJourney(candidate, true, undefined, false, false, true);
   await connectedJourney(candidate, true, undefined, true, false, true);
+  await connectedJourney(candidate, true, undefined, false, false, false, true);
   await assert.rejects(
     () => connectedJourney({ ...candidate, indexerUrl: 'http://remote/api/v4/graphql' }, true),
     /Unsupported pinned NIGHT deposit request/,

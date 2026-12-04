@@ -42,6 +42,7 @@ export function createFundingBalanceReader(options: {
   let active: AbortController | undefined;
   const read = async (
     address: string,
+    optionsForRead: { readonly waitForInventory?: boolean } = {},
   ): Promise<{ night: string; fundedAsset: string } | undefined> => {
     active?.abort();
     const color = options.color();
@@ -54,9 +55,11 @@ export function createFundingBalanceReader(options: {
       if (!isCurrent()) return;
       const url = new URL(endpoint);
       url.searchParams.set('accountAddress', address);
-      // Inventory can temporarily be unknown immediately after a confirmed deposit.
+      // The funding wallet can take another indexer cycle after a confirmed deposit.
+      // Background reads on open/confirmation wait longer; explicit action reads stay short.
       // Only repeat this GET observation, never the transfer or its request ID.
-      for (let attempt = 0; attempt < 3; attempt++) {
+      const attempts = optionsForRead.waitForInventory ? 8 : 3;
+      for (let attempt = 0; attempt < attempts; attempt++) {
         options.state?.('checking');
         const body = (await fundingObservation(
           options.fetch,
@@ -84,7 +87,7 @@ export function createFundingBalanceReader(options: {
           fundedAsset: balances.fundedAsset,
         });
         const waiting = discovery.assets.some((asset) => asset.availability === 'unavailable');
-        if (!waiting || attempt === 2) {
+        if (!waiting || attempt === attempts - 1) {
           options.state?.(waiting ? 'unavailable' : 'ready');
           return { night: balances.night, fundedAsset: balances.fundedAsset };
         }

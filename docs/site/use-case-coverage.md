@@ -145,6 +145,13 @@ Named shielded receive was qualified on later local source.
 | Claim and reconcile a local name | Demo recovery form with a sponsor-prepared owner proof and durable original receipt | Native `undeployed` claim on signed `9a19757` covered lost-response recovery and alternate-credential refusal. [Signed `4a6c7642` evidence](../../examples/midnames-local/evidence/release-ledger9-page-two-originals-20261120.json) covers exact failure retirement and a successful retry in one persistent page profile. A [combined 0.36.1 run](../../examples/midnames-local/evidence/compact0361-real-connector-lost-response-20261124.json) created and activated a new ACC through the real browser connector, sent one reviewed paid claim, lost the sponsor response, reconciled its indexed original, then reloaded and reopened the same ACC without another dispatch. A separate canonical audit verified the finalized owner and contract target. | Isolated local `.night` registry and synthetic virtual PRF credential. The combined pass stayed in one browser process; physical provider consent, process-restart PRF continuity, online namespace and total-loss name continuity remain open. |
 | Resolve a name and open its ACC | Read-only Midnames lookup plus Open by address | A [connected 0.36.1 run](../../examples/midnames-local/evidence/compact0361-name-to-authorized-open-20261124.json) resolved a newly claimed name after reload, opened that exact ACC with its enrolled passkey, and independently audited the finalized binding and typed contract-call target. | Local two-step host flow and virtual PRF credential. The browser passed; its supervisor receipt is FAIL because its Node wrapper needed termination after Chrome closed. No automatic open-by-name action or online/physical-provider qualification. |
 
+A later [shared Ledger 9 two-browser receipt](../../examples/midnames-local/evidence/shared-ledger9-two-browser-named-night-20261204.json)
+adds one completed named NIGHT payment between independently registered and
+funded mock-passkey ACCs. After both original legs finalized, separate browser
+reopens observed source/recipient balances 10/10 → 9/11. Its local proof queue
+accepts the wallet SDK's tracing-header preflight. An older no-ID original in
+the recipient browser remains preserved and is outside that completed payment.
+
 These are mapped tests, not exhaustive coverage of every parameter, circuit,
 interleaving or provider. The 52 proof/66 pure circuit inventory does not imply
 52 fully supported typed/browser workflows.

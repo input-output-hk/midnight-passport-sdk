@@ -119,7 +119,11 @@ unavailable before an owner review. Its separately enabled named NIGHT form
 remains the supported local ACC-to-ACC route. The demo launcher starts the
 owned stack before its dedicated funding wallet and waits for both before
 declaring readiness. Early and transient funding
-reads can be retried without creating another deposit.
+reads can be retried without creating another deposit. After a confirmed
+deposit or account opening, the page waits through additional read-only
+inventory observations for a delayed funding-wallet indexer cycle; the
+confirmed ACC balance remains visible and the deposit stays disabled until
+current wallet availability is observed.
 The fast named NIGHT browser check uses two separate Chromium processes with
 independent mock passkeys and saved originals to catch cross-profile recovery
 leaks. A separate shared Ledger 9 run with two headless Chrome profiles and
@@ -289,6 +293,15 @@ refreshed its state from the chain. At one node-finalized block, the sender
 held 9 NIGHT units and the recipient held 5. The payment was not resent.
 Physical passkeys and online providers remain unqualified.
 
+A later [shared Ledger 9 two-browser run](../../examples/midnames-local/evidence/shared-ledger9-two-browser-named-night-20261204.json)
+used two independent mock-passkey Chrome profiles with activated, named and
+funded ACCs. A reviewed 1-unit send to the other profile's name finalized its
+withdrawal and deposit; separate reopened account reads showed 10/10 → 9/11.
+The Passport-owned proof queue now admits only local browser preflights with
+the wallet SDK's tracing headers. Pre-submit owner failures are archived only
+when the submission callback was never entered. One older no-ID outbound
+original in the recipient profile remains preserved for separate inspection.
+
 The later [fresh-process recovery run](../../examples/midnames-local/evidence/compact0361-connected-browser-night-recovery-20261123.json)
 interrupted the deposit proof after a new 1 NIGHT withdrawal had finalized.
 It reopened the same synthetic account and payment journal in another Chrome
@@ -427,8 +440,10 @@ at signed `46add31e` also verified exact sponsor retirement after a fee-only
 indexed claim failure, before the browser released that original. This does not
 qualify every failure shape or an online sponsor.
 **Check original
-claim** reconciles the stored transaction, local sponsor dispatch fence, and current registry owner and
-target. **Check registry status** verifies the open ACC and checks whether the
+claim** reconciles the stored transaction and local sponsor dispatch fence, then
+checks the registry owner, target and supported ACC at one node-finalized block
+when a node pin is configured. If that block or its contract state cannot be
+verified, the original stays unresolved. **Check registry status** verifies the open ACC and checks whether the
 name is registered. When a receipt already exists, the button reconciles the
 original claim. The loopback fixture offers **Review terms before send** for an
 original receipt already saved to the open credential. A lost response keeps the original receipt available across
@@ -545,7 +560,10 @@ it rechecks the named route at the finalized pre-submit point and commits the
 original withdrawal IDs before dispatch. A name refusal before entering the
 owner API can retire the unsubmitted intent into audit history. A durable
 owner-start marker keeps later no-ID outcomes blocked; a lost reply retains
-the original for lookup. A source
+the original for lookup. The connected local host now archives only a settled
+owner call that failed before its durable callback, keeping the refusal in
+history and requiring fresh review for another payment. Another tab cannot
+archive the in-flight owner call. A source
 helper binds the selected JubJub ACC to the reviewed NIGHT amount and bridge.
 The opt-in local demo now wires that helper, the bridge/finality adapter and
 send control. Native browser qualification remains open.

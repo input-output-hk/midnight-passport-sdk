@@ -272,6 +272,15 @@ loopback proof queue on 16320, then stops both on exit. The queue limits wallet
 balancing and ACC circuit proofs together to two in-flight requests. Ctrl-C
 drains only its demo services and stops only fallback containers that this
 invocation started. Receipts, browser state, and Docker volumes are retained.
+If the macOS `tsx` loader stalls during the read-only profile check or claim
+host startup, run the launcher with `PASSPORT_NODE_SOURCE_LOADER=1`. This
+selects the repository's pinned Node source loader for those checks and both
+claim lanes, plus the optional funding wallet, while keeping the same chain and
+registry verification.
+`PASSPORT_VITE_WASI=1` separately selects Vite's WASI binding for the browser
+page when needed. A startup interrupt drains only recorded demo children and
+the owned prover; a child whose shutdown cannot be confirmed retains the
+launcher lock for exact reconciliation.
 
 ### Provisional ACC local demo profile
 
@@ -292,6 +301,9 @@ and API v4 indexer remain attached to the shared stack. The claim sponsor and
 browser owner-proof relay check the selected pinned URL at startup. The ACC
 sponsor also checks that its internal
 proof URL matches the advertised sidecar URL before accepting an account.
+The queue answers browser proof preflights only for the local Vite origin and
+the wallet SDK's `content-type`, `b3` and `traceparent` headers. Preflights do
+not consume a proof slot; binary POST bodies still pass through unchanged.
 The owned sidecar defaults to eight proof workers because an ACC deployment
 wave can exhaust a smaller proof queue. The candidate ACC sponsor also limits
 each transaction to two concurrent circuit requests and retries only a proof
@@ -319,6 +331,17 @@ shows one candidate ACC created in the Passport page and a same-profile paid
 The creation, claim and post-fix readback used separate signed heads. The final
 head rejects an unowned prover listener and reopens the confirmed name, but a
 single-head combined journey and named NIGHT send in that profile remain open.
+
+A later [two-browser shared-chain run](evidence/shared-two-browser-demo-20261204.json)
+created two candidate ACCs with independent mock passkeys, registered two names
+through separate claim lanes, reconciled a deliberately dropped first dispatch
+response without a duplicate claim, and credited 10 NIGHT units to each ACC.
+It also funded one browser wallet and canonically registered its NIGHT output
+for DUST generation. The final named-payment attempt retained an owner-start
+original without a withdrawal ID; both ACC balances remained 10. Preserve that
+browser original. This run qualifies the two-user name and funding path, but
+does not qualify the full named NIGHT send. The private browser profiles and
+operator receipts remain outside the repository.
 
 An existing live profile supplies the standalone registry address and chain
 anchor; its previously registered name is not used as a candidate ACC pin.
@@ -463,6 +486,57 @@ finality. It qualifies this local router and mock-passkey profile only. Other
 hosts and online deployments need a coordinator shared by all writers. The
 [earlier native receipt](evidence/registry-turn-two-browser-native-20261203.json)
 remains retained with its original source pin.
+The [shared-chain named-payment receipt](evidence/shared-ledger9-two-browser-named-night-20261204.json)
+continues those two browser profiles after separate ACC funding. The sender's
+built-in wallet received NIGHT and registered DUST. One reviewed 1-unit payment
+to the other browser's registered name finalized both original legs; fresh
+independent browser reads observed ACC balances 10/10 → 9/11. Earlier owner
+attempts that failed before the durable submission callback were archived as
+pre-submit refusals. An older no-ID original in the recipient browser remains
+preserved for separate reconciliation. This run covers the shared local Ledger 9
+candidate with development mock passkeys, not physical or online providers.
+
+For a repeatable post-funding payment gate, first finish the two-browser name
+runner above and fund both ACCs through their separate browser profiles. Fund
+the sender's built-in wallet with the guarded local helper below while the
+Passport demo is stopped, then restart the same demo and enable DUST generation
+in that sender profile. With both ACC balances readable and positive DUST, run:
+
+```sh
+PASSPORT_MIDNAMES_TWO_BROWSER_PAYMENT_NATIVE=1 nix develop -c \
+  pnpm --filter passport-dapp run test:two-browser-payment-native \
+  /absolute/private/existing-two-browser-receipt-directory --send run-20261204b
+```
+
+The gate requires a clean committed source tree and an existing two-browser
+registration receipt. It records source commit/tree, both starting balances and
+a conservative click intent before the browser action. It retains the original
+transaction IDs after finality and reopens each
+independent mock-passkey Chrome profile and checks the resulting balances,
+sender journal, the recipient's unchanged active originals, and both
+transactions against the canonical finalized node. An exclusive private run
+lock prevents another process or a different run ID from sending concurrently.
+It never funds an ACC, a browser wallet, or DUST automatically. If the run
+stops, keep its lock and original; do not invoke `--send` again or choose a new
+run ID to bypass it. A completed receipt releases the run lock and permits
+`--verify run-20261204b` for a read-only reopen without rewriting that receipt.
+Choose a new run ID only for a separately reviewed payment after every earlier
+run is complete. An absent browser journal does not prove that earlier site
+data was never lost. This local candidate gate does not qualify physical or
+online providers.
+
+To qualify the **between-leg recovery** on those same funded profiles, choose
+a fresh run ID and replace `--send` with `--send-interrupted`. The browser gate
+waits until the original withdrawal has a canonical finalized block, then
+blocks the sender browser's subsequent loopback proof POSTs while its deposit
+is unfenced. It records the still-unfenced deposit, checks that the recipient ACC has
+not been credited, closes the sender process, and reopens that profile to
+resume **only the saved withdrawal's deposit**. It verifies both final
+transaction IDs and balances after recovery. If interception, finality, or
+recovery cannot be proved, it retains the run lock and original receipt for
+manual reconciliation; do not start another send under a new run ID. A
+completed recovery run supports the same read-only `--verify <run-id>` command.
+
 For a **new** account/name on the same chain, select a new, explicit
 `--claim-journal-id` when starting the demo. The launcher retains the earlier
 journal and uses a separate private directory under `--state-dir`; restart with
@@ -577,7 +651,8 @@ wallet:
 
 ```sh
 nix develop -c pnpm --filter passport-dapp exec node \
-  --experimental-import-meta-resolve --import tsx \
+  --experimental-import-meta-resolve --experimental-transform-types \
+  --experimental-loader ../../scripts/passport-source-loader.mjs \
   ../../scripts/midnames-browser-wallet-fund.mjs \
   "$HOME/.local/share/midnight-passport/local-demo" \
   /absolute/path/to/prepared/acc/contract \
@@ -587,12 +662,20 @@ nix develop -c pnpm --filter passport-dapp exec node \
 Replace the example address with the exact displayed synthetic wallet address.
 The command attaches to the existing Ledger 9 node, API v4 indexer and prover,
 checks the candidate registry's chain anchor and holds the shared genesis
-sponsor lease. It sends fixed outputs of `100000000` and `1000000000000` NIGHT
+sponsor lease. It sends fixed outputs of `100000000` and `100000000000` NIGHT
 smallest units to that one wallet, records the finalized transaction bytes and
 identifiers in private files, and waits for canonical success. One recipient
 address has one receipt name; even a completed transfer cannot be sent again by
 rerunning the command. An uncertain transfer retains its original receipt and
 lease for reconciliation. The script never starts or stops the shared stack.
+If proving fails before a transaction is prepared, the private receipt records
+`pre-submit-refused` and releases the sponsor lease. After checking that receipt
+and confirming there are no prepared bytes, rerun the same command with
+`--retry-pre-submit`; it requires the exact same recipient and amounts, retains
+the previous refusal, and still cannot retry a fenced or submitted transfer.
+For the earlier 10,000 NIGHT helper plan, an exact `Insufficient funds`
+pre-submit refusal may retry the same recipient with the current 1,000 NIGHT
+plan. The prior amounts and refusal remain in the receipt history.
 
 Restart the same Passport demo, reconnect that wallet, choose **Enable DUST
 generation**, and wait for a positive DUST balance before sending by name.

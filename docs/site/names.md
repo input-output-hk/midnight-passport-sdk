@@ -891,6 +891,15 @@ wait for the DUST balance to become positive. The browser saves the registration
 transaction identity before dispatch and retains an uncertain original for
 reconciliation. The fee-only service sponsor refuses value-bearing offers.
 
+Before a named withdrawal is submitted, the device wallet balances and signs
+its DUST fee recipe. A worker failure now reports a fixed preparation stage and
+whether its reservation was explicitly reverted; arbitrary wallet exception
+text stays inside the worker. A balance call may have reserved DUST before
+rejecting without returning a recipe, so cleanup is **unknown** in that case.
+This diagnostic does not establish that an older owner attempt was never
+submitted. Only the current same-journal owner call's pre-submission callback
+boundary can prove a local refusal; otherwise keep the original fenced.
+
 The standalone Node fixture implements the named **NIGHT** route for
 `acc-s3r1.1` on `undeployed`. It requires an activated contract target and
 shows the source, network, recipient, bridge wallet, amount and both

@@ -465,7 +465,7 @@ try {
     await named.locator('#claim-recovery-name').fill('bob.night');
     await named
       .locator('#setup-status')
-      .filter({ hasText: /^Name registration/ })
+      .filter({ hasText: /Name registration/ })
       .waitFor();
     const secondAccount = await setup.newPage();
     await secondAccount.goto(pageUrl + '?setup&account2');

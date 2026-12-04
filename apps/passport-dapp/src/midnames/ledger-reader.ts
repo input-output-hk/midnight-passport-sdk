@@ -64,6 +64,16 @@ type LedgerReads = MidnamesReads & {
     name: string,
     profile: Readonly<MidnamesProfile>,
   ): Promise<{ readonly ownerCommitment: string; readonly target: DomainTarget } | undefined>;
+  readClaimAt(
+    name: string,
+    profile: Readonly<MidnamesProfile>,
+    block: MidnamesIndexerBlock,
+  ): Promise<{ readonly ownerCommitment: string; readonly target: DomainTarget } | undefined>;
+  isSupportedAccountAt(
+    address: string,
+    requestedNetwork: string,
+    block: MidnamesIndexerBlock,
+  ): Promise<boolean>;
 };
 
 function readDomainTarget(domain: DomainRecord): DomainTarget {
@@ -75,6 +85,39 @@ function readDomainTarget(domain: DomainRecord): DomainTarget {
   } catch {
     throw new PassportNameError('InvalidRecord');
   }
+}
+
+function claimFromDomain(
+  domain: (DomainRecord & { readonly owner_public_key: Uint8Array }) | undefined,
+) {
+  if (domain === undefined) return undefined;
+  if (domain.owner_public_key.length !== 32) throw new PassportNameError('InvalidRecord');
+  return { ownerCommitment: hex(domain.owner_public_key), target: readDomainTarget(domain) };
+}
+
+function atBlock(provider: RegistryProvider, selected: MidnamesIndexerBlock): RegistryProvider {
+  return {
+    ...provider,
+    queryContractState: (address) =>
+      provider.queryContractState(address, { type: 'blockHash', blockHash: selected.hash }),
+  };
+}
+
+async function claimAt(
+  provider: RegistryProvider,
+  readDomain: (
+    name: string,
+    profile: Readonly<MidnamesProfile>,
+    source: RegistryProvider,
+    selected: MidnamesIndexerBlock,
+  ) => Promise<(DomainRecord & { readonly owner_public_key: Uint8Array }) | undefined>,
+  name: string,
+  profile: Readonly<MidnamesProfile>,
+  block: MidnamesIndexerBlock,
+  verifyFinalizedBlock?: (block: MidnamesIndexerBlock) => Promise<void>,
+) {
+  const selected = await selectFinalizedBlock(block, verifyFinalizedBlock);
+  return claimFromDomain(await readDomain(name, profile, atBlock(provider, selected), selected));
 }
 
 const hex = (value: Uint8Array): string =>
@@ -247,12 +290,13 @@ export function createMidnamesLedgerReads(
     if (!registry.data.id_to_data.member(id)) throw new PassportNameError('InvalidRecord');
     return registry.data.id_to_data.lookup(id);
   };
-  const readClaim = async (name: string, profile: Readonly<MidnamesProfile>) => {
-    const domain = await readDomain(name, profile);
-    if (domain === undefined) return undefined;
-    if (domain.owner_public_key.length !== 32) throw new PassportNameError('InvalidRecord');
-    return { ownerCommitment: hex(domain.owner_public_key), target: readDomainTarget(domain) };
-  };
+  const readClaim = async (name: string, profile: Readonly<MidnamesProfile>) =>
+    claimFromDomain(await readDomain(name, profile));
+  const readClaimAt = (
+    name: string,
+    profile: Readonly<MidnamesProfile>,
+    block: MidnamesIndexerBlock,
+  ) => claimAt(provider, readDomain, name, profile, block, verifyFinalizedBlock);
   const supportedAccount = async (
     address: string,
     requestedNetwork: string,
@@ -292,11 +336,7 @@ export function createMidnamesLedgerReads(
   ) => {
     if (profile.networkId !== networkId) throw new PassportNameError('InvalidQuery');
     const selected = await selectFinalizedBlock(block, verifyFinalizedBlock);
-    const source: RegistryProvider = {
-      ...provider,
-      queryContractState: (address) =>
-        provider.queryContractState(address, { type: 'blockHash', blockHash: selected.hash }),
-    };
+    const source = atBlock(provider, selected);
     const domain = await readDomain(name, profile, source, selected);
     if (domain === undefined) return undefined;
     const target = readDomainTarget(domain);
@@ -319,6 +359,18 @@ export function createMidnamesLedgerReads(
       selectFinalizedBlock(await provider.queryBlock(), verifyFinalizedBlock),
     readSupportedTargetAt,
     readClaim,
+    readClaimAt,
+    async isSupportedAccountAt(address, requestedNetwork, block) {
+      const selected = await selectFinalizedBlock(block, verifyFinalizedBlock);
+      return (
+        (await supportedAccount(
+          address,
+          requestedNetwork,
+          atBlock(provider, selected),
+          selected,
+        )) !== undefined
+      );
+    },
     async hasDomain(name, profile) {
       return (await readDomain(name, profile)) !== undefined;
     },

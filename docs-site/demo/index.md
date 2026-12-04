@@ -39,6 +39,12 @@ The launcher starts the owned stack and page, then waits for funding health
 before declaring the demo ready. An early read or temporary backend outage
 returns a retryable `503` for an ACC funding read;
 **Refresh availability** can read again without submitting another deposit.
+After account opening or a confirmed deposit, the source demo keeps checking
+current wallet availability with bounded GET reads while the funding wallet
+catches up. It shows the confirmed ACC balance but leaves another deposit
+disabled until a synchronized inventory observation arrives. An explicit
+refresh or withdrawal read uses a shorter bound. These checks never resend
+the previous deposit or replace an uncertain request ID.
 In the current source preview, **Fund Passport account** saves one request ID
 before the funding wallet starts its proof. The page checks that original's
 durable status while the deposit runs. After a reload or an unavailable asset
@@ -103,6 +109,17 @@ sponsor lease. It records one bounded original transfer for that exact wallet;
 it is not an automatic faucet. The candidate page hides ordinary wallet-address
 withdrawal because its funding backend refuses those value calls. Its separately
 enabled named NIGHT route uses a reviewed withdrawal and ACC deposit.
+During the withdrawal's fee preparation, the device wallet may reserve DUST
+before it submits any ACC transaction. A returned worker failure identifies a
+fixed preparation stage and whether that reservation was explicitly reverted;
+if balancing failed before returning a recipe, cleanup is **unknown**. A worker
+timeout or disconnect may provide no stage at all. Check the wallet fee state
+before another payment. Only a refusal proven before the current owner call's
+durable submission callback releases that browser intent; an older no-ID
+original or any uncertain dispatch stays fenced for reconciliation.
+For a proven current-call refusal, the page displays the fixed fee stage and
+cleanup status when the worker supplied them. It never displays the wallet's
+underlying exception text.
 
 An optional [Preprod indexer proxy](https://github.com/input-output-hk/midnight-passport-sdk/blob/b40e6eec307f9a83c6ba226f17fb647759fc9095/examples/midnames-online/README.md)
 keeps a Blockfrost token on the host for read-only online profiles. It does not

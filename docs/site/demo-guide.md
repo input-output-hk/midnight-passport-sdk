@@ -315,9 +315,12 @@ until a successful refresh, preserving the asset list and withdrawal choices.
 
 ### Repeat a deposit without reloading
 
-After confirmation, the source demo makes up to three GET observations when wallet
-availability is temporarily unknown, with one- and two-second pauses. Each read
-has a 45-second deadline including decoding. It never retries the deposit.
+After confirmation or account opening, the source demo makes up to eight GET
+observations when wallet availability is temporarily unknown, with pauses of
+one to seven seconds. This allows the funding wallet's next indexer cycle to
+complete while keeping the confirmed ACC balance visible. An explicit refresh
+or withdrawal read makes at most three observations. Each read has a 45-second
+deadline including decoding. None of these reads retries the deposit.
 Known insufficient stock is not polled; failed or malformed reads disable funding.
 
 Use **Deposit → Refresh availability** to check again after the bounded checks end

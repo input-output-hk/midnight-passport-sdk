@@ -61,6 +61,57 @@ test('one loopback queue bounds wallet and browser proof bursts without changing
   }
 });
 
+test('only the local browser can preflight binary proof requests without using an upstream slot', async () => {
+  let upstreamRequests = 0;
+  const prover = createServer((_request, response) => {
+    upstreamRequests++;
+    response.end('unexpected');
+  });
+  const upstreamPort = await listen(prover);
+  const proxy = createProofQueueProxy({ upstreamPort });
+  const port = await listen(proxy);
+  try {
+    /** @param {string} origin @param {string} [path] @param {string} [method] @param {string} [headers] */
+    const preflight = (origin, path = '/prove', method = 'POST', headers = 'content-type') =>
+      fetch(`http://127.0.0.1:${port}${path}`, {
+        method: 'OPTIONS',
+        headers: {
+          origin,
+          'access-control-request-method': method,
+          'access-control-request-headers': headers,
+        },
+      });
+    for (const origin of ['http://localhost:5173', 'http://127.0.0.1:5173']) {
+      for (const path of ['/prove', '/check']) {
+        const answer = await preflight(origin, path);
+        assert.equal(answer.status, 204);
+        assert.equal(answer.headers.get('access-control-allow-origin'), origin);
+        assert.equal(answer.headers.get('access-control-allow-methods'), 'POST');
+        assert.equal(
+          answer.headers.get('access-control-allow-headers'),
+          'content-type, b3, traceparent',
+        );
+      }
+    }
+    assert.equal(
+      (await preflight('http://localhost:5173', '/prove', 'POST', 'b3, content-type, traceparent'))
+        .status,
+      204,
+    );
+    assert.equal((await preflight('https://elsewhere.example')).status, 403);
+    assert.equal((await preflight('http://localhost:5173', '/prove', 'DELETE')).status, 403);
+    assert.equal(
+      (await preflight('http://localhost:5173', '/prove', 'POST', 'authorization')).status,
+      403,
+    );
+    assert.equal((await preflight('http://localhost:5173', '/unknown')).status, 404);
+    assert.equal(upstreamRequests, 0);
+  } finally {
+    await close(proxy);
+    await close(prover);
+  }
+});
+
 test('a disconnected browser holds its proof slot until the prover completes', async () => {
   let releaseFirst = () => {};
   const firstMayFinish = new Promise((resolve) => {

@@ -311,6 +311,40 @@ test('an owner-start marker survives reload and prevents retiring an uncertain n
   journal.close();
 });
 
+test('only the journal that entered the owner call can archive a proven pre-submit refusal', async () => {
+  const factory = new IDBFactory();
+  const first = await openBrowserNightSendJournal(factory, scope);
+  const second = await openBrowserNightSendJournal(factory, scope);
+  await first.createIntent(intent);
+  await assert.rejects(first.retirePreSubmitRefused(intent), /journal that started/);
+  await first.markOwnerStarted(intent);
+  await assert.rejects(second.retirePreSubmitRefused(intent), /journal that started/);
+  await assert.rejects(
+    first.retirePreSubmitRefused({ ...intent, amount: '5' }),
+    /journal that started/,
+  );
+  assert.ok((await second.readActive())?.ownerStartedAt);
+  assert.equal(await second.readRefused(intent.requestId), undefined);
+  await first.retirePreSubmitRefused(intent);
+  assert.equal(await second.readActive(), undefined);
+  assert.equal((await second.readRefused(intent.requestId))?.reason, 'pre-submit-refused');
+  await assert.rejects(first.createIntent(intent), /already archived/);
+  first.close();
+  second.close();
+});
+
+test('a started owner attempt with a fenced withdrawal cannot be archived as pre-submit', async () => {
+  const factory = new IDBFactory();
+  const journal = await openBrowserNightSendJournal(factory, scope);
+  await journal.createIntent(intent);
+  await journal.markOwnerStarted(intent);
+  await journal.fenceLeg('withdraw', withdrawal);
+  await assert.rejects(journal.retirePreSubmitRefused(intent), /pre-submission/);
+  assert.deepEqual(await journal.readLeg('withdraw'), withdrawal);
+  assert.equal(await journal.readRefused(intent.requestId), undefined);
+  journal.close();
+});
+
 test('completed original is archived without losing its IDs; a new request can then start', async () => {
   const factory = new IDBFactory();
   const journal = await openBrowserNightSendJournal(factory, scope);

@@ -37,6 +37,18 @@ The launcher verifies a finalized `.night` claim and activated ACC before
 enabling the external resolver and named NIGHT control. A fresh chain needs
 ACC creation, registry bootstrap, and name claim first; opening the page does
 not fund a new sender or submit a payment.
+After a confirmed demo deposit or account opening, the Deposit page waits for
+the funding wallet's next synchronized inventory observation using GET reads.
+It keeps the confirmed ACC balance visible and does not send another deposit
+while availability is unknown. Explicit refresh and withdrawal reads have a
+shorter bound.
+When the Passport-owned proof queue fronts a dedicated release prover, it
+answers the local browser wallet's `/prove` and `/check` preflights for the
+wallet SDK tracing headers without taking a proof slot. The
+[two-browser shared-chain receipt](../examples/midnames-local/evidence/shared-ledger9-two-browser-named-night-20261204.json)
+records a reviewed named NIGHT send after both accounts were funded and named.
+The run used development mock passkeys; an older uncertain original in the
+recipient profile remains retained for separate reconciliation.
 An isolated Ledger 9 acceptance run at signed `46add31e` exercised the actual
 Passport name form with a virtual credential, sponsor quote, owner proof,
 reviewed send, lost response and same-profile recovery. Its ACC login connector
@@ -1034,6 +1046,11 @@ attaches to the shared node and API v4 indexer and
 stops only its recorded prover container on exit. This avoids an occupied
 shared proof queue; it does not recover an ACC deployment wave whose result is
 already uncertain ([#391](https://github.com/input-output-hk/midnight-passport-sdk/issues/391)).
+When moving the demo to a different worktree with the same private state, the
+launcher may restart the exact stopped prover only after its recorded container
+IDs match and both worktrees' Compose templates have identical bytes. A running
+prover, missing old template, or changed template still refuses; do not edit the
+private marker to bypass that check.
 When `/v1/deploy` receives an explicit proof-server capacity refusal, its
 public job reports `MutationUnsettled` and the page asks the owner to retain
 the original passkey and site data. A generic deploy failure still has its
@@ -1060,6 +1077,11 @@ before the service or page listens, set `PASSPORT_NODE_SOURCE_LOADER=1` and
 TypeScript transformer with the repository's source-specifier loader; the second
 selects Rolldown WASI only in Vite. Neither flag changes the wallet runtime,
 proof URL, shared-stack ownership, or sponsor lease checks.
+The source-loader flag also covers the Midnames launcher's read-only live-profile
+check, both claim hosts, the lane router and the optional funding service.
+An interrupt during their startup
+drains recorded children and the owned prover before releasing the launcher lock;
+an unconfirmed child shutdown retains that lock for exact reconciliation.
 Candidate mode does not start or reconcile the
 stable demo's separate Compact 0.35 compatibility prover on port 16320; its
 recorded container and the shared stack's volumes stay untouched.
@@ -1254,14 +1276,26 @@ ACC-signed name field or a cryptographic state proof.
 
 The selected account's original intent and each transaction ID stay in the
 browser journal. A pending withdrawal or deposit is displayed under the same
-control and resumes only those original legs. An owner attempt with no saved
-withdrawal ID blocks automatic retry; inspect Audit and chain state before
-another send. Preserve this site's data. A connected local Ledger 9 browser run
+control and resumes only those original legs. If the selected owner call settles
+before the pinned adapter's durable submission callback, the app archives that
+exact pre-submit refusal and allows a new payment after fresh review. Another
+tab cannot archive the in-flight call. An owner attempt with no saved withdrawal
+ID and no such proven refusal blocks automatic retry; inspect Audit and chain
+state before another send. Preserve this site's data. A connected local Ledger 9 browser run
 finalized one original 4-unit named payment and recovered its withdrawal and
 deposit IDs after reload without a second dispatch. It used a local mock JubJub
 credential and a funded device wallet. Real passkey/provider and online profiles
 remain unqualified. The configured indexer is trusted for
 transaction inclusion; the finalized block check does not prove inclusion.
+
+For fee preparation failures, the device wallet reports only a fixed stage and
+whether its DUST reservation was explicitly reverted. A balance call that fails
+without returning a recipe has **unknown** cleanup, and a worker timeout or
+disconnect may return no stage. Inspect or reconnect that wallet before another
+payment. This fee diagnostic does not retroactively release a no-ID original;
+only the current journal's proven pre-submission refusal can do that.
+The proven refusal status shows the fixed fee stage and cleanup result when
+available, without projecting the wallet's underlying exception text.
 
 An [isolated post-withdrawal repoint recovery](../examples/midnames-local/evidence/compact0361-native-postwithdraw-repoint-recovery-20261123.json)
 at signed source `a215ba3` finalized one withdrawal, repointed the name to a
@@ -1303,6 +1337,10 @@ The shared Ledger 9 demo launcher pins the observed transaction protocol
 0.36.1 chain also uses `2001100`. The values identify transaction
 formats, not GraphQL API revisions. A missing or unsupported pin disables the
 claim profile instead of misclassifying a finalized original as unavailable.
+Receipt reconciliation reads the registry owner and target, and the target ACC,
+at one selected finalized block. With a configured node pin, it verifies the
+block and both contract states against the node before reporting registration;
+an unavailable check leaves the original unresolved.
 Resolver-only standalone configurations can omit the pin; they keep name
 lookup and named sends but expose no claim recovery panel.
 

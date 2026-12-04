@@ -647,10 +647,39 @@ test('installed Midnames v2.1 reads its generated registry over the Ledger 9 ind
     blocked.readSupportedTarget('alice.night', profile),
     /node finality unavailable/,
   );
+  await assert.rejects(
+    blocked.readClaimAt('alice.night', profile, { hash: blockHash, height: 100 }),
+    /node finality unavailable/,
+  );
+  await assert.rejects(
+    blocked.isSupportedAccountAt(target, 'undeployed', { hash: blockHash, height: 100 }),
+    /node finality unavailable/,
+  );
   assert.deepEqual(offsets, [], 'Do not read registry or ACC bytes before the node block check.');
   const atomic = createMidnamesLedgerReads(pinnedProvider, 'undeployed', 'acc-s3r1.1');
   assert.deepEqual(await atomic.readFinalizedBlock(), { hash: blockHash, height: 100 });
   const selectedReads = blockReads;
+  assert.deepEqual(
+    await atomic.readClaimAt('alice.night', profile, { hash: blockHash, height: 100 }),
+    {
+      ownerCommitment: expectedOwner,
+      target: { kind: 'contract', address: target },
+    },
+  );
+  assert.equal(
+    await atomic.readClaimAt('missing.night', profile, { hash: blockHash, height: 100 }),
+    undefined,
+  );
+  assert.equal(
+    await atomic.isSupportedAccountAt(target, 'undeployed', { hash: blockHash, height: 100 }),
+    false,
+  );
+  assert.deepEqual(offsets, [
+    { address: profile.registryAddress, offset: { type: 'blockHash', blockHash } },
+    { address: profile.registryAddress, offset: { type: 'blockHash', blockHash } },
+    { address: target, offset: { type: 'blockHash', blockHash } },
+  ]);
+  offsets.length = 0;
   await assert.rejects(
     atomic.readSupportedTargetAt('alice.night', profile, { hash: blockHash, height: 100 }),
     { code: 'InvalidRecord' },
@@ -721,6 +750,14 @@ test('installed Midnames v2.1 reads its generated registry over the Ledger 9 ind
   assert.deepEqual(checked, [profile.registryAddress, target]);
   accountObserved = false;
   offsets.length = 0;
+  await assert.rejects(
+    atomic.readClaimAt('alice.night', profile, { hash: '0x' + blockHash, height: 100 }),
+    { code: 'Unavailable' },
+  );
+  await assert.rejects(
+    atomic.isSupportedAccountAt(target, 'undeployed', { hash: '0x' + blockHash, height: 100 }),
+    { code: 'Unavailable' },
+  );
   await assert.rejects(
     atomic.readSupportedTargetAt('alice.night', profile, { hash: '0x' + blockHash, height: 100 }),
     { code: 'Unavailable' },
