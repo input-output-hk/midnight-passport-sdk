@@ -654,6 +654,25 @@ without sending again. The local synthetic profile and interruption point are
 recorded in the redacted receipt; online and physical-provider recovery remain
 unqualified.
 
+For a no-submit check on the two retained local browser profiles, use a fresh
+private receipt path. The test reopens both mock-passkey ACCs, attempts an absent
+recipient and an amount above the live sender balance, and requires both to
+refuse before owner review, proof, or transaction submission. It compares the
+complete browser payment journal before and after each refusal, then reopens
+the recipient to check both displayed balances. It never approves or sends a
+payment. Keep both Chrome profiles closed in other processes while it runs:
+
+```sh
+PASSPORT_MIDNAMES_TWO_BROWSER_REFUSALS_NATIVE=1 nix develop -c \
+  pnpm --filter passport-dapp run test:two-browser-refusals-native \
+  /absolute/private/existing-two-browser-receipt-directory \
+  /absolute/private/new-refusal-receipt.json
+```
+
+This verifies the connected local UI and retained journal for those two
+preflight cases. Unsupported asset and target classes, on-chain name repoint,
+physical passkeys, and online providers require their separate qualification.
+
 For a **new** account/name on the same chain, select a new, explicit
 `--claim-journal-id` when starting the demo. The launcher retains the earlier
 journal and uses a separate private directory under `--state-dir`; restart with
