@@ -8,7 +8,7 @@ import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from 'node
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { chromium } from 'playwright-core';
+import { nativeBrowserEngines, openNativeBrowserProfile } from './midnames-native-browser.mjs';
 import {
   claimIsolationLease,
   releaseIsolationLease,
@@ -31,6 +31,7 @@ assert.equal(
   'Native qualification requires a clean source tree.',
 );
 const registration = JSON.parse(readFileSync(join(output, 'two-browser-native.json'), 'utf8'));
+const browserEngines = nativeBrowserEngines(registration);
 assert.equal(registration.schemaVersion, 1);
 assert.match(registration.phase, /^both-registered(?:-after-retry)?$/);
 assert.equal(registration.accounts.length, 2);
@@ -62,9 +63,6 @@ const expectedConfig = {
   indexerWsUri: 'ws://127.0.0.1:8088/api/v4/graphql/ws',
   proofServerUri: 'http://127.0.0.1:16320',
 };
-const chrome =
-  process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ??
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const owner = { runId, pid: process.pid, project: 'passport-two-browser-funding', root: output };
 const receipt =
   mode === '--verify'
@@ -77,12 +75,14 @@ const receipt =
         runId,
         accounts: registration.accounts,
         names: registration.names,
+        browserEngines,
         phase: 'preflight',
         lanes: [],
       };
 assert.equal(receipt.sourceHead, head);
 assert.deepEqual(receipt.accounts, registration.accounts);
 assert.deepEqual(receipt.names, registration.names);
+assert.deepEqual(receipt.browserEngines ?? ['chromium', 'chromium'], browserEngines);
 assert.equal(receipt.runId, runId);
 
 function save() {
@@ -190,10 +190,7 @@ async function environment() {
 }
 
 async function open(index) {
-  const context = await chromium.launchPersistentContext(join(output, `chrome-${index + 1}`), {
-    executablePath: chrome,
-    headless: true,
-  });
+  const context = await openNativeBrowserProfile(output, index, browserEngines);
   try {
     const page = await context.newPage();
     await page.goto(`${origin}/?mockPasskey`, { waitUntil: 'domcontentloaded' });

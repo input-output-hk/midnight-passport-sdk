@@ -15,7 +15,7 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { chromium } from 'playwright-core';
+import { nativeBrowserEngines, openNativeBrowserProfile } from './midnames-native-browser.mjs';
 
 assert.equal(process.env.PASSPORT_MIDNAMES_TWO_BROWSER_REFUSALS_NATIVE, '1');
 const profileRoot = resolve(process.argv[2] ?? '');
@@ -37,6 +37,7 @@ assert.equal(
   'Native qualification requires a clean source tree.',
 );
 const registration = JSON.parse(readFileSync(join(profileRoot, 'two-browser-native.json'), 'utf8'));
+const browserEngines = nativeBrowserEngines(registration);
 assert.equal(registration.schemaVersion, 1);
 assert.match(registration.phase, /^both-registered(?:-after-retry)?$/);
 assert.equal(registration.accounts.length, 2);
@@ -45,16 +46,13 @@ for (const address of registration.accounts) assert.match(address, /^[a-f0-9]{64
 for (const name of registration.names) assert.match(name, /^e2e381[ab]-[0-9a-f]{10}\.night$/);
 assert.notEqual(registration.accounts[0], registration.accounts[1]);
 assert.notEqual(registration.names[0], registration.names[1]);
-const chrome =
-  process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ??
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const receipt = {
   schemaVersion: 1,
   scope: 'shared-ledger9-two-browser-no-submit-named-night-refusals',
   sourceHead: head,
   sourceTree: tree,
   networkId: 'undeployed',
-  profile: 'two retained independent mock-passkey Chrome profiles',
+  profile: `two retained independent mock-passkey ${browserEngines.join(' / ')} profiles`,
   phase: 'preflight',
   cases: [],
 };
@@ -70,10 +68,7 @@ function save() {
 }
 
 async function open(index) {
-  const context = await chromium.launchPersistentContext(join(profileRoot, `chrome-${index + 1}`), {
-    executablePath: chrome,
-    headless: true,
-  });
+  const context = await openNativeBrowserProfile(profileRoot, index, browserEngines);
   try {
     const page = await context.newPage();
     const dialogs = [];

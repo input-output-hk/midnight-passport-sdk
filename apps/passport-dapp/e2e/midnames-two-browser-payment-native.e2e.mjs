@@ -17,7 +17,7 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { chromium } from 'playwright-core';
+import { nativeBrowserEngines, openNativeBrowserProfile } from './midnames-native-browser.mjs';
 import { finalizedUnfencedWithdrawal } from './midnames-payment-proof-gate.mjs';
 import {
   claimIsolationLease,
@@ -51,6 +51,7 @@ assert.equal(
   'Native qualification requires a clean source tree.',
 );
 const registration = JSON.parse(readFileSync(join(output, 'two-browser-native.json'), 'utf8'));
+const browserEngines = nativeBrowserEngines(registration);
 assert.equal(registration.schemaVersion, 1);
 assert.match(registration.phase, /^both-registered(?:-after-retry)?$/);
 assert.equal(registration.accounts.length, 2);
@@ -91,6 +92,7 @@ const receipt =
         networkId: 'undeployed',
         accounts: registration.accounts,
         names: registration.names,
+        browserEngines,
         amount: '1',
         scenario: interruptDeposit ? 'deposit-proof-interruption' : 'ordinary',
         clicks: 0,
@@ -100,6 +102,7 @@ assert.equal(receipt.sourceTree, tree);
 assert.equal(receipt.runId, runId);
 assert.deepEqual(receipt.accounts, registration.accounts);
 assert.deepEqual(receipt.names, registration.names);
+assert.deepEqual(receipt.browserEngines ?? ['chromium', 'chromium'], browserEngines);
 assert.equal(receipt.amount, '1');
 if (mode === '--verify') assert.equal(receipt.phase, 'completed');
 const lockOwner = {
@@ -128,9 +131,6 @@ if (sending) {
   saveIsolationReceipt(receiptPath, receipt);
 }
 const origin = 'http://localhost:5173';
-const chrome =
-  process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ??
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 /** A native runner may accept only the exact payment it is about to submit. */
 function reviewedPayment(message, balance) {
@@ -190,10 +190,7 @@ function reviewedOriginalDeposit(message, requestId, withdrawal) {
 }
 
 async function open(index) {
-  const context = await chromium.launchPersistentContext(join(output, 'chrome-' + (index + 1)), {
-    executablePath: chrome,
-    headless: true,
-  });
+  const context = await openNativeBrowserProfile(output, index, browserEngines);
   try {
     const page = await context.newPage();
     const dialogs = [];
