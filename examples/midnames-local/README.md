@@ -497,6 +497,13 @@ both owner commitments and ACC targets. Its successful browser run did not
 retain an HTTP trace; the earlier unsent browser proof probe checked public
 artifact GETs and absence of a private proof POST. Physical credentials and
 online providers remain outside this local result. The
+[later native lost-response run](evidence/shared-ledger9-browser-local-owner-proof-lostack-20261204.json)
+retained the paid browsers' HTTP trace: each fetched public proof parameters
+once by GET, neither called the retired private proof route, browser 2 waited
+for its registry turn, and both claims finalized after browser 1 lost its
+dispatch response. Each original was dispatched once; a read-only reopen
+after lane turnover sent neither again. The local scope and credential limits
+are the same. The
 [earlier native receipt](evidence/registry-turn-two-browser-native-20261203.json)
 remains retained with its original source pin.
 The [shared-chain named-payment receipt](evidence/shared-ledger9-two-browser-named-night-20261204.json)
@@ -2000,7 +2007,10 @@ new worker path. The [shared-chain two-browser paid claim](evidence/shared-ledge
 qualifies local browser preparation, dispatch and finalized binding at signed
 source `63c2615e`; its separate unsent browser proof probe observed only public
 artifact GETs and no private proof POST at signed `40cdd9fd`. Neither run
-qualifies a physical passkey or online owner proving.
+qualifies a physical passkey or online owner proving. A later
+[paid lost-response trace](evidence/shared-ledger9-browser-local-owner-proof-lostack-20261204.json)
+at signed `220b6290` observed public parameter GETs and no private proof
+request in both browsers, with one dispatch and a finalized claim per browser.
 The private `worker.json` records the original NIGHT split and DUST registration
 transaction identifiers as `dustSetup`. If the sponsor's DUST inputs do not
 appear within three minutes, the failure reports its last sync state and input

@@ -152,7 +152,12 @@ preparation, a 503 acknowledgement after fake dispatch processing, status,
 reload and proxy restart against fake sponsors. No claim is sent on chain by
 that test. A lost first quote response can release its lane after quote expiry
 only if the sponsor journal has no original; prepared or uncertain work remains
-reserved. Its funded two-browser native issuance gate remains open under #381.
+reserved. A [shared Ledger 9 native receipt](../../examples/midnames-local/evidence/shared-ledger9-browser-local-owner-proof-lostack-20261204.json)
+now covers two paid, browser-local owner proofs and claims, including one lost
+dispatch response, one dispatch per browser, read-only recovery after lane
+turnover, and node-finalized bindings to separate ACCs. This is a local
+mock-passkey result; physical passkeys and independent online writers remain
+open.
 
 Four workspace groups remain: **Passport account**, **Midnight wallet**, **Audit** and
 **Settings**. The header's **Midnight Passport home** link returns to login before an

@@ -85,8 +85,12 @@ one lane; reload, preparation, dispatch, and recovery stay on that lane. A lost
 first response releases the lane only after all quotes expire and the sponsor
 journal confirms no original began. This has synthetic process and two-Chrome
 cookie/restart tests. A funded
-two-browser native issuance and restart
-check are still required before presenting simultaneous claims as qualified.
+two-browser native run now registered two paid names to separate ACCs with
+one dispatch each after one browser lost its dispatch response. A fresh
+read-only reopen and node-finalized binding check passed; the
+[redacted receipt](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-browser-local-owner-proof-lostack-20261204.json)
+records the local mock-passkey scope. Independent online writers and physical
+passkeys remain unqualified.
 Do not clear either browser's site data or the sponsor journal.
 An expired quote with no prepared transaction or send fence can be retired by
 the local sponsor when you choose **Continue registration**. The sponsor archives

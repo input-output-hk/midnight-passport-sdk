@@ -496,6 +496,11 @@ at signed `63c2615e`. A separate unsent browser proof probe at signed `40cdd9fd`
 observed only public artifact GETs and no private proof POST; the paid run did
 not retain an HTTP trace. Earlier browser and chain receipts below used the
 loopback proof relay and cannot establish this newer on-device boundary.
+A [later paid lost-response run](../../examples/midnames-local/evidence/shared-ledger9-browser-local-owner-proof-lostack-20261204.json)
+on signed `220b6290` retained both browsers' request traces. Each fetched
+public proof parameters by GET, neither called the retired private proof route,
+and both names finalized with one dispatch per browser. The first browser
+reconciled its original after its dispatch response was deliberately lost.
 Physical passkeys and online owner proving remain unqualified.
 
 A subsequent [isolated headless Chromium check](../../examples/midnames-local/evidence/compact0361-browser-owner-proof-20261123.json) used the pinned 0.36.1 browser
