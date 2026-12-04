@@ -272,11 +272,14 @@ loopback proof queue on 16320, then stops both on exit. The queue limits wallet
 balancing and ACC circuit proofs together to two in-flight requests. Ctrl-C
 drains only its demo services and stops only fallback containers that this
 invocation started. Receipts, browser state, and Docker volumes are retained.
-If the macOS `tsx` loader stalls during the read-only profile check, run the
-launcher with `PASSPORT_NODE_SOURCE_LOADER=1`. This selects the repository's
-pinned Node source loader for the profile check and keeps the same chain and
-registry verification. `PASSPORT_VITE_WASI=1` separately selects Vite's WASI
-binding for the browser page when needed.
+If the macOS `tsx` loader stalls during the read-only profile check or claim
+host startup, run the launcher with `PASSPORT_NODE_SOURCE_LOADER=1`. This
+selects the repository's pinned Node source loader for those checks and both
+claim lanes while keeping the same chain and registry verification.
+`PASSPORT_VITE_WASI=1` separately selects Vite's WASI binding for the browser
+page when needed. A startup interrupt drains only recorded demo children and
+the owned prover; a child whose shutdown cannot be confirmed retains the
+launcher lock for exact reconciliation.
 
 ### Provisional ACC local demo profile
 

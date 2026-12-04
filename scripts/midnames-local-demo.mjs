@@ -609,8 +609,8 @@ function restoreClaimHostKeys(contractDir) {
   );
 }
 
-/** @param {DemoOptions} options @param {Claim|undefined} claim @param {NodeJS.ProcessEnv} env @param {number} [lane] */
-async function startClaimHost(options, claim, env, lane) {
+/** @param {DemoOptions} options @param {Claim|undefined} claim @param {NodeJS.ProcessEnv} env @param {() => boolean} interrupted @param {number} [lane] */
+async function startClaimHost(options, claim, env, interrupted, lane) {
   assert.ok(
     claim && options.preparedRegistry && options.contractDir,
     '--claim needs a verified profile, --prepared-registry and --contract-dir.',
@@ -631,8 +631,13 @@ async function startClaimHost(options, claim, env, lane) {
   privateState(journal);
   const args = [
     '--experimental-import-meta-resolve',
-    '--import',
-    'tsx',
+    ...(process.env.PASSPORT_NODE_SOURCE_LOADER === '1'
+      ? [
+          '--experimental-transform-types',
+          '--experimental-loader',
+          join(root, 'scripts/passport-source-loader.mjs'),
+        ]
+      : ['--import', 'tsx']),
     join(root, 'examples/midnames-local/claim-demo-host.mjs'),
     options.preparedRegistry,
     options.contractDir,
@@ -662,13 +667,20 @@ async function startClaimHost(options, claim, env, lane) {
   let output = '';
   try {
     await new Promise((done, reject) => {
+      let settled = false;
       const timer = setTimeout(
-        () => reject(new Error('Claim host did not become ready.')),
+        () => finish(new Error('Claim host did not become ready.')),
         360_000,
       );
+      const interruptTimer = setInterval(() => {
+        if (interrupted()) finish(new Error('Claim host startup interrupted.'));
+      }, 250);
       /** @param {Error|undefined} error */
       const finish = (error) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
+        clearInterval(interruptTimer);
         child.stdout?.off('data', onData);
         child.off('exit', onExit);
         child.off('error', finish);
@@ -709,12 +721,17 @@ async function startClaimHost(options, claim, env, lane) {
   return { child, ownerPort, sponsorPort };
 }
 
-/** @param {DemoOptions} options @param {Claim} claim @param {NodeJS.ProcessEnv} env */
-async function startClaimLaneProxy(options, claim, env) {
+/** @param {DemoOptions} options @param {Claim} claim @param {NodeJS.ProcessEnv} env @param {() => boolean} interrupted */
+async function startClaimLaneProxy(options, claim, env, interrupted) {
   await freePort(15193);
   const args = [
-    '--import',
-    'tsx',
+    ...(process.env.PASSPORT_NODE_SOURCE_LOADER === '1'
+      ? [
+          '--experimental-transform-types',
+          '--experimental-loader',
+          join(root, 'scripts/passport-source-loader.mjs'),
+        ]
+      : ['--import', 'tsx']),
     join(root, 'examples/midnames-local/claim-lane-proxy-main.mjs'),
     options.stateDir,
     claim.registryAddress,
@@ -728,10 +745,14 @@ async function startClaimLaneProxy(options, claim, env) {
   });
   try {
     await new Promise((done, reject) => {
+      let settled = false;
       const timer = setTimeout(
-        () => reject(new Error('Claim lane proxy did not become ready.')),
+        () => finish(new Error('Claim lane proxy did not become ready.')),
         20_000,
       );
+      const interruptTimer = setInterval(() => {
+        if (interrupted()) finish(new Error('Claim lane proxy startup interrupted.'));
+      }, 250);
       let output = '';
       /** @param {Buffer} chunk */
       const ready = (chunk) => {
@@ -745,7 +766,10 @@ async function startClaimLaneProxy(options, claim, env) {
         finish(new Error(`Claim lane proxy exited before readiness (${code}).`));
       /** @param {Error|undefined} [error] */
       const finish = (error) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
+        clearInterval(interruptTimer);
         child.stdout?.off('data', ready);
         child.off('exit', exited);
         child.off('error', finish);
@@ -771,8 +795,8 @@ async function startClaimLaneProxy(options, claim, env) {
   return { child, ownerPort: 15193, sponsorPort: 15193 };
 }
 
-/** @param {string} stateDir @param {'compat'|'release'} kind */
-async function ownedProver(stateDir, kind) {
+/** @param {string} stateDir @param {'compat'|'release'} kind @param {() => boolean} interrupted */
+async function ownedProver(stateDir, kind, interrupted) {
   // Both pin types sit behind the same owned two-slot loopback queue, so the
   // wallet's balancing proofs cannot bypass the ACC circuit admission limit.
   const port = 16321;
@@ -829,6 +853,7 @@ async function ownedProver(stateDir, kind) {
     assert.equal(container.State.Running, true);
     recordContainers(marker, project, containerIds, sourceTemplate);
     for (let attempt = 0; attempt < 30; attempt++) {
+      if (interrupted()) throw new Error('Owned prover startup interrupted.');
       try {
         const response = await fetch(url, { signal: AbortSignal.timeout(4_000) });
         if (response.ok && (await response.text()) === version)
@@ -854,8 +879,8 @@ async function ownedProver(stateDir, kind) {
 }
 
 /** The candidate wallet and browser use one bounded loopback proof queue. */
-/** @param {'9.0.2'|'9.0.0-rc.8'} expectedVersion */
-async function startProofQueueProxy(expectedVersion) {
+/** @param {'9.0.2'|'9.0.0-rc.8'} expectedVersion @param {() => boolean} interrupted */
+async function startProofQueueProxy(expectedVersion, interrupted) {
   await freePort(16320);
   const child = spawn('node', [join(root, 'scripts/proof-queue-proxy.mjs')], {
     cwd: root,
@@ -868,6 +893,7 @@ async function startProofQueueProxy(expectedVersion) {
   });
   try {
     for (let attempt = 0; attempt < 30; attempt++) {
+      if (interrupted()) throw new Error('Owned proof queue startup interrupted.');
       if (child.exitCode !== null || child.signalCode !== null)
         throw new Error('Owned proof queue exited before readiness.');
       try {
@@ -897,17 +923,20 @@ async function startProofQueueProxy(expectedVersion) {
 /** @param {DemoOptions} options @param {Claim|undefined} claim */
 async function demo(options, claim) {
   privateState(options.stateDir);
-  if (options.claim) {
-    assert.ok(options.contractDir);
-    restoreClaimHostKeys(options.contractDir);
-  }
-  // Candidate claims can use the attached release prover or an explicitly
-  // owned release sidecar. Neither path manages the shared node or indexer.
-  const prover = options.candidateAssets
-    ? options.dedicatedReleaseProver
-      ? await ownedProver(options.stateDir, 'release')
-      : { started: false, project: undefined, containerIds: undefined }
-    : await ownedProver(options.stateDir, 'compat');
+  let interrupted = false;
+  /** @type {import('node:child_process').ChildProcess | undefined} */
+  let demoChild;
+  const forward = () => {
+    interrupted = true;
+    demoChild?.kill('SIGINT');
+  };
+  const checkInterrupted = () => {
+    if (interrupted) throw new Error('Demo startup interrupted; owned resources are draining.');
+  };
+  process.on('SIGINT', forward);
+  process.on('SIGTERM', forward);
+  /** @type {{started: boolean, project: string|undefined, containerIds: string[]|undefined}} */
+  let prover = { started: false, project: undefined, containerIds: undefined };
   const proofUrl =
     options.candidateAssets && !options.dedicatedReleaseProver
       ? 'http://127.0.0.1:6300'
@@ -919,8 +948,25 @@ async function demo(options, claim) {
   /** @type {Awaited<ReturnType<typeof startClaimLaneProxy>> | undefined} */
   let claimProxy;
   try {
+    if (options.claim) {
+      assert.ok(options.contractDir);
+      restoreClaimHostKeys(options.contractDir);
+    }
+    checkInterrupted();
+    // Candidate claims can use the attached release prover or an explicitly
+    // owned release sidecar. Neither path manages the shared node or indexer.
+    prover = options.candidateAssets
+      ? options.dedicatedReleaseProver
+        ? await ownedProver(options.stateDir, 'release', () => interrupted)
+        : prover
+      : await ownedProver(options.stateDir, 'compat', () => interrupted);
+    checkInterrupted();
     if (prover.started)
-      proofQueue = await startProofQueueProxy(options.candidateAssets ? '9.0.2' : '9.0.0-rc.8');
+      proofQueue = await startProofQueueProxy(
+        options.candidateAssets ? '9.0.2' : '9.0.0-rc.8',
+        () => interrupted,
+      );
+    checkInterrupted();
     /** @type {NodeJS.ProcessEnv} */
     const env = {
       ...process.env,
@@ -1013,9 +1059,14 @@ async function demo(options, claim) {
         if (options.claimJournalId)
           throw new Error('--claim-journal-id cannot select a wallet in two-lane mode.');
         checkedTwoLaneSponsors(options.stateDir);
-        for (const lane of [1, 2]) claimHosts.push(await startClaimHost(options, claim, env, lane));
-        claimProxy = await startClaimLaneProxy(options, claim, env);
-      } else claimHosts.push(await startClaimHost(options, claim, env));
+        for (const lane of [1, 2]) {
+          checkInterrupted();
+          claimHosts.push(await startClaimHost(options, claim, env, () => interrupted, lane));
+        }
+        checkInterrupted();
+        claimProxy = await startClaimLaneProxy(options, claim, env, () => interrupted);
+      } else claimHosts.push(await startClaimHost(options, claim, env, () => interrupted));
+      checkInterrupted();
       const selected = claimProxy ?? claimHosts[0];
       assert.ok(selected);
       Object.assign(env, {
@@ -1038,27 +1089,18 @@ async function demo(options, claim) {
     if (claim) console.log(`midnames-demo: ${claim.name} resolves to ${claim.accountAddress}.`);
     else console.log('midnames-demo: account setup mode; claim a name before enabling named send.');
     console.log('midnames-demo: open the printed localhost URL in a dedicated browser profile.');
+    checkInterrupted();
     // The direct Node child must finish the shared service drain before this
     // launcher releases its claim host and prover. Keep terminal SIGINT in
     // this process group so the child receives only the forwarded signal.
     const child = spawn('node', args, { cwd: root, env, stdio: 'inherit', detached: true });
-    let interrupted = false;
-    const forward = () => {
-      interrupted = true;
-      child.kill('SIGINT');
-    };
-    process.once('SIGINT', forward);
-    process.once('SIGTERM', forward);
+    demoChild = child;
+    if (interrupted) child.kill('SIGINT');
     let outcome;
-    try {
-      outcome = await new Promise((done, reject) => {
-        child.once('error', reject);
-        child.once('exit', (code, signal) => done({ code, signal }));
-      });
-    } finally {
-      process.removeListener('SIGINT', forward);
-      process.removeListener('SIGTERM', forward);
-    }
+    outcome = await new Promise((done, reject) => {
+      child.once('error', reject);
+      child.once('exit', (code, signal) => done({ code, signal }));
+    });
     if (outcome.code !== 0 && !interrupted)
       throw new Error(`Demo exited ${outcome.code ?? outcome.signal}.`);
   } finally {
@@ -1095,6 +1137,8 @@ async function demo(options, claim) {
         cleanupErrors.push(`Owned prover did not confirm shutdown: ${String(error)}`);
       }
     }
+    process.removeListener('SIGINT', forward);
+    process.removeListener('SIGTERM', forward);
     if (cleanupErrors.length)
       throw new CleanupUnconfirmedError(`${cleanupErrors.join(' ')} Preserve the launcher lock.`);
   }
