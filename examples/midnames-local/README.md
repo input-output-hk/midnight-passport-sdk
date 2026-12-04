@@ -495,6 +495,30 @@ attempts that failed before the durable submission callback were archived as
 pre-submit refusals. An older no-ID original in the recipient browser remains
 preserved for separate reconciliation. This run covers the shared local Ledger 9
 candidate with development mock passkeys, not physical or online providers.
+
+For a repeatable post-funding payment gate, first finish the two-browser name
+runner above and fund both ACCs through their separate browser profiles. Fund
+the sender's built-in wallet with the guarded local helper below while the
+Passport demo is stopped, then restart the same demo and enable DUST generation
+in that sender profile. With both ACC balances readable and positive DUST, run:
+
+```sh
+PASSPORT_MIDNAMES_TWO_BROWSER_PAYMENT_NATIVE=1 nix develop -c \
+  pnpm --filter passport-dapp run test:two-browser-payment-native \
+  /absolute/private/existing-two-browser-receipt-directory --send
+```
+
+The gate requires a clean committed source tree and an existing two-browser
+registration receipt. It records source commit/tree, both starting balances and
+a conservative click intent before the browser action. It retains the original
+transaction IDs after finality and reopens each
+independent mock-passkey Chrome profile and checks the resulting balances,
+sender journal, and both transactions against the canonical finalized node.
+It never funds an ACC, a browser wallet, or DUST automatically. If the run
+stops, keep the directory and inspect its original; do not invoke `--send`
+again. Only a completed receipt can use `--verify` for a read-only reopen.
+This local candidate gate does not qualify physical or online providers.
+
 For a **new** account/name on the same chain, select a new, explicit
 `--claim-journal-id` when starting the demo. The launcher retains the earlier
 journal and uses a separate private directory under `--state-dir`; restart with
