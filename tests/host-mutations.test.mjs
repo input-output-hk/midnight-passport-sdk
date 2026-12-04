@@ -116,6 +116,32 @@ test('lost submission response reconciles exact saved bytes without another send
   assert.deepEqual(await next.resume(identity), result);
   assert.deepEqual(f.counts(), count);
 });
+test('a full prover queue after wave one resumes the retained plan without another fee spend', async () => {
+  const f = fixture();
+  const prepare = f.driver.prepareStep;
+  let refused = false;
+  f.driver.prepareStep = async (record, index) => {
+    if (index === 1 && !refused) {
+      refused = true;
+      throw new Error('JobQueueFull');
+    }
+    return prepare(record, index);
+  };
+  await assert.rejects(f.engine.execute(identity, input), /JobQueueFull/);
+  const retained = f.get();
+  assert.equal(retained?.plan?.address, 'ab'.repeat(32));
+  assert.equal(retained.steps.length, 1);
+  assert.equal(retained.steps[0]?.phase, 'confirmed');
+  assert.equal(f.counts().sent, 1);
+  const resumed = await createHostMutationExecutor(f.store, f.driver).resume(identity);
+  assert.deepEqual(resumed, {
+    kind: 'confirmed',
+    digest: identity.intentSha256,
+    result: { address: retained.plan.address, txIds: [id(1), id(2), id(3)] },
+  });
+  assert.equal(f.counts().sent, 3);
+  assert.equal(f.counts().prepared, 3);
+});
 test('unknown finality never resends or prepares the next wave, even across multiple executors', async () => {
   const f = fixture();
   f.visible(false);

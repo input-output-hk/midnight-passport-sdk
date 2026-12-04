@@ -1,6 +1,20 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ProvingProvider } from '@midnightntwrk/ledger-v9';
 
+/** Only explicit prover admission refusals are safe to retry before any submission. */
+function proofQueueFull(cause: unknown): boolean {
+  let current = cause;
+  for (let depth = 0; depth < 4 && current instanceof Error; depth++) {
+    if (
+      /\bJobQueueFull\b/.test(current.message) ||
+      /Failed Proof Server response:.*code="429"/.test(current.message)
+    )
+      return true;
+    current = current.cause;
+  }
+  return false;
+}
+
 /** Bound one transaction's circuit burst before it reaches a small local prover. */
 export function limitedProvingProvider(base: ProvingProvider, parallel = 2): ProvingProvider {
   if (!Number.isSafeInteger(parallel) || parallel < 1)
@@ -21,12 +35,7 @@ export function limitedProvingProvider(base: ProvingProvider, parallel = 2): Pro
           return await work();
         } catch (error) {
           // A proof computation is safe to repeat. A transaction submission is not.
-          if (
-            attempt >= 2 ||
-            !(error instanceof Error) ||
-            !/Failed Proof Server response:.*code="429"/.test(error.message)
-          )
-            throw error;
+          if (attempt >= 2 || !proofQueueFull(error)) throw error;
           await delay(150 * (attempt + 1));
         }
       }

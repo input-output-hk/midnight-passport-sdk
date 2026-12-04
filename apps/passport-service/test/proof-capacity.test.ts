@@ -54,3 +54,30 @@ test('only a proof-server capacity refusal is retried', async () => {
   });
   await assert.rejects(() => refusing.prove(Uint8Array.of(1), 'circuit'), /invalid witness/);
 });
+
+test('JobQueueFull retries the same proof at most twice, including a wrapped refusal', async () => {
+  let attempts = 0;
+  const limited = limitedProvingProvider({
+    check: async () => [],
+    prove: async (bytes: Uint8Array) => {
+      attempts++;
+      if (attempts < 3)
+        throw new Error('proof request rejected', { cause: new Error('JobQueueFull') });
+      return bytes;
+    },
+    lookupKey: async () => undefined,
+  });
+  const input = Uint8Array.of(3);
+  assert.deepEqual(await limited.prove(input, 'circuit'), input);
+  assert.equal(attempts, 3);
+  const exhausted = limitedProvingProvider({
+    check: async () => [],
+    prove: async () => {
+      attempts++;
+      throw new Error('JobQueueFull');
+    },
+    lookupKey: async () => undefined,
+  });
+  await assert.rejects(() => exhausted.prove(input, 'circuit'), /JobQueueFull/);
+  assert.equal(attempts, 6);
+});
