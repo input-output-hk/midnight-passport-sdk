@@ -53,6 +53,14 @@ two mock-passkey profiles. Both payment legs and name bindings were rechecked
 at node-finalized blocks. The browser approvals were automated; this does not
 qualify human consent, physical passkeys, or online naming.
 
+The [saved-credential owner continuity check](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-saved-name-owner-continuity-20261204.json)
+later reopened both named ACCs in fresh Chrome processes. Each retained mock
+passkey rederived its original public name-owner commitment, and a separate
+node-finalized read confirmed both names still targeted their ACCs. It sent no
+new claim, funding or payment. This is a safe reopening demonstration while
+the same saved credential exists; it does not demonstrate recovery after losing
+all passkeys or a real Chrome/Safari provider.
+
 An [exact-head follow-up on those two accounts](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-sequential-funding-named-night-20261204.json)
 credited each ACC once on the same continuously running funding service and
 then finalized one reviewed named NIGHT payment. The first funding action was

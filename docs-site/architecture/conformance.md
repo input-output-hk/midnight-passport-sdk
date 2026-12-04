@@ -154,6 +154,16 @@ review. This advances local P2 onboarding but does not establish public
 `passport.night`, real-provider consent, total-loss name continuity, an online
 provider, or a released candidate ACC binding.
 
+**Saved-credential continuity, 4 December 2026:** At signed source
+`5c568e4`, two fresh Chrome processes reopened distinct retained mock-passkey
+ACCs and rederived their original public name-owner commitments in browser
+memory. A separate [local receipt](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-saved-name-owner-continuity-20261204.json)
+compares both current `.night` owner commitments and ACC contract targets with
+node-finalized registry state at block 211120. This supports reopening with
+the **same available credential** after process restart. A replacement
+credential, physical provider, total credential loss, public
+`passport.night` and online provider remain unqualified.
+
 | Architecture surface | SDK status and evidence | Difference or limit against the target |
 | --- | --- | --- |
 | ACC custody and account lifecycle · C1, C4, P1 | **Implemented subset.** The pinned [`acc-s3r1.1` binding](https://github.com/input-output-hk/midnight-passport-sdk/blob/8117a10f9938093d21d656f8c504398957c58ac9/packages/contract/src/capabilities.generated.ts), [account flows](/guides/account-lifecycle), and [asset guide](/guides/assets) cover deployment, activation, reads, deposits, and supported withdrawals. | This is one binding and supported circuit set, not all future ACC versions. Deployment, credential access, proof, sponsorship, and settlement still require host ports. [Upstream reference limits](https://github.com/midnightntwrk/passport/blob/99062671d939641cb9ed9274d3d18fce764d539a/contract/README.md) are separate from this SDK's qualification. |

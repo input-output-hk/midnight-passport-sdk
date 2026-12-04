@@ -484,6 +484,18 @@ new claim by appending `--verify-completed`. It reopens both mock-credential
 profiles, checks their exact original status through the lane router, and
 asserts that neither browser dispatches again. It also checks completed status
 after the sponsor lanes have been assigned to later accounts.
+The [saved-credential continuity receipt](evidence/shared-ledger9-saved-name-owner-continuity-20261204.json)
+adds a separate read-only check at signed `5c568e4`: two fresh Chrome processes
+reopened the retained ACCs and rederived their original public naming
+commitments from each saved mock passkey without exporting the PRF witness.
+Indexer API v4 and the node agreed on the current registry state at finalized
+block 211120, with both names still bound to their original owner commitments
+and ACC contract targets. This verifies continuity with the same available
+credential after process restart. It does not provide a replacement credential
+or recover a name after that credential is lost.
+After a controlled demo shutdown and relaunch against the same shared stack,
+both retained profiles reopened again and checked their completed originals
+without another claim dispatch; the receipt records the private log hash.
 The [native overlap receipt after review fixes](evidence/registry-turn-two-browser-native-20261203-e37b9f8.json)
 records two indexed-success claims, one dispatch per browser, read-only status
 after reopening both profiles, and release of both turns against exact archived
