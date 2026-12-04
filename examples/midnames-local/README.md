@@ -672,6 +672,13 @@ PASSPORT_MIDNAMES_TWO_BROWSER_REFUSALS_NATIVE=1 nix develop -c \
 This verifies the connected local UI and retained journal for those two
 preflight cases. Unsupported asset and target classes, on-chain name repoint,
 physical passkeys, and online providers require their separate qualification.
+The [repeatable shared-chain receipt](evidence/shared-ledger9-two-browser-refusals-repeatable-20261204.json)
+records an exact-head pass on two retained mock-passkey profiles: no owner
+dialog, proof POST, or mutation request in either case; identical browser
+payment journal hashes before and after; browser ACC balances of 35/45 before
+and after; and a later same-block node-canonical read of both ACCs and the
+registry at block 211888. The post-refusal node read is not a same-instant
+pin for the earlier browser display.
 
 For a **new** account/name on the same chain, select a new, explicit
 `--claim-journal-id` when starting the demo. The launcher retains the earlier
