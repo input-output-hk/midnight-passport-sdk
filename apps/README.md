@@ -1041,6 +1041,10 @@ an uncertain submission is never retried as a new deployment.
 The stable local demo also places its owned Compact 0.35 prover on loopback
 port 16321 behind the two-slot queue at 16320. This bounds wallet balancing
 proofs as well as ACC circuit proofs; the page and service both use the queue.
+The [shared Ledger 9 native receipt](../examples/midnames-local/evidence/stable-proof-queue-native-20261204.json)
+records one fresh mock-passkey ACC activation through all ten waves and a
+same-credential reopen without another deployment. Partial-wave recovery after
+a failed or unknown submit still belongs to [#391](https://github.com/input-output-hk/midnight-passport-sdk/issues/391).
 The owner-proof bundle uses the pinned Rolldown WASI binding in a separate
 process, avoiding a macOS native-loader stall without changing the sponsor's
 native wallet process. With the dedicated prover option, the demo launcher

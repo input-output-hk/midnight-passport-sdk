@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "scope": "shared-ledger9-stable-acc-proof-queue-native",
+  "testedSource": "ad7829dc70df0922cb784b126fa9b851d7065fd0",
+  "networkId": "undeployed",
+  "genesisHash": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+  "observedBlock": {
+    "height": 200525,
+    "hash": "d0a3f1afdaa92fc06fb6d9b00c0def6ad74ec16c34bdd3ac304d6cab9c8e0817"
+  },
+  "profile": "Pinned acc-s3r1.1 Compact 0.35, Ledger 9 node and API v4 indexer, owned compatibility prover on 16321 behind the two-slot loopback queue on 16320, isolated headless Chrome with a mock PRF passkey",
+  "run": "PASSPORT_NODE_SOURCE_LOADER=1 PASSPORT_VITE_WASI=1 nix develop -c node scripts/midnames-local-demo.mjs up --attach-only --setup --state-dir <private-state> --contract-dir <pinned-contract>; in a separate terminal, run the retained private synthetic browser driver with a fresh profile, then reopen the same profile",
+  "accountAddress": "e5e709f0ec2069ecc10f47c6c52bac41f53c701658308b3f296d972d7b54d7e7",
+  "deployment": {
+    "browserDeployRequests": 1,
+    "serviceJobState": "done",
+    "waveTransactionIds": [
+      "001106892601bac1a970d44222addb8d1ecf9675df9b566b762f7214046c660c34",
+      "009f900711d0e73e8ac375f8e71f66f85ab397046280b35a69dd2f9714c203f117",
+      "00cd16c2cce7b58fc3ddd1a8fe14ff0be9c972689033243d4e9664f94c5aa76444",
+      "00f4b1bf8675fe92e918fc550455bb963e82d995841b7f4b263aa5fc889253985a",
+      "00db4e93dfd4464502b10eccc626662508663b70ded2d2dea3aee87e1889129ed1",
+      "00605de0f31ec7eb91eb5f1793954302305bd5aae1ad33334dda4cb65bac07356b",
+      "00daeed91d99017a5037fd9e6d43d0668240d17ea0ff63408cc1a048abbfa7296b",
+      "008d0767b5ad6c9454d225ce3d05eec2c99b414afa1f1a25c866aaa5f77e50f858",
+      "00902c9e3faeebd299e6718457eb9f1b292ecece92535b2f0aae9883bf712b145c",
+      "007f6a1247ce21cfb92aedb91ea2149d916f1fe129bf5901a57fc7b15a7354daaa"
+    ],
+    "pageActivated": true,
+    "sameCredentialReopenedSameAccount": true,
+    "reopenDeployRequests": 0
+  },
+  "cleanup": "The exact owned service and Vite PIDs exited, ports 16320/16321/8787/5173 closed, the owned compat prover container exited, and the shared chain anchor and sponsor lease were reconciled/released. The shared node, indexer, prover and all volumes were preserved.",
+  "failedPredecessor": "At signed 0fa898e3, before the stable queue, the same native lane saw a 19-request proof burst and a SponsorRejected result during wave one. Its original job receipt, browser profile and private deployment directory are retained; it was not retried or replaced. The successful account used a fresh state directory and credential.",
+  "limits": [
+    "This qualifies one fresh stable mock-passkey ACC deployment and reopen on the shared local Ledger 9 chain, not partial-deployment recovery, a dropped submit response, physical passkeys, online writers or a release.",
+    "The browser driver and detailed proof/service logs are retained in private local evidence; the public receipt contains no passkey, seed or proof payload."
+  ]
+}
