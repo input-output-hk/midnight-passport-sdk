@@ -76,6 +76,28 @@ sponsor wallet. The deployment eligibility log is fsynced before a completed
 deployment is acknowledged. This flag means the route is
 enabled, not that a proof-backed deployment has been qualified.
 
+## Browser journal prerequisite for local continuation
+
+`createBrowserMutationByteStore` from `mn-passport-adapter-browser` provides an
+origin-scoped, atomic IndexedDB compare-and-swap byte store for the
+`encryptedMutationJournal` ciphertext. It copies inputs before the asynchronous
+transaction, commits only one revision in a `readwrite` transaction, and refuses
+malformed or corrupt stored bytes. It requests `durability: "strict"` and refuses a
+write when the transaction does not report that mode. The [IndexedDB
+specification](https://w3c.github.io/IndexedDB/#transaction-durability) calls
+this a durability **hint**; it improves confidence but does not prove a disk flush,
+backup, or survival of browser site-data deletion. A browser without that mode
+must use a different protected store. Do not treat this adapter alone as a
+recovered creation or a production wallet vault.
+
+The default demo still uses one-shot `/v1/deploy`. A complete browser continuation
+also needs one durable operation ID, original credential-derived creation inputs,
+explicit same-credential consent after reload, and a trusted bridge to the host
+wave journal. The operator-only host token must never enter a public Vite bundle.
+Until those pieces are connected and qualified, a partial deployment or lost
+submit response remains `MutationUnsettled` and requires original-operation
+reconciliation.
+
 ## Compose trusted host ports
 
 `remoteHostMutationPorts` from `mn-passport-adapter-service` returns `deployer`,
