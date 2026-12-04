@@ -192,6 +192,17 @@ chain. Node and Indexer API v4 confirmed both payment legs, with balances
 recovery, physical consent, online provenance and a released candidate binding
 are still unqualified.
 
+A [shared-chain two-account follow-up](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-sequential-funding-named-night-20261204.json)
+at signed source `c0cd6f4f` verified sequential credits to two distinct
+mock-passkey ACCs on one continuously running funding service, then one
+reviewed browser payment to the second account's `.night` contract target.
+The first credit used a direct fenced service request and the second used
+Chrome's funding UI. Withdrawal and deposit both finalized, and a
+node-compared same-block read matched both browser balances at 17/23 smallest
+NIGHT units. Inventory recovered after temporary unavailability, but this
+does not prove the provider cause or expand P2/P8 to public `passport.night`,
+independent online writers, physical passkeys, or a released binding.
+
 The later [isolated 0.36.1 routing-refusal evidence](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/compact0361-native-routing-refusals-20261123.json)
 tests MIP-0007's address-class distinction for this local subset. A name with
 the bytes of a supported ACC but an `UnshieldedAddr` target was refused before

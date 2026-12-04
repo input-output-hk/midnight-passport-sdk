@@ -53,4 +53,14 @@ two mock-passkey profiles. Both payment legs and name bindings were rechecked
 at node-finalized blocks. The browser approvals were automated; this does not
 qualify human consent, physical passkeys, or online naming.
 
+An [exact-head follow-up on those two accounts](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-sequential-funding-named-night-20261204.json)
+credited each ACC once on the same continuously running funding service and
+then finalized one reviewed named NIGHT payment. The first funding action was
+a fenced direct service request to Chrome 1's ACC; the second came from Chrome
+2's funding UI. After temporary inventory unavailability, both credits were
+confirmed without a service restart. Both ACC state bytes matched the node at
+one finalized block, and read-only browser reopen displayed 17/23 smallest
+NIGHT units. The measured recovery times are first observed samples, not a
+provider root-cause diagnosis or an online or physical-passkey qualification.
+
 Some scenarios require real provider capability, complete rosters, sufficient funding, and a compatible localnet. A synthetic browser test or source check does not establish all of these. [Testing and qualification](/operations/quality) identifies the evidence tier and remaining limits.

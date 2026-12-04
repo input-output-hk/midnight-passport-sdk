@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "scope": "shared-ledger9-two-mock-browser-accounts-sequential-funding-and-named-night-payment",
+  "testedSource": "c0cd6f4fb64e4cc13fe86c396e6f2177bffde3dc",
+  "networkId": "undeployed",
+  "indexerApi": "v4",
+  "registryAddress": "90e8734cc3ddc8aaf649b969ecfb61828f75d580725670a0718ed19a8f4a8fe0",
+  "browserProfile": "two retained isolated headless Chrome profiles with development mock PRF passkeys",
+  "fundingService": {
+    "samePidThroughout": 54056,
+    "restartCount": 0
+  },
+  "accounts": [
+    {
+      "name": "e2e381a-cedeb27b1d.night",
+      "address": "2a6100ba6b594c53a36de4c2a6279a271ed3a20d0e7d524eb859e32c35e235b9"
+    },
+    {
+      "name": "e2e381b-6e2814ee0f.night",
+      "address": "a3a8f20970edd395f37ae631c306b5e1c28bc2a24b56af51a4d88070ac54ba76"
+    }
+  ],
+  "funding": {
+    "firstAccount": {
+      "route": "one fenced direct service POST to the first browser account; not a Chrome UI click",
+      "before": "8",
+      "after": "18",
+      "preparationTransaction": "4e05fc9d19b43b7d856c0c1731008591fb696932419c8d16167f40a992957364",
+      "preparationFinalizedBlock": 209629,
+      "depositTransaction": "3d8c93ebb76f4bbb15731b841b845d2a96558ec718158f30be71d084df3d149a",
+      "depositFinalizedBlock": 209632
+    },
+    "secondAccount": {
+      "route": "one Chrome UI funding click and POST",
+      "before": "12",
+      "after": "22",
+      "preparationTransaction": "62188be24409c25b83d2381a143c29b82c1a5ef676c669e61f5263b0b6c65332",
+      "preparationFinalizedBlock": 209735,
+      "depositTransaction": "f5fa368042651037d173a897fd7f282d686e129c84f7b9f6accbbe61e4c080e0",
+      "depositFinalizedBlock": 209738
+    },
+    "firstInventory": {
+      "sampledUnavailableAtMs": 25498,
+      "firstObservedAvailableAtMs": 144543,
+      "relativeTo": "first funding request start"
+    },
+    "secondInventory": {
+      "sampledUnavailableAtMs": 46996,
+      "firstObservedAvailableAtMs": 167492,
+      "relativeTo": "second funding driver start"
+    }
+  },
+  "namedPayment": {
+    "route": "one exact-review Chrome UI click from first ACC to second account name",
+    "name": "e2e381b-6e2814ee0f.night",
+    "asset": "NIGHT",
+    "amount": "1",
+    "unit": "smallest NIGHT unit",
+    "sourceAcc": "2a6100ba6b594c53a36de4c2a6279a271ed3a20d0e7d524eb859e32c35e235b9",
+    "targetAcc": "a3a8f20970edd395f37ae631c306b5e1c28bc2a24b56af51a4d88070ac54ba76",
+    "before": ["18", "22"],
+    "after": ["17", "23"],
+    "withdrawalTransaction": "3302205bb395de72e7dea22038b8211519ebc534d85ec032f0f78fcdeaec93c9",
+    "withdrawalFinalizedBlock": 209774,
+    "depositTransaction": "1d1acaee3387165a03758d56144740820c62b8a84185bba2351365099eda07d6",
+    "depositFinalizedBlock": 209783
+  },
+  "nodeFinalizedAccState": {
+    "block": {
+      "hash": "e3cbcca7d73be90643e60389c49b342dfd9346c85e946353a580cedfe445326d",
+      "height": 209790,
+      "protocolVersion": 2001100
+    },
+    "bindingId": "acc-s3r1.1-zkir036",
+    "indexerStateBytesMatchedNode": true,
+    "balances": ["17", "23"]
+  },
+  "readOnlyBrowserReopen": {
+    "balances": ["17", "23"],
+    "observedDemoMutationPosts": 0
+  },
+  "privateReceiptSha256": {
+    "firstFundingOriginal": "c89e88c58fd22f448228f624727d6beccc7b48068316b00271cc4d5258b2dbbe",
+    "firstFundingReadOnlyContinuation": "8e42d7bc1c09de28c6b95efb7a570eeb87a2798901356cdb7125191d2008fef3",
+    "secondFundingUi": "9681f476a7aefc6cf987ec371d3e276aa0d066bb545d0ac7d5a50fab2fe3f89b",
+    "secondFundingCanonical": "bab421d298a40ff8edd0102eb55047dbfc7f377f82b495c4b7b9a44d96fc0651",
+    "namedPayment": "f318d8ab203d8e5b02bcf0fbed7d7d0b769a3f2de3762bd4e0cd34ce286efe7d",
+    "twoAccNodeState": "be5aac71589608b798706620863cd614bf920a257c1556abd12ae73d0370e21b",
+    "browserReopen": "1abad8514d2d8d8c3d01b959777a09779806e084c4876e970f86cd6682512474"
+  },
+  "review": {
+    "verdict": "APPROVE",
+    "scope": "independent subagent exact-head local synthetic-profile evidence"
+  },
+  "limits": [
+    "First funding used a direct service request rather than the first Chrome UI; the second funding and named payment used their respective Chrome UIs.",
+    "Inventory recovery times are first observed samples, not exact provider transition times or proof of the underlying cause.",
+    "One owner-managed shared local Ledger 9 chain and development mock passkeys; no physical-passkey or online-provider qualification.",
+    "The locally deployed transitional .night registry does not establish public passport.night ownership, a delegated registry, or an online name-to-ACC mapping.",
+    "This is source-head evidence, not an installed package or released SDK qualification."
+  ]
+}

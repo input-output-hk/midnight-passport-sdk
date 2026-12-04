@@ -527,6 +527,18 @@ node-finalized checks found ACC balances 10/10 → 9/11 in the same smallest
 units and unchanged name-to-ACC bindings. This qualifies one local mock-passkey
 chain, not online or physical providers.
 
+A later [exact-head sequential funding and named-payment receipt](evidence/shared-ledger9-sequential-funding-named-night-20261204.json)
+reused those two Chrome profiles on the same attached Ledger 9 chain. One
+fenced service request funded the first browser's ACC from 8 to 18 smallest
+NIGHT units; the second browser made one UI funding request, moving its ACC
+from 12 to 22. The funding service stayed on the same process while its
+inventory became temporarily unavailable after each credit and then recovered.
+Chrome 1 reviewed and sent 1 unit to Chrome 2's `.night` name. Both payment
+legs finalized, and a node-checked same-block ACC read and read-only browser
+reopen agreed on balances 17/23. The first funding action was a direct service
+request, not a Chrome 1 UI click. Recovery times are first observed samples;
+the provider cause, online behavior and physical-passkey behavior remain open.
+
 For a repeatable post-funding payment gate, first finish the two-browser name
 runner above and fund both ACCs through their separate browser profiles. Fund
 the sender's built-in wallet with the guarded local helper below while the

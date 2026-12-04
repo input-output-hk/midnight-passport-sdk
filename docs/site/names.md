@@ -1213,6 +1213,19 @@ chain; source/recipient balances moved 10/6 → 9/7. The earlier ambiguous
 funding original belongs to a different ACC and remains pending. This is
 local mock-passkey evidence, not physical-passkey or online acceptance.
 
+The [later shared-chain two-account receipt](../../examples/midnames-local/evidence/shared-ledger9-sequential-funding-named-night-20261204.json)
+adds sequential funding and a named payment at signed source `c0cd6f4f`.
+One fenced service request credited the first Chrome account; one funding UI
+request credited the second. Inventory temporarily refused new funding after
+each credit, then recovered on the same funding process without a restart.
+One reviewed Chrome payment withdrew 1 smallest NIGHT unit from the first
+ACC and deposited the exact output into the second account's named ACC. Both
+transaction legs finalized; node-checked ACC states and read-only reopening of
+both browsers agreed on 17/23 units. The first funding action did not run
+through the browser UI, and sampled recovery does not prove the provider cause.
+This remains a local mock-passkey result, not an online or physical-provider
+qualification.
+
 An [isolated virtual-PRF browser receipt](../../examples/midnames-local/evidence/candidate-virtual-prf-funded-named-night-20261124.json)
 at signed `1a54b95a` adds one continuous fresh-account-to-payment run on the
 retained Ledger 9 chain. A JubJub-first candidate ACC received 10 NIGHT by one

@@ -55,6 +55,16 @@ qualifies online `passport.night`, human consent, or a real authenticator.
 | P8 provider boundary | The isolated runs use a self-hosted prover, node and Indexer API v4. A [connected Passport browser payment](../../examples/midnames-local/evidence/compact0361-connected-browser-night-send-20261123.json) passed with a development mock PRF passkey on the rebuilt 0.36.1 registry. Physical credentials, alternative providers and online registry profiles require separate evidence. |
 | Two-leg recovery | The source balance changed from 10 to 6 smallest NIGHT units while the target remained at zero. The reopened journal used the original withdrawal output to finish the deposit. The target then showed 4 and the source stayed at 6. Unknown dispatches stay fenced for original-ID reconciliation. |
 
+The [shared Ledger 9 two-account receipt](../../examples/midnames-local/evidence/shared-ledger9-sequential-funding-named-night-20261204.json)
+adds an exact-head local mock-passkey run: two distinct ACCs received one
+deposit each without restarting the funding service, and one reviewed named
+NIGHT payment finalized both legs. The first deposit used a fenced service
+request to the first browser's ACC; the second used its Chrome UI. A
+node-finalized same-block read and read-only reopening of both browser
+profiles agreed on balances 17/23. Inventory recovered after temporary
+unavailability, but this does not prove the provider's underlying cause or
+qualify physical passkeys, online naming, or a released SDK.
+
 The [standalone recipe](https://github.com/input-output-hk/midnight-passport-sdk/tree/passport-acc-prototype/examples/midnames-local)
 covers the source-only NIGHT route. Shielded ACC-to-ACC sending remains outside
 this qualification.
