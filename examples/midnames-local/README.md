@@ -266,8 +266,10 @@ Use `--contract-dir /absolute/path/to/prepared/contract` instead of
 `--passport-repo` to reuse a pinned ACC export and avoid another key build.
 The launcher runs the repo's `demo up` checks, uses a separate private
 deployment registry, and selects a compatible Compact 0.35 prover. If a
-compatible prover already listens on port 16320, it is only read; otherwise
-the launcher starts and later stops its own no-volume prover project. Ctrl-C
+prover or queue already listens on ports 16321 or 16320, startup refuses.
+The launcher starts its own no-volume compat prover on 16321 behind a bounded
+loopback proof queue on 16320, then stops both on exit. The queue limits wallet
+balancing and ACC circuit proofs together to two in-flight requests. Ctrl-C
 drains only its demo services and stops only fallback containers that this
 invocation started. Receipts, browser state, and Docker volumes are retained.
 
@@ -276,15 +278,39 @@ invocation started. Receipts, browser state, and Docker volumes are retained.
 Pass `--candidate-assets` with the separately staged, verified
 `acc-s3r1.1-zkir036` asset directory to exercise a newly created Ledger 9 ACC
 with the Compact 0.36.1 key-generation candidate. The launcher attaches to the
-shared release prover on port 6300, selects separate deployment and claim
+shared release prover on port 6300 by default, selects separate deployment and claim
 journals, and pins the candidate in both service and browser. The ordinary
 `acc-s3r1.1` demo and online binding policy remain unchanged. Use a dedicated
 browser profile for candidate accounts and their retained claim receipts.
 The candidate ACC and prepared standalone registry's name claims use the shared
-release prover on port 6300. The claim sponsor and browser owner-proof relay
-check that same pinned URL at startup. Candidate mode does not start or reconcile the
-stable demo's owned compatibility prover on port 16320. Its recorded container,
+release prover on port 6300 by default. When its proof queue is occupied, add
+`--dedicated-release-prover` to start one digest-pinned, Passport-owned release
+prover on loopback port 16321 behind a Passport-owned proof queue on 16320.
+That queue forwards at most two concurrent `/prove` or `/check` requests from
+the ACC wallet, service and browser without storing proof witnesses. The node
+and API v4 indexer remain attached to the shared stack. The claim sponsor and
+browser owner-proof relay check the selected pinned URL at startup. The ACC
+sponsor also checks that its internal
+proof URL matches the advertised sidecar URL before accepting an account.
+The owned sidecar defaults to eight proof workers because an ACC deployment
+wave can exhaust a smaller proof queue. The candidate ACC sponsor also limits
+each transaction to two concurrent circuit requests and retries only a proof
+server capacity refusal (`429`); it never retries a transaction submission.
+Set `PASSPORT_RELEASE_PROVER_WORKERS` only for a measured local capacity change;
+the shared prover's worker count is never changed. Starting with prepared
+registry and candidate assets in `--attach-only` mode needs 40 GiB free;
+restoring any missing ACC proof key still needs 50 GiB. Keep the private
+deployment journal and browser profile if a deployment wave stops, since
+earlier waves may already be on chain.
+The launcher records the sidecar's exact
+container ID and stops only that container on exit, preserving all chain state
+and private receipts. Use this flag only with `up --candidate-assets --claim`;
+check that port 16320 is free before starting. Candidate mode never starts or
+reconciles the stable demo's owned compatibility prover. Its recorded container,
 the shared stack and their volumes remain untouched.
+The local owner-proof bundle runs in a separate process with the pinned Rolldown
+WASI binding. The sponsor keeps its native wallet and private journal in its own
+process; a bundle startup failure stops both processes without sending a claim.
 The candidate launcher requires `--claim` and a verified standalone registry profile.
 
 The [synthetic shared-chain receipt](evidence/candidate-acc-combined-local-claim-20261122.json)
@@ -341,6 +367,12 @@ provisioner below with `MN_PROOF_SERVER_URL=http://127.0.0.1:6300` and append
 `--two-claim-sponsors`. It creates two **new** funded sponsor wallets and
 separate durable funding receipts under the same private state directory;
 inspect both `claim-lane-{1,2}-wallet-provision.json` files for `complete`.
+Each lane receives `100000000` and `1000000000000` smallest NIGHT units. The
+shared genesis wallet must have enough spendable NIGHT for both transfers and
+fees. A failure before any recorded transaction or submission is saved as a
+pre-submit refusal and releases the sponsor lease after both wallets stop; a
+failure after either submission retains the exact lease and requires original
+transaction reconciliation before another attempt.
 Then launch the candidate command with `--claim-lanes 2`. The launcher starts
 two wallet/owner hosts and one loopback router. A browser receives an HttpOnly
 lane cookie only after a sponsor returns a valid first quote. Refused or invalid
@@ -353,13 +385,84 @@ instead of switching a pending claim to another wallet. The two-lane path has
 process routing tests and a two-Chrome synthetic browser check with separate
 virtual PRF credentials, cookie jars, quote/prepare/dispatch/status routing,
 owner contexts, reload and proxy restart. The 503 acknowledgement after fake
-dispatch processing is not a chain send. Funded two-browser native issuance
-and restart acceptance under #381 remain to be recorded. If the first quote
-response and cookie are lost, retry after that quote expires. The router
-releases its lane only when every recorded quote has expired and the private sponsor journal
-contains no preparation, dispatch, or unknown file. An original that may have
+dispatch processing is not a chain send. A native two-browser run on the shared
+Ledger 9 chain activated two separate ACCs and registered distinct names using
+the two sponsor lanes. It also exposed a registry-root race: proofs prepared in
+parallel can charge a sponsor fee while one claim fails. That earlier native gate
+kept both browser sessions open but completed the first registration before
+preparing the second. Shared-registry concurrency is tracked in
+[issue #389](https://github.com/input-output-hk/midnight-passport-sdk/issues/389).
+The two-lane local candidate uses a durable registry turn before owner proof. Both
+browsers may review independent quotes, but only one begins owner proving and
+fee-bearing dispatch against this registry at a time. The other browser waits
+without opening its passkey or preparing a transaction. If its quote ages out,
+it must review fresh terms. An unknown fenced original keeps the turn across
+proxy restart. A pre-fence dispatch attempt keeps the turn until the sponsor
+archives that exact original as expired and unsent; merely losing a response
+does not release it. This serializes the shared domain-ID counter while keeping
+sponsor wallets, cookies, journals and user approvals separate. Online hosts
+need their own coordinator; the loopback router is not a network-wide lock.
+When a later account needs a full lane, the router checks each exact fenced
+original through its own sponsor. It reuses a lane only after that sponsor
+archives an indexed success and the current journal is empty. The completed
+assignment and original receipt remain available for the earlier browser's
+read-only status check. A failed, pending, or unconfirmed original retains its
+lane. A fresh native run exercised this turnover and registered two more names
+without replacing the original accounts or sponsor wallets.
+If the first quote response and cookie are lost, retry after that quote expires. The router
+releases that unused quote assignment only when every recorded quote has expired
+and the private sponsor journal contains no preparation, dispatch, or unknown
+file. An original that may have
 been prepared keeps the lane reserved for reconciliation. One lane remains the
-default.
+default. A completed account's cookie permits read-only status for its original;
+this local demo requires a fresh ACC/profile for another name claim.
+With the two-lane candidate demo running, the explicit live browser gate is:
+
+```sh
+PASSPORT_MIDNAMES_TWO_BROWSER_NATIVE=1 nix develop -c \
+  pnpm --filter passport-dapp run test:two-browser-native \
+  /absolute/private/new-two-browser-receipt-directory --overlap
+```
+
+It uses two separate headless Chrome profiles with mock passkeys, activates two
+real local ACCs in sequence. Both browsers review a quote while the first holds
+the registry turn; the second waits before owner proof and payment. Each then
+prepares and dispatches its distinct paid name through its own live sponsor.
+It checks each original receipt and
+reconciles an unknown response without resending. Keep the private output and
+browser profiles if the gate stops; do not rerun it against an unresolved
+original. This gate intentionally does not use a person's Chrome or Safari data.
+For a bounded restart check, start a fresh private output directory with
+`--pause-after-first`; it stops after the first original is registered and
+records both ACCs. Run the same directory with `--resume-originals` to check
+that exact original without redispatch, then prepare and register the second
+name. The gate saves dispatch intent before the browser click; a response-loss
+resume asks the sponsor whether that same original is still prepared or fenced.
+To exercise a sponsor acknowledgment that the browser never receives, use a
+fresh private output directory with `--drop-first-dispatch-response`. The
+harness forwards browser 1's original dispatch to its live sponsor, then
+aborts only the browser response. It records `202` when that acknowledgment
+arrives before the browser timeout; if the transport times out first, only
+exact reconciliation of the saved original to an indexed registration counts.
+Browser 2 is already waiting before owner proof. The first browser reconciles
+its saved original; after indexed registration releases the registry turn,
+browser 2 prepares and registers its name. The harness requires one dispatch
+per browser. Keep the output and both profiles on failure, and use
+`--resume-originals` against that directory only after checking its recorded
+phase and sponsor originals. This tests a lost acknowledgment after sponsor
+acceptance, not a connection dropped before sponsor receipt or a physical passkey.
+After a completed run, the same private directory can be checked without a
+new claim by appending `--verify-completed`. It reopens both mock-credential
+profiles, checks their exact original status through the lane router, and
+asserts that neither browser dispatches again. It also checks completed status
+after the sponsor lanes have been assigned to later accounts.
+The [native overlap receipt after review fixes](evidence/registry-turn-two-browser-native-20261203-e37b9f8.json)
+records two indexed-success claims, one dispatch per browser, read-only status
+after reopening both profiles, and release of both turns against exact archived
+finality. It qualifies this local router and mock-passkey profile only. Other
+hosts and online deployments need a coordinator shared by all writers. The
+[earlier native receipt](evidence/registry-turn-two-browser-native-20261203.json)
+remains retained with its original source pin.
 For a **new** account/name on the same chain, select a new, explicit
 `--claim-journal-id` when starting the demo. The launcher retains the earlier
 journal and uses a separate private directory under `--state-dir`; restart with
@@ -455,9 +558,8 @@ reconciles any retained original. For an unsent transaction past its TTL, the
 sponsor verifies no dispatch fence, no indexed original and an unregistered
 name before it archives the private journal; the browser retains the receipt
 in released history. A fenced or uncertain send stays pending for read-only
-reconciliation. An indexed failed claim also remains in the local sponsor's
-private journal; this demo does not offer a fresh quote until that sponsor state
-is separately reconciled. Registration is
+reconciliation. An indexed failed claim retains its original receipt and
+requires explicit verified-failure release before a fresh quote. Registration is
 optional and can be done in a later session with the same account credential.
 The separate **Deposit** page offers the configured NIGHT amount. Each deposit
 requires the funding wallet's allowlisted asset and available balance.
@@ -485,7 +587,7 @@ nix develop -c pnpm --filter passport-dapp exec node \
 Replace the example address with the exact displayed synthetic wallet address.
 The command attaches to the existing Ledger 9 node, API v4 indexer and prover,
 checks the candidate registry's chain anchor and holds the shared genesis
-sponsor lease. It sends fixed outputs of `100000000` and `5000000000000` NIGHT
+sponsor lease. It sends fixed outputs of `100000000` and `1000000000000` NIGHT
 smallest units to that one wallet, records the finalized transaction bytes and
 identifiers in private files, and waits for canonical success. One recipient
 address has one receipt name; even a completed transfer cannot be sent again by

@@ -11,7 +11,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-"$here/guard.sh"
+bash "$here/guard.sh"
 
 dir="$(cd "$1" && pwd)"
 shift

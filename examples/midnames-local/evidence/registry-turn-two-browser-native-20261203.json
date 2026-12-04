@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "scope": "shared-ledger9-local-two-sponsor-native-overlap",
+  "testedSource": "0ce34c95f96fee41089a441094a6a304c061f5ab",
+  "networkId": "undeployed",
+  "genesisHash": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+  "registryAddress": "90e8734cc3ddc8aaf649b969ecfb61828f75d580725670a0718ed19a8f4a8fe0",
+  "browserProfile": "two fresh isolated headless Chrome profiles with mock PRF passkeys",
+  "run": "PASSPORT_MIDNAMES_TWO_BROWSER_NATIVE=1 nix develop -c node --import tsx e2e/midnames-two-browser-native.e2e.mjs <private-output> --overlap",
+  "observations": [
+    "Both browsers reviewed separate quotes while the first held the registry turn.",
+    "The second browser displayed the wait state before owner proof or claim dispatch.",
+    "Both ACCs activated and both distinct names matched their intended ACCs after indexed confirmation.",
+    "Reopening both browser profiles found the exact completed originals without another dispatch.",
+    "Both durable registry turns were archived only after exact indexed-success markers and fences were present."
+  ],
+  "claims": [
+    {
+      "name": "e2e381a-4ced53f1a9.night",
+      "accountAddress": "ff925794bb5d4852a5ca5e7cffa6c4b18410c83830c81e2ee7356e9e0f80e731",
+      "transactionSha256": "63ff2640a5172c9c0b585ab6633cf13f2a83d7ea717c7602908b0c8562eb0138",
+      "finalizedHash": "7db129acba1ea37b752681955652f58a791b2147c6ae99aa20b9bf27fe98ebb4",
+      "browserDispatchCount": 1
+    },
+    {
+      "name": "e2e381b-f9fe55bb91.night",
+      "accountAddress": "535a8ff8712a299f43c14095dd672927ef0d17b3142bdf139f7313509a5f20f9",
+      "transactionSha256": "6400f1fe37a0ab1a0f7da4cc5cf07d71ebfe0d2750c0d8c3bd94a29087c2ec4b",
+      "finalizedHash": "106757455f19a732123bb608d157eba8b8d60819a76a7d1ec124543510e3f080",
+      "browserDispatchCount": 1
+    }
+  ],
+  "limits": [
+    "This qualifies the local two-sponsor router, not independent writers outside it.",
+    "Mock credentials do not qualify physical passkey providers.",
+    "This run did not exercise a dropped native submission response."
+  ]
+}

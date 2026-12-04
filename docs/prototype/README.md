@@ -38,6 +38,12 @@ and [click-through guide](demo.md). The use-case catalogue distinguishes availab
 from completed real-provider qualification.
 
 The standalone service exposes `POST /v1/prove-tx` and `POST /v1/deploy` as request-and-poll jobs (`GET /v1/jobs/{id}`), plus `/v1/sponsor/balance`, `/v1/sponsor/submit`, `/v1/config`, and verified `/v1/zk/{bindingId}` artefacts. The browser uses these versioned routes. The legacy routes remain for older clients; both route sets share the same serial proof/deploy queue and deployment cap.
+An explicit proof-server `JobQueueFull` refusal in a deployment job is reported as
+`MutationUnsettled` with a capacity message, distinct from sponsor policy refusal.
+Because an earlier wave may already be included, the demo tells the owner to keep
+the original passkey and site data for operator reconciliation. The default
+browser deployment job is still process-local; this classification does not
+recover its partial waves or authorize a fresh deployment.
 
 This is a working prototype of the Passport **account API** and the web app that carries its heavy
 lifting. The prototype called the account API the "DApp Connector API"; every operation in it is the
@@ -57,6 +63,9 @@ Current sections describe the supported source composition; explicitly historica
 sections retain earlier designs and evidence without relabeling them as current.
 
 The CLI can start the browser with `pnpm demo up --arm jubjub --mock-passkey`.
+On the shared Ledger 9 profile, the launcher stops its owned page when the
+service exits unexpectedly and retains the sponsor lease if the service did not
+drain successfully. It does not stop the owner-managed node, indexer or prover.
 P-256 remains the default. Both browser arms now create a random viewing secret and sealed
 reader envelope. The page offers reviewed sealed-key rotation using chain-backed devices,
 holdings and read-grant targets; it refuses an incomplete reader/grantee roster. The old localnet run results below used the deterministic-key
@@ -337,7 +346,8 @@ For the separate provisional `acc-s3r1.1-zkir036` candidate, the source-only
 page path requires the exact local manifest, standalone registry profile,
 loopback service and Indexer API v4 endpoints. Its saved payment record carries
 that binding pin and cannot be resumed under the stable binding. The candidate
-claim sponsor and owner-proof relay pin the shared release prover on port 6300;
+claim sponsor and owner-proof relay pin the shared release prover on port 6300
+by default, or the opt-in Passport-owned release sidecar on port 16320;
 the ordinary Compact 0.35 profile keeps its separate prover on port 16320. The
 candidate launcher exposes named sending only with explicit
 `--night-send --claim --funding`. Its connected native payments and browser

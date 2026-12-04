@@ -85,6 +85,7 @@ export function createClaimSponsorHandler(
     // dispatch and preparation across the asynchronous indexed-state checks.
     const needsExclusive =
       request.url === claimQuotePath ||
+      request.url === claimStatusPath ||
       request.url === claimRetirePath ||
       request.url === claimRetireFailurePath ||
       request.url === claimRetireUnpreparedPath;
@@ -121,8 +122,16 @@ export function createClaimSponsorHandler(
       } else if (prep && request.url === claimStatusPath) {
         const receipt = claimReceipt(input);
         if (JSON.stringify(journal.preparedReceipt()) === JSON.stringify(receipt)) {
+          const fenced = journal.hasFence(receipt);
+          if (fenced) {
+            try {
+              await prep.archiveIndexedSuccess(receipt);
+            } catch {
+              // An unconfirmed original remains fenced. Status is still unknown.
+            }
+          }
           sendJson(response, {
-            status: journal.hasFence(receipt) ? 'sent-or-unknown' : 'prepared',
+            status: fenced ? 'sent-or-unknown' : 'prepared',
           });
         } else if (existsSync(claimRetiredArchivePath(directory, receipt))) {
           const archived = openClaimDispatch(

@@ -133,7 +133,8 @@ function ownerViteConfig(root, plugins, profile) {
       ],
     },
     build: { target: 'esnext' },
-    preview: { port: 0, host: 'localhost', strictPort: true },
+    // The local claim-lane proxy connects to owner ports over IPv4 loopback.
+    preview: { port: 0, host: '127.0.0.1', strictPort: true },
   };
 }
 
@@ -143,10 +144,16 @@ export async function startDemoOwnerBundle(
   publicContext,
   origin = 'http://localhost:5173',
   port = 0,
+  onStage = () => {},
 ) {
   const profile = input.registryProfile ?? 'standalone-0.35';
   assert.ok(profile === 'standalone-0.35' || profile === 'standalone-0.36.1');
-  const endpoint = selectedProver(profile, input.proverUrl, input.candidateBinding);
+  const endpoint = selectedProver(
+    profile,
+    input.proverUrl,
+    input.candidateBinding,
+    process.env.PASSPORT_DEDICATED_RELEASE_PROVER === '1',
+  );
   const demo = new URL(origin);
   assert.equal(demo.origin, origin);
   assert.equal(demo.protocol, 'http:');
@@ -157,6 +164,7 @@ export async function startDemoOwnerBundle(
   ]);
   const root = mkdtempSync(join(dirname(input.modulePath), 'demo-owner-'));
   try {
+    onStage(root);
     stageOwnerSources(input, root);
     const { networkId, registryAddress, sponsorAddress, indexerUrl, indexerWsUrl, walletKeys } =
       publicContext;

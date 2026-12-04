@@ -64,6 +64,31 @@ if [ "${PASSPORT_COMPAT_PROVER:-0}" != 0 ]; then
   export PASSPORT_PUBLIC_PROOF_SERVER_URL="$compat_url"
   echo "prototype-up: using isolated Compact 0.35 prover at $compat_url; shared node and v4 indexer remain attached."
 fi
+if [ "${PASSPORT_DEDICATED_RELEASE_PROVER:-0}" != 0 ]; then
+  [ "${PASSPORT_DEDICATED_RELEASE_PROVER:-}" = 1 ] && [ "$stack" = shared-ledger9 ] &&
+    [ "${PASSPORT_CANDIDATE_LOCAL:-0}" = 1 ] && [ "${PASSPORT_COMPAT_PROVER:-0}" = 0 ] || {
+    echo "prototype-up: the dedicated release prover needs the shared Ledger 9 candidate profile." >&2
+    exit 2
+  }
+  release_url=http://127.0.0.1:16320
+  release_version=$(curl --noproxy '*' --fail --silent --show-error --max-time 4 "$release_url/version") || {
+    echo "prototype-up: dedicated release proof server is unavailable." >&2
+    exit 1
+  }
+  [ "$release_version" = 9.0.2 ] || {
+    echo "prototype-up: dedicated release proof server must be pinned 9.0.2; got $release_version." >&2
+    exit 1
+  }
+  if [ -n "${PASSPORT_PUBLIC_PROOF_SERVER_URL:-}" ] && [ "$PASSPORT_PUBLIC_PROOF_SERVER_URL" != "$release_url" ]; then
+    echo "prototype-up: PASSPORT_PUBLIC_PROOF_SERVER_URL must match the dedicated release prover." >&2
+    exit 1
+  fi
+  # The shared profile is sourced above and sets port 6300. Override both the
+  # service's internal endpoint and the browser endpoint after that source.
+  export MN_PROOF_SERVER_URL="$release_url"
+  export PASSPORT_PUBLIC_PROOF_SERVER_URL="$release_url"
+  echo "prototype-up: using dedicated release prover at $release_url; shared node and v4 indexer remain attached."
+fi
 for var in MN_NETWORK_ID MN_NODE_URL MN_INDEXER_URL MN_INDEXER_WS_URL MN_PROOF_SERVER_URL; do
   [ -n "${!var:-}" ] || {
     echo "prototype-up: $stack_file does not set $var." >&2
@@ -170,7 +195,7 @@ if [ "$stack" = shared-ledger9 ]; then
   printf '%s' "$profile" | node "$root/scripts/midnight-shared-state.mjs" --check "${PASSPORT_REGISTRY_FILE:-}"
 fi
 
-"$root/experiments/acc-0.35/guard.sh"
+bash "$root/experiments/acc-0.35/guard.sh"
 node "$root/scripts/demo-artifact-pin.mjs"
 
 # The service imports the reference client and its pinned midnight-js packages from the contract
@@ -219,6 +244,8 @@ service=""
 dapp=""
 shared_session=0
 shared_genesis_lease=0
+shared_service_finished=0
+shared_service_status=1
 # shellcheck source=midnight-service-drain.sh
 . "$root/scripts/midnight-service-drain.sh"
 
@@ -248,11 +275,25 @@ cleanup() {
   fi
   if [ -n "$service" ]; then
     if [ "$stack" = shared-ledger9 ]; then
-      if drain_shared_service "$service"; then drained=1; fi
+      if [ "$shared_service_finished" -eq 1 ]; then
+        # Only the direct service's successful shutdown is a drain receipt.
+        [ "$shared_service_status" -eq 0 ] && drained=1
+      elif drain_shared_service "$service"; then drained=1; fi
     else
       kill_tree "$service"
       wait "$service" 2>/dev/null || true
     fi
+  fi
+  if [ "$shared_session" -eq 1 ] && [ "$drained" -eq 1 ]; then
+    # The sponsor lease must outlive every local entry point, even when a
+    # wrapper's direct child exited while its service or Vite child survived.
+    # Wait briefly for normal listener close before treating it as uncertain.
+    quiet=0
+    for _ in $(seq 1 5); do
+      if passport_demo_ports_quiet 8787 5173; then quiet=1; break; fi
+      sleep 1
+    done
+    [ "$quiet" -eq 1 ] || drained=0
   fi
   if [ "$shared_session" -eq 1 ] && [ "$drained" -eq 1 ]; then
     # The service is quiescent before the last indexed block becomes the new
@@ -318,11 +359,19 @@ echo "prototype-up: starting the service"
 if [ "$stack" = shared-ledger9 ]; then
   # Direct child preserves the service shutdown handler's exit status. pnpm's
   # wrapper can exit after forwarding SIGTERM without proving wallet drain.
-  (cd "$root/apps/passport-service" && exec node --import tsx src/main.ts) &
+  if [ "${PASSPORT_NODE_SOURCE_LOADER:-0}" = 1 ]; then
+    # Pinned Node's transform-types avoids tsx/esbuild when macOS blocks its
+    # native helper. Keep the service's wallet add-ons enabled.
+    (cd "$root/apps/passport-service" && exec node --experimental-transform-types \
+      --experimental-loader "$root/scripts/passport-source-loader.mjs" src/main.ts) &
+  else
+    (cd "$root/apps/passport-service" && exec node --import tsx src/main.ts) &
+  fi
 else
   (cd "$root" && exec pnpm prototype:service) &
 fi
 service=$!
+echo "prototype-up: owned service child PID $service"
 for _ in $(seq 1 90); do
   curl -sf http://127.0.0.1:8787/config >/dev/null 2>&1 && break
   kill -0 "$service" 2>/dev/null || {
@@ -338,12 +387,40 @@ curl -sf http://127.0.0.1:8787/config >/dev/null 2>&1 || {
 
 echo "prototype-up: starting the dapp at http://localhost:5173 (Ctrl-C stops the dapp, the service and the localnet)"
 cd "$root"
+dapp_command=(node node_modules/vite/bin/vite.js)
+if [ "${PASSPORT_DEDICATED_RELEASE_PROVER:-0}" = 1 ]; then
+  [ "${PASSPORT_CANDIDATE_LOCAL:-0}" = 1 ] || {
+    echo "prototype-up: the dedicated release prover needs the candidate local profile." >&2
+    exit 2
+  }
+  # Vite/Rolldown is the only process that needs WASI. Keep the service's
+  # native wallet add-ons and sponsor process on their normal runtime.
+  dapp_command=(env NODE_OPTIONS=--no-addons NAPI_RS_FORCE_WASI=error node node_modules/vite/bin/vite.js)
+elif [ "${PASSPORT_VITE_WASI:-0}" = 1 ]; then
+  # Vite's native Rolldown binding can stall in macOS dyld on some hosts.
+  # Its WASI binding changes only the page process, not the wallet service.
+  dapp_command=(env NODE_OPTIONS=--no-addons NAPI_RS_FORCE_WASI=error node node_modules/vite/bin/vite.js)
+fi
 if [ "$stack" = shared-ledger9 ]; then
-  # A signal to this launcher interrupts wait, so cleanup can stop the page
-  # before asking the direct service child to drain and exit successfully.
-  pnpm prototype:dapp &
+  # A signal to this launcher interrupts wait. An early service exit must also
+  # stop the page and enter cleanup; waiting only for Vite leaves a live page.
+  (cd "$root/apps/passport-dapp" && exec "${dapp_command[@]}") &
   dapp=$!
-  wait "$dapp"
+  echo "prototype-up: owned dapp child PID $dapp"
+  wait_shared_demo_child "$service" "$dapp"
+  if [ "$shared_finished_pid" = "$service" ]; then
+    shared_service_finished=1
+    shared_service_status=$shared_finished_status
+    echo "prototype-up: owned service child exited ($shared_service_status); stopping the page." >&2
+    # Even a clean, unexpected service exit makes this demo unavailable. The
+    # cleanup trap may release the lease only after page/port/chain checks.
+    exit 1
+  fi
+  [ "$shared_finished_pid" = "$dapp" ] || {
+    echo 'prototype-up: child exit identity is unknown; retaining the sponsor lease.' >&2
+    exit 1
+  }
+  exit "$shared_finished_status"
 else
-  pnpm prototype:dapp
+  (cd "$root/apps/passport-dapp" && exec "${dapp_command[@]}")
 fi

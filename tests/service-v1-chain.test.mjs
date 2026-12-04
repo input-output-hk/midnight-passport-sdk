@@ -165,6 +165,91 @@ test('v1 routes reject malformed inputs before work and sanitize a failed proof 
   assert.equal(JSON.stringify(polled).includes('private proof-server detail'), false);
 });
 
+test('a proof queue refusal during deployment is unsettled, not a sponsor-policy refusal', async (t) => {
+  let attempts = 0;
+  /** @type {string[]} */
+  const logs = [];
+  const backend = /** @type {import('../packages/service/dist/index.js').ChainBackend} */ ({
+    check: async () => [],
+    prove: async () => byte(1),
+    proveTx: async () => byte(1),
+    balance: async () => byte(1),
+    submit: async () => 'ok',
+    deploy: async () => {
+      attempts++;
+      if (attempts === 2) throw new Error('generic proof failure; private witness');
+      throw new Error('Failed to prove transaction; private witness', {
+        cause: new Error('Failed Proof Server response: code="429"; private witness'),
+      });
+    },
+    sponsorKeys: () => ({ coinPublicKey: '', encryptionPublicKey: '' }),
+  });
+  let jobsStarted = 0;
+  const jobs = createMemoryJobStore({ newId: () => `job-${++jobsStarted}` });
+  const server = createServer({ host: '127.0.0.1', corsOrigin: 'http://localhost:5173' }, [
+    jobsRoute(jobs),
+    v1ChainRoute(backend, {
+      jobs,
+      deploymentBudget: createDeploymentBudget(2),
+      log: (message) => logs.push(message),
+    }),
+  ]);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const base = `http://127.0.0.1:${address.port}`;
+  const accepted = await fetch(`${base}/v1/deploy`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      boot: '01'.repeat(32),
+      encKey: '02'.repeat(32),
+      retireAuthority: true,
+    }),
+  });
+  assert.equal(accepted.status, 202);
+  assert.deepEqual(await accepted.json(), { jobId: 'job-1' });
+  /** @type {{state: string, error: {code: string, message: string}, events: {error?: {code: string, message: string}}[]} | undefined} */
+  let observed;
+  for (let poll = 0; poll < 20; poll++) {
+    observed = /** @type {NonNullable<typeof observed>} */ (
+      await (await fetch(`${base}/v1/jobs/job-1`)).json()
+    );
+    if (observed.state === 'failed') break;
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(observed?.state, 'failed');
+  assert.equal(observed.error.code, 'MutationUnsettled');
+  assert.match(observed.error.message, /proof server is full.*reconcile/i);
+  assert.deepEqual(observed.events.at(-1)?.error, observed.error);
+  assert.equal(JSON.stringify(observed).includes('private witness'), false);
+  assert.equal(logs.join(' ').includes('private witness'), false);
+  assert.equal(attempts, 1, 'polling never starts another deploy');
+  const generic = await fetch(`${base}/v1/deploy`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      boot: '03'.repeat(32),
+      encKey: '04'.repeat(32),
+      retireAuthority: true,
+    }),
+  });
+  assert.equal(generic.status, 202);
+  assert.deepEqual(await generic.json(), { jobId: 'job-2' });
+  let other;
+  for (let poll = 0; poll < 20; poll++) {
+    other = /** @type {NonNullable<typeof observed>} */ (
+      await (await fetch(`${base}/v1/jobs/job-2`)).json()
+    );
+    if (other.state === 'failed') break;
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(other?.error.code, 'SponsorRejected');
+  assert.equal(logs.join(' ').includes('private witness'), false);
+  assert.equal(attempts, 2);
+});
+
 test(
   'legacy and v1 balance/submit operations respect the shared sponsor queue',
   { timeout: 5000 },

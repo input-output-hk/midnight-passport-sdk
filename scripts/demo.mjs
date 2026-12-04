@@ -165,7 +165,7 @@ export function manifestStatus(contractDir) {
 
 /** @param {DemoOptions} options */
 function prepare(options) {
-  run(join(root, 'experiments/acc-0.35/guard.sh'), []);
+  run('bash', [join(root, 'experiments/acc-0.35/guard.sh')]);
   const contractDir = preparedContract(options);
   if (manifestStatus(contractDir) === 'missing') {
     console.log('demo: compiling the pinned ACC and its keys (first run takes tens of minutes)');
@@ -218,7 +218,7 @@ async function freePort(port) {
 
 /** @param {DemoOptions} options */
 async function check(options) {
-  run(join(root, 'experiments/acc-0.35/guard.sh'), []);
+  run('bash', [join(root, 'experiments/acc-0.35/guard.sh')]);
   if ((process.env.MIDNIGHT_STACK ?? 'undeployed') === 'undeployed') {
     const memory = Number(
       run('docker', ['info', '--format', '{{.MemTotal}}'], { capture: true }).trim(),

@@ -218,6 +218,10 @@ transactions. For other networks, supply a funded wallet through
 for the required separate deployment registry, browser profile, pinned Compose
 profile and isolated test projects. A successful attach
 does not establish that this ACC/prover combination passes a native transaction.
+The shared demo watches both its service and page children. If either exits, it
+stops the other owned child; it releases the sponsor lease only after a successful
+service drain, quiet app ports and a verified final chain anchor. An abnormal
+service exit retains the original lease for reconciliation.
 
 The reference client must read the same stack. `experiments/acc-0.35/patch-endpoints.sh <dir>`
 (run by `fetch-acc.sh`) rewrites `CONFIG.local` in its `wallet.ts` and the indexer fallback in
@@ -1021,8 +1025,42 @@ finalized one mixed payment and recovered a second after its deposit proof was
 interrupted. This remains a provisional local route; fresh candidate funding,
 physical passkey, online and installed-package support remain open.
 The candidate ACC and standalone name claims prove through the shared Ledger 9
-release prover on port 6300; the claim sponsor and owner-proof relay check that
-same route at startup. Candidate mode does not start or reconcile the
+release prover on port 6300 by default. With `--dedicated-release-prover`,
+the launcher owns a digest-pinned release prover on loopback port 16320 and
+points the ACC service, claim sponsor, owner-proof relay and funding service to
+that endpoint after loading the shared profile. The ACC service refuses to
+start if its internal and browser proof URLs differ in this mode. It still
+attaches to the shared node and API v4 indexer and
+stops only its recorded prover container on exit. This avoids an occupied
+shared proof queue; it does not recover an ACC deployment wave whose result is
+already uncertain ([#391](https://github.com/input-output-hk/midnight-passport-sdk/issues/391)).
+When `/v1/deploy` receives an explicit proof-server capacity refusal, its
+public job reports `MutationUnsettled` and the page asks the owner to retain
+the original passkey and site data. A generic deploy failure still has its
+existing sponsor error; neither result proves that no wave was submitted.
+Stable and candidate ACC deployment waves use the same two-slot proving provider
+as direct proofs and durable host mutations. An explicit `JobQueueFull` or 429
+admission refusal retries that wave's proof at most twice before any submission;
+an uncertain submission is never retried as a new deployment.
+The stable local demo also places its owned Compact 0.35 prover on loopback
+port 16321 behind the two-slot queue at 16320. This bounds wallet balancing
+proofs as well as ACC circuit proofs; the page and service both use the queue.
+The [shared Ledger 9 native receipt](../examples/midnames-local/evidence/stable-proof-queue-native-20261204.json)
+records one fresh mock-passkey ACC activation through all ten waves and a
+same-credential reopen without another deployment. Partial-wave recovery after
+a failed or unknown submit still belongs to [#391](https://github.com/input-output-hk/midnight-passport-sdk/issues/391).
+The owner-proof bundle uses the pinned Rolldown WASI binding in a separate
+process, avoiding a macOS native-loader stall without changing the sponsor's
+native wallet process. With the dedicated prover option, the demo launcher
+also sets that binding only for the Vite page process, leaving the ACC service
+and funded wallets on their normal runtime.
+On a macOS host where `tsx`/`esbuild` or Vite's native Rolldown loader stalls
+before the service or page listens, set `PASSPORT_NODE_SOURCE_LOADER=1` and
+`PASSPORT_VITE_WASI=1` for the local demo. The first flag runs the pinned Node
+TypeScript transformer with the repository's source-specifier loader; the second
+selects Rolldown WASI only in Vite. Neither flag changes the wallet runtime,
+proof URL, shared-stack ownership, or sponsor lease checks.
+Candidate mode does not start or reconcile the
 stable demo's separate Compact 0.35 compatibility prover on port 16320; its
 recorded container and the shared stack's volumes stay untouched.
 For two overlapping local registrations, the source preview accepts
@@ -1033,10 +1071,23 @@ claim and recovery requests; losing it does not select a new wallet. A lost
 first-quote response can release its lane after every quote expires, only if
 the private sponsor journal proves no preparation or dispatch began. A prepared
 or uncertain original keeps its lane for reconciliation. A two-Chrome synthetic
-browser check covers isolated cookies and restart routing, without ACC proofs
-or paid claims. This is not yet a
-funded two-browser native acceptance result; see #381 and the
+browser check covers isolated cookies and restart routing. A separate shared
+Ledger 9 run activated two ACCs, registered distinct `.night` names through the
+two funded lanes, funded both ACCs and finalized a three-unit named NIGHT send
+between them. That run used mock passkeys and real proofs; it does not qualify
+physical passkeys or an isolated Chromium/WebKit acceptance. Parallel registry
+proofs raced on one root and charged one failed claim's sponsor fee, so the
+native gate serializes claim preparation and dispatch while leaving both
+browsers open; see [#389](https://github.com/input-output-hk/midnight-passport-sdk/issues/389) and the
 [operator setup](../examples/midnames-local/README.md#register-a-name-and-fund-a-passport-account).
+The follow-up [native overlap run](../examples/midnames-local/evidence/registry-turn-two-browser-native-20261203-e37b9f8.json)
+confirmed that a second browser waits before owner proof, then both original
+claims finalize without a duplicate dispatch or a charged failed claim. This
+is a local router guarantee; independent online writers need shared admission.
+When both lanes are occupied, the router asks each sponsor to check its exact
+fenced original. A lane becomes available to another ACC only after an indexed
+success is archived; the earlier browser keeps read-only access to that original
+after a restart. Pending and failed claims keep their lane.
 The [local candidate claim receipt](../examples/midnames-local/evidence/candidate-acc-combined-local-claim-20261122.json)
 records a same-profile synthetic account creation and paid name claim across
 signed heads, followed by a read-only final-head registration check. It does
@@ -1261,6 +1312,13 @@ candidate ACC's exact asset manifest, loopback Indexer API v4 endpoints, and
 both `PASSPORT_MIDNAMES_0361_ISOLATED=1` and
 `VITE_MIDNAMES_0361_ISOLATED=1` with `MIDNIGHT_STACK=isolated-ledger9`.
 The ordinary shared demo keeps its 0.35 registry and compatibility prover.
+In the opt-in two-sponsor local candidate, separate wallets do not make
+`create_domain` proofs independent: the registry increments one domain-ID
+counter. A local registry turn is durably admitted before the owner's proof.
+Another browser may review a quote while it waits, but it does not invoke its
+passkey or start a fee-bearing claim until the prior turn settles. If the quote
+expires while waiting, the page asks for fresh review. A fenced unknown original
+keeps the turn across restart; do not clear its journal to free capacity.
 The [connected local receipt](../examples/midnames-local/evidence/compact0361-page-claim-20261123.json)
 records a Passport page, sponsor, release-prover proof, one paid claim and
 same-profile recovery on an isolated Ledger 9 chain. The account login

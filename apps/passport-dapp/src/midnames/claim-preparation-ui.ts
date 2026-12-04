@@ -4,6 +4,7 @@ import type { ClaimJournal } from './claim-journal.js';
 import {
   claimOwnerProof,
   ClaimPreIntentRefusal,
+  ClaimRegistryTurnBusy,
   claimQuote,
   claimQuoteDigest,
   matchesDestination,
@@ -18,6 +19,15 @@ interface PreparationContext {
   readonly credential: string;
   readonly journal: ClaimJournal;
   ensureAccount(): void;
+}
+
+function destinationFor(account: PassportAccount, name: string, registryAddress: string) {
+  return {
+    networkId: 'undeployed' as const,
+    registryAddress,
+    accountAddress: account.address,
+    name,
+  };
 }
 
 export function claimQuoteSummary(quote: ClaimQuote): string {
@@ -36,6 +46,35 @@ export function claimQuoteSummary(quote: ClaimQuote): string {
 }
 
 const refusedBeforeIntent = Symbol('refused-before-intent');
+
+async function awaitRegistryTurn(
+  admit: ClaimPreparation['admit'],
+  quote: ClaimQuote,
+  ensureAccount: () => void,
+  status: HTMLElement,
+): Promise<void> {
+  if (!admit) return;
+  const deadline = Math.min(quote.expiresAt - 30_000, Date.now() + 180_000);
+  for (;;) {
+    ensureAccount();
+    if (Date.now() >= deadline) {
+      throw new ClaimRegistryTurnBusy(
+        'The registry is still busy and this quote is too old. Review a fresh quote; no proof or payment was started.',
+      );
+    }
+    try {
+      await admit(quote);
+      ensureAccount();
+      return;
+    } catch (error) {
+      if (!(error instanceof ClaimRegistryTurnBusy)) throw error;
+      ensureAccount();
+      status.textContent =
+        'Another name registration is settling. Waiting for a safe registry turn; no proof or payment has started here.';
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
+  }
+}
 
 async function preparationReply(
   request: Promise<unknown>,
@@ -169,15 +208,11 @@ export function showClaimPreparation(
     },
     async run(button: HTMLElement | null, context: PreparationContext) {
       const { account, name, credential, journal, ensureAccount } = context;
-      const destination = {
-        networkId: 'undeployed' as const,
-        registryAddress,
-        accountAddress: account.address,
-        name,
-      };
-      const reservation = await journal.readPreparation(registryAddress, name, credential);
+      const destination = destinationFor(account, name, registryAddress);
+      let stored = currentReservation(
+        await journal.readPreparation(registryAddress, name, credential),
+      );
       ensureAccount();
-      let stored = currentReservation(reservation);
       if (await journal.read(registryAddress, name, credential)) {
         ensureAccount();
         clear();
@@ -238,6 +273,7 @@ export function showClaimPreparation(
       if (owner) {
         request = host.findPrepared(selected, owner);
       } else {
+        await awaitRegistryTurn(host.admit, selected, ensureAccount, status);
         await journal.reserve(selected, credential);
         ensureAccount();
         const proved = claimOwnerProof(await host.prove(selected, account));

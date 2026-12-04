@@ -83,6 +83,13 @@ export interface ProofProviderModule {
   httpClientProvingProvider(url: string, zkConfig: unknown): Ledger.ProvingProvider;
   httpClientProofProvider(url: string, zkConfig: unknown): unknown;
 }
+export interface ProofFactoryModule {
+  createProofProviderFromHandlers(handlers: {
+    currentEra: (tx: {
+      prove(proving: Ledger.ProvingProvider, costModel: unknown): Promise<unknown>;
+    }) => Promise<unknown>;
+  }): unknown;
+}
 export interface ZkConfigModule {
   nodeZkConfigRegistry(root: string): Promise<unknown>;
   NodeZkConfigProvider: new (root: string) => {

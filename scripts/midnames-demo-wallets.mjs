@@ -19,6 +19,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { saveIsolationReceipt } from './qualification/native-isolation-files.mjs';
 import { sharedSponsorLease } from './midnight-shared-sponsor-lease.mjs';
 import { checkSharedState } from './midnight-shared-state.mjs';
+import {
+  retryableBeforeSubmit,
+  setupRefusalBeforeSubmit,
+} from './midnames-demo-wallets-policy.mjs';
 
 const [stateDir, reference, selection] = process.argv.slice(2);
 assert.ok(
@@ -193,7 +197,7 @@ try {
     assert.ok(label && seed);
     const receiptPath = join(stateDir, label + '-wallet-provision.json');
     const seedFingerprint = createHash('sha256').update(Buffer.from(seed, 'hex')).digest('hex');
-    /** @type {{status:string,label:string,transactions:Record<string,string>,submissions:string[],seedFingerprint?:string,attempts?:unknown[],dustInputs?:number}} */
+    /** @type {{status:string,label:string,transactions:Record<string,string>,submissions:string[],seedFingerprint?:string,attempts?:unknown[],dustInputs?:number,reconciliation?:{outcome:string}}} */
     let receipt = {
       status: 'intent',
       label,
@@ -206,13 +210,7 @@ try {
       if (prior.label !== label || (twoClaimSponsors && prior.seedFingerprint !== seedFingerprint))
         throw new Error(`${label} wallet identity differs from its retained funding original.`);
       if (prior.status === 'complete') continue;
-      if (
-        label !== 'candidate-funding' ||
-        prior.status !== 'pre-submit-refused' ||
-        prior.reconciliation?.outcome !== 'proving-failed-before-submit' ||
-        Object.keys(prior.transactions ?? {}).length !== 0 ||
-        (prior.submissions?.length ?? 0) !== 0
-      )
+      if (!retryableBeforeSubmit(prior))
         throw new Error(
           `${label} transfer is uncertain; reconcile ${receiptPath} before another transfer.`,
         );
@@ -230,9 +228,20 @@ try {
     }
     saveIsolationReceipt(receiptPath, receipt);
     const target = await walletModule.createWallet(seed);
+    let safePreSubmitFailure = false;
     try {
       await walletModule.syncWallet(target, `dedicated ${label} wallet`);
-      const providers = await walletModule.createProviders(target);
+      // Funding needs only the wallet's Ledger 9 submit port. The reference
+      // client's complete contract provider also loads prover keys that are
+      // irrelevant here and may be absent from a retained source export.
+      const { createMidnightProvider } = await get('@midnight-ntwrk/midnight-js-types');
+      const providers = {
+        midnightProvider: createMidnightProvider((/** @type {any} */ tx) =>
+          target.wallet.submitTransaction(
+            target.wallet.adoptTransaction(tx.serialize(), 'Finalized'),
+          ),
+        ),
+      };
       const submit = providers.midnightProvider.submitTx.bind(providers.midnightProvider);
       providers.midnightProvider.submitTx = async (
         /** @type {{version:string,tx:{transactionHash:()=>string}}} */ transaction,
@@ -248,6 +257,10 @@ try {
         providers,
         ledger,
         get,
+        // The shared genesis wallet has a finite balance after earlier demo
+        // provisioning. Two claim lanes need 10,000 NIGHT each, not the
+        // original single-sponsor fixture's 200,000 NIGHT reserve.
+        ...(twoClaimSponsors && { largeNightAmount: 1_000_000_000_000n }),
         step: (/** @type {string} */ phase) => console.log(`midnames-wallets: ${label}: ${phase}`),
         recordSubmission: (/** @type {string} */ kind, /** @type {string} */ id) => {
           receipt.transactions[kind] = id;
@@ -257,8 +270,20 @@ try {
       receipt.status = 'complete';
       receipt.dustInputs = dustInputs;
       saveIsolationReceipt(receiptPath, receipt);
+    } catch (error) {
+      if (setupRefusalBeforeSubmit(receipt)) {
+        receipt = {
+          ...receipt,
+          status: 'pre-submit-refused',
+          reconciliation: { outcome: 'setup-failed-before-submit' },
+        };
+        saveIsolationReceipt(receiptPath, receipt);
+        safePreSubmitFailure = true;
+      }
+      throw error;
     } finally {
       await target.wallet.stop();
+      if (safePreSubmitFailure) clean = true;
     }
   }
   clean = true;

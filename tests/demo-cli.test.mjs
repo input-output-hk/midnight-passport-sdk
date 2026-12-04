@@ -50,6 +50,16 @@ test('local Midnames candidate profile requires an explicit asset selection', ()
   assert.equal(selected.candidateAssets, '/tmp/verified-candidate');
   assert.equal(selected.setup, true);
   assert.equal(selected.claim, true);
+  assert.equal(
+    parseMidnamesArgs([
+      'up',
+      '--claim',
+      '--candidate-assets',
+      '/tmp/verified-candidate',
+      '--dedicated-release-prover',
+    ]).dedicatedReleaseProver,
+    true,
+  );
   assert.throws(() => parseMidnamesArgs(['up', '--candidate-assets']), /needs a path/);
   assert.equal(
     parseMidnamesArgs(['up', '--claim', '--claim-journal-id', 'fresh-20261123']).claimJournalId,
@@ -116,6 +126,11 @@ test('local claim owner proof uses only the pinned prover for its profile', () =
     selectedProver('standalone-0.35', 'http://127.0.0.1:6300', true),
     'http://127.0.0.1:6300',
   );
+  assert.equal(
+    selectedProver('standalone-0.35', 'http://127.0.0.1:16320', true, true),
+    'http://127.0.0.1:16320',
+  );
+  assert.throws(() => selectedProver('standalone-0.35', 'http://127.0.0.1:6300', true, true));
   assert.throws(() => selectedProver('standalone-0.35', 'http://127.0.0.1:6300'));
   assert.throws(() => selectedProver('standalone-0.35', 'http://127.0.0.1:16320', true));
   assert.throws(() => selectedProver('standalone-0.35', 'http://127.0.0.1:9999', true));

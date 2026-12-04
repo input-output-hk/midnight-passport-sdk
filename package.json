@@ -7,11 +7,11 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc -b tsconfig.build.json && tsc -p tsconfig.json",
+    "build": "node node_modules/typescript/bin/tsc -b tsconfig.build.json && node node_modules/typescript/bin/tsc -p tsconfig.json",
     "test": "pnpm run build && node -e \"if(!fs.globSync('tests/**/*.test.mjs').length){console.error('no test files matched');process.exit(1)}\" && node --test \"tests/**/*.test.mjs\"",
     "lint": "node scripts/lint-boundaries.mjs && node scripts/check-circuit-matrix.mjs && node scripts/code-quality.mjs && node scripts/docs/snippets.mjs",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "node node_modules/prettier/bin/prettier.cjs --write .",
+    "format:check": "node node_modules/prettier/bin/prettier.cjs --check .",
     "build:artefact": "node scripts/build-acc-artefact.mjs",
     "package:acc-s3r1.1": "node scripts/package-acc-binding-v2.mjs",
     "sync:acc-registry": "node scripts/sync-acc-release-registry.mjs",

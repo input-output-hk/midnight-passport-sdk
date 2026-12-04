@@ -16,9 +16,15 @@ import {
   matchesDestination,
   type ClaimDestination,
 } from '../../apps/passport-dapp/src/midnames/claim-quote.ts';
-import { claimHex, claimReceipt } from '../../apps/passport-dapp/src/midnames/claim-receipt.ts';
+import {
+  claimHex,
+  claimReceipt,
+  claimReceiptLimit,
+  type ClaimReceipt,
+} from '../../apps/passport-dapp/src/midnames/claim-receipt.ts';
 import {
   claimPreparePath,
+  claimAdmissionPath,
   claimPreparedPath,
   claimQuotePath,
   claimRetirePath,
@@ -28,10 +34,12 @@ import {
 } from '../../apps/passport-dapp/src/midnames/claim-preparation-transport.ts';
 import { claimDispatchPath } from '../../apps/passport-dapp/src/midnames/claim-dispatch.ts';
 import { createOnce } from './create-once.mts';
-import { readClaimRecord } from './claim-dispatch.mts';
+import { openClaimDispatch, readClaimRecord } from './claim-dispatch.mts';
+import { claimCompletedArchivePath } from './claim-preparation.mts';
 
 const cookieName = (registryAddress: string) => `passport_claim_lane_${registryAddress}`;
 const assignmentName = /^claim-lane-assignment-([0-9a-f]{64})\.json$/;
+const completedName = /^claim-lane-assignment-completed-([0-9a-f]{64})-([0-9a-f]{64})\.json$/;
 const tokenFormat = /^[0-9a-f]{64}$/;
 const laneLimit = 8;
 
@@ -59,7 +67,16 @@ function assignmentPath(directory: string, address: string) {
   return join(directory, `claim-lane-assignment-${digest(address)}.json`);
 }
 
-function checkedAssignment(value: unknown, file: string, registryAddress: string): Assignment {
+function completedPath(directory: string, address: string, transaction: string) {
+  return join(directory, `claim-lane-assignment-completed-${digest(address)}-${transaction}.json`);
+}
+
+function checkedAssignment(
+  value: unknown,
+  file: string,
+  registryAddress: string,
+  completedTransaction?: string,
+): Assignment {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error('Invalid claim lane assignment.');
   const record = value as Record<string, unknown>;
@@ -69,7 +86,12 @@ function checkedAssignment(value: unknown, file: string, registryAddress: string
     record.registryAddress !== registryAddress ||
     typeof record.accountAddress !== 'string' ||
     !/^[0-9a-f]{64}$/.test(record.accountAddress) ||
-    basename(file) !== basename(assignmentPath('', record.accountAddress)) ||
+    basename(file) !==
+      basename(
+        completedTransaction
+          ? completedPath('', record.accountAddress, completedTransaction)
+          : assignmentPath('', record.accountAddress),
+      ) ||
     typeof record.laneId !== 'string' ||
     !/^[a-z0-9][a-z0-9-]{0,39}$/.test(record.laneId) ||
     typeof record.tokenSha256 !== 'string' ||
@@ -82,6 +104,32 @@ function checkedAssignment(value: unknown, file: string, registryAddress: string
   )
     throw new Error('Invalid claim lane assignment.');
   return record as unknown as Assignment;
+}
+
+function completedJournal(assignment: Assignment, lane: ClaimLane, receipt: ClaimReceipt): boolean {
+  if (
+    !lane.journalDirectory ||
+    receipt.accountAddress !== assignment.accountAddress ||
+    receipt.registryAddress !== assignment.registryAddress
+  )
+    return false;
+  const archive = claimCompletedArchivePath(lane.journalDirectory, receipt);
+  if (!existsSync(archive)) return false;
+  const archived = openClaimDispatch(archive);
+  const marker = readClaimRecord(join(archive, 'claim-indexed-success.json'), claimReceiptLimit);
+  return (
+    marker !== null &&
+    typeof marker === 'object' &&
+    !Array.isArray(marker) &&
+    'receipt' in marker &&
+    'finalizedHash' in marker &&
+    Object.keys(marker).sort().join(',') === 'finalizedHash,receipt' &&
+    typeof marker.finalizedHash === 'string' &&
+    claimHex(marker.finalizedHash) &&
+    JSON.stringify(claimReceipt(marker.receipt)) === JSON.stringify(receipt) &&
+    JSON.stringify(archived.preparedReceipt()) === JSON.stringify(receipt) &&
+    archived.hasFence(receipt)
+  );
 }
 
 /** Fail closed unless every sponsor quote is expired and no preparation began. */
@@ -177,6 +225,7 @@ function cookieToken(header: string | undefined, registryAddress: string) {
 function destination(path: string, value: unknown): ClaimDestination {
   if (path === claimQuotePath) return claimDestination(value);
   if (
+    path === claimAdmissionPath ||
     path === claimPreparePath ||
     path === claimPreparedPath ||
     path === claimRetireUnpreparedPath
@@ -225,6 +274,7 @@ export function createClaimLaneRouting(
   if (!stat.isDirectory() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0)
     throw new Error('Claim lane assignments require a private directory.');
   const byAccount = new Map<string, Assignment>();
+  const completedByAccount = new Map<string, { assignment: Assignment; transaction: string }>();
   const byLane = new Set<string>();
   const pendingAccounts = new Set<string>();
   const pendingLanes = new Set<string>();
@@ -247,6 +297,111 @@ export function createClaimLaneRouting(
     byAccount.set(record.accountAddress, record);
     byLane.add(record.laneId);
   }
+  const completedEntries = readdirSync(directory).filter((entry) => completedName.test(entry));
+  if (completedEntries.length > 256) throw new Error('Too many completed claim lane assignments.');
+  for (const entry of completedEntries) {
+    const file = join(directory, entry);
+    const fileStat = lstatSync(file);
+    if (
+      !fileStat.isFile() ||
+      fileStat.isSymbolicLink() ||
+      fileStat.nlink !== 1 ||
+      (fileStat.mode & 0o077) !== 0
+    )
+      throw new Error('Unsafe completed claim lane assignment.');
+    const transaction = completedName.exec(entry)![2]!;
+    const record = checkedAssignment(
+      JSON.parse(readFileSync(file, 'utf8')),
+      file,
+      registryAddress,
+      transaction,
+    );
+    const lane = lanes.find((candidate) => candidate.id === record.laneId);
+    const marker = lane?.journalDirectory
+      ? readClaimRecord(
+          join(
+            dirname(lane.journalDirectory),
+            `claim-journal-completed-${transaction}`,
+            'claim-indexed-success.json',
+          ),
+          claimReceiptLimit,
+        )
+      : undefined;
+    const receipt =
+      marker && typeof marker === 'object' && 'receipt' in marker
+        ? claimReceipt(marker.receipt)
+        : undefined;
+    if (
+      !lane ||
+      byAccount.has(record.accountAddress) ||
+      completedByAccount.has(record.accountAddress) ||
+      !receipt ||
+      receipt.transaction.sha256 !== transaction ||
+      !completedJournal(record, lane, receipt)
+    )
+      throw new Error('Completed claim lane assignment lacks its confirmed original.');
+    completedByAccount.set(record.accountAddress, { assignment: record, transaction });
+  }
+  const retireCompleted = (input: unknown): boolean => {
+    const receipt = claimReceipt(input);
+    const assignment = byAccount.get(receipt.accountAddress);
+    const lane = lanes.find((candidate) => candidate.id === assignment?.laneId);
+    if (
+      !assignment ||
+      !lane?.journalDirectory ||
+      activeLanes.has(lane.id) ||
+      pendingLanes.has(lane.id) ||
+      openClaimDispatch(lane.journalDirectory).preparedReceipt() !== undefined ||
+      readdirSync(lane.journalDirectory).length !== 0 ||
+      !completedJournal(assignment, lane, receipt)
+    )
+      return false;
+    const target = completedPath(directory, receipt.accountAddress, receipt.transaction.sha256);
+    if (existsSync(target)) throw new Error('Completed claim lane assignment already exists.');
+    renameSync(assignmentPath(directory, receipt.accountAddress), target);
+    const parent = openSync(directory, 'r');
+    try {
+      fsyncSync(parent);
+    } finally {
+      closeSync(parent);
+    }
+    byAccount.delete(receipt.accountAddress);
+    byLane.delete(lane.id);
+    completedByAccount.set(receipt.accountAddress, {
+      assignment,
+      transaction: receipt.transaction.sha256,
+    });
+    return true;
+  };
+  // The sponsor may archive an indexed success before the next browser asks
+  // for a quote. In that case the active journal is empty, so polling it alone
+  // cannot release the old assignment. Recheck only exact archived successes.
+  const retireArchivedCompleted = (): number => {
+    let retired = 0;
+    for (const assignment of [...byAccount.values()]) {
+      const lane = lanes.find((candidate) => candidate.id === assignment.laneId);
+      if (!lane?.journalDirectory) continue;
+      const parent = dirname(lane.journalDirectory);
+      const archives = readdirSync(parent).filter((entry) =>
+        /^claim-journal-completed-[0-9a-f]{64}$/.test(entry),
+      );
+      if (archives.length > 256) throw new Error('Too many completed claim journals.');
+      for (const archive of archives) {
+        const marker = readClaimRecord(
+          join(parent, archive, 'claim-indexed-success.json'),
+          claimReceiptLimit,
+        );
+        if (!marker || typeof marker !== 'object' || !('receipt' in marker)) continue;
+        const receipt = claimReceipt(marker.receipt);
+        if (receipt.accountAddress !== assignment.accountAddress) continue;
+        if (archive !== `claim-journal-completed-${receipt.transaction.sha256}`)
+          throw new Error('Completed claim journal transaction differs.');
+        if (retireCompleted(receipt)) retired++;
+        break;
+      }
+    }
+    return retired;
+  };
   const route = (path: string, input: unknown, cookie?: string) => {
     const request = destination(path, input);
     if (request.registryAddress !== registryAddress)
@@ -263,6 +418,24 @@ export function createClaimLaneRouting(
       }
     }
     if (!assignment) {
+      const completed = completedByAccount.get(request.accountAddress);
+      if (completed) {
+        const receipt = path === claimStatusPath ? claimReceipt(input) : undefined;
+        const lane = lanes.find((candidate) => candidate.id === completed.assignment.laneId);
+        if (
+          !receipt ||
+          receipt.transaction.sha256 !== completed.transaction ||
+          !token ||
+          !timingSafeEqual(
+            Buffer.from(digest(token), 'hex'),
+            Buffer.from(completed.assignment.tokenSha256, 'hex'),
+          ) ||
+          !lane ||
+          !completedJournal(completed.assignment, lane, receipt)
+        )
+          throw new Error('This completed claim lane permits only its original status.');
+        return { lane, release: () => {} };
+      }
       if (path !== claimQuotePath || token)
         throw new Error('This browser has no claim lane for that account.');
       if (pendingAccounts.has(request.accountAddress))
@@ -344,5 +517,5 @@ export function createClaimLaneRouting(
     if (!lane) throw new Error('The owner proof claim lane is unavailable.');
     return lane;
   };
-  return { route, owner };
+  return { route, owner, retireCompleted, retireArchivedCompleted };
 }

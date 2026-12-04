@@ -13,10 +13,10 @@ test('one local recipient has one bounded original, regardless of status', () =>
   const address = `mn_addr_undeployed1${'a'.repeat(60)}`;
   try {
     const plan = browserWalletFundingPlan(state, state, address, '--send');
-    assert.deepEqual(plan.amounts, [100_000_000n, 5_000_000_000_000n]);
+    assert.deepEqual(plan.amounts, [100_000_000n, 1_000_000_000_000n]);
     assert.equal(
       BROWSER_WALLET_FUND_AMOUNTS.reduce((sum, amount) => sum + amount),
-      5_000_100_000_000n,
+      1_000_100_000_000n,
     );
     writeFileSync(plan.receiptPath, JSON.stringify({ status: 'complete' }));
     assert.throws(

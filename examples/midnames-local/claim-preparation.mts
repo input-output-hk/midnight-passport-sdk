@@ -328,6 +328,12 @@ export function createClaimPreparationJournal(
   }
 
   return {
+    async archiveIndexedSuccess(input: unknown) {
+      const receipt = claimReceipt(input);
+      if (JSON.stringify(dispatch.preparedReceipt()) !== JSON.stringify(receipt))
+        throw new Error('The confirmed claim differs from the current original.');
+      await archiveConfirmedSuccess(receipt);
+    },
     async retireIndexedFailure(input: unknown) {
       if (!ports.retireIndexedFailure)
         throw new Error('Indexed failure retirement is unavailable.');

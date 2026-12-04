@@ -12,6 +12,7 @@ import {
   FLOWS,
   PASSKEY_PROMPTS,
   ROTATION_ESTIMATE_S,
+  failedActionStatus,
   formatClock,
   formatDuration,
   knownAccAddress,
@@ -286,6 +287,7 @@ test('an error carries its code, its message and a hint for each connector code'
     'AccountNotFound',
     'ArtefactIntegrity',
     'ProverUnavailable',
+    'MutationUnsettled',
     'SponsorRejected',
     'NetworkMismatch',
     'InternalError',
@@ -299,6 +301,21 @@ test('an error carries its code, its message and a hint for each connector code'
     hints.add(err.hint);
   }
   assert.equal(hints.size, codes.length, 'each code has its own hint');
+});
+
+test('a capacity-stopped create shows passkey and wave recovery in the visible status', () => {
+  const capacity = plainError(
+    { code: 'MutationUnsettled', message: 'The proof server is full.' },
+    'http://svc',
+  );
+  const status = failedActionStatus('create', capacity, 'unknown', false);
+  assert.match(status, /Keep this passkey and local site data/);
+  assert.match(status, /operator must reconcile the original waves/);
+  assert.doesNotMatch(status, /Keep the original IDs and reconcile in Audit/);
+  assert.match(
+    failedActionStatus('create', capacity, 'unknown', true),
+    /Log in with the same passkey/,
+  );
 });
 
 test('an error with an unknown code, a name only, or no shape at all still reads', () => {

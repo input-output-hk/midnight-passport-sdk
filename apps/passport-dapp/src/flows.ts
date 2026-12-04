@@ -408,6 +408,8 @@ const HINTS: Readonly<Record<string, string>> = {
     "The service's contract artefacts do not match the ones this page was built for. Restart both with the same manifest.",
   ProverUnavailable:
     'The proving service did not answer in time. It may be busy with a deployment; wait, then retry.',
+  MutationUnsettled:
+    'Keep this passkey and local site data. An account deployment may already be on chain; the operator must reconcile the original waves before another account attempt.',
   SponsorRejected: 'The service refused to sponsor the transaction.',
   FundingAssetUnavailable: 'The funding wallet needs more of this asset. No transfer was started.',
   FundingWalletUnavailable:
@@ -493,6 +495,33 @@ export function plainError(e: unknown, serviceUrl: string): PlainError {
             HINTS[code] ??
             'Unexpected error; see the message below.');
   return { code, message, hint, ...(submission && { submission }) };
+}
+
+/** The visible failure status must preserve the specific recovery action for an unsettled create. */
+function failedActionExplanation(
+  action: ActionId,
+  error: ReturnType<typeof plainError>,
+  outcome: string | undefined,
+  deployedCreation: boolean,
+): string {
+  if (action === 'open' && error.code === 'MutationUnsettled')
+    return 'The original account activation is not visible yet. Keep this passkey and log in again later to check it. Do not sign up again.';
+  if (deployedCreation)
+    return 'The account was deployed, but setup is incomplete or unconfirmed. Log in with the same passkey to check the original account before continuing. Do not sign up again.';
+  if (action === 'create' && error.code === 'MutationUnsettled') return error.hint;
+  if (outcome === 'unknown')
+    return 'The transaction outcome is unknown. Keep the original IDs and reconcile in Audit.';
+  if (outcome === 'cancelled')
+    return 'The attempt was cancelled. Earlier effects may remain; inspect Audit.';
+  return error.hint;
+}
+export function failedActionStatus(
+  action: ActionId,
+  error: ReturnType<typeof plainError>,
+  outcome: string | undefined,
+  deployedCreation: boolean,
+): string {
+  return `${FLOWS[action].title} attempt failed. ${failedActionExplanation(action, error, outcome, deployedCreation)} (${error.code})`;
 }
 
 export const formatDuration = (ms: number): string => {

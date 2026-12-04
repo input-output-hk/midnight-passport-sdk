@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "../../experiments/acc-0.35/guard.sh && tsx src/main.ts",
+    "start": "bash ../../experiments/acc-0.35/guard.sh && node --import tsx src/main.ts",
     "test": "node --import tsx --test test/*.test.ts"
   },
   "dependencies": {

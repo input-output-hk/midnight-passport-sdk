@@ -1,0 +1,21 @@
+# Optional repo-owned release prover beside the shared Ledger 9 node/indexer.
+# This project has no chain state or shared-stack lifecycle.
+name: ${PASSPORT_RELEASE_PROVER_PROJECT:?set a unique isolated project name}
+
+services:
+  proof-server:
+    image: ghcr.io/midnight-ntwrk/proof-server@sha256:787ef99db4b4706eb14d94ad389ca45f1c09bcdf740afecb01899bfbda63dc64
+    platform: linux/arm64
+    network_mode: bridge
+    ports:
+      - '127.0.0.1:${PASSPORT_RELEASE_PROVER_PORT:-16321}:6300'
+    environment:
+      # ACC deployment proves many circuits in one wave. A single worker can
+      # reject the burst before the first transaction is ready to submit.
+      MIDNIGHT_PROOF_SERVER_NUM_WORKERS: '${PASSPORT_RELEASE_PROVER_WORKERS:-8}'
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      disable: true

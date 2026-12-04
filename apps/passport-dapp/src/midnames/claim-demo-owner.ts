@@ -17,6 +17,7 @@ export function demoClaimPreparation(
   enabled: string | undefined,
   currentAccount: () => PassportAccount | undefined,
   load: () => Promise<OwnerBundle> = () => import(/* @vite-ignore */ ownerEntry),
+  registryTurn: string | undefined = undefined,
 ) {
   if (enabled === undefined) return undefined;
   if (
@@ -44,5 +45,5 @@ export function demoClaimPreparation(
     const result = await owner.proveReviewedClaim(quote, credential.slice(), check);
     check();
     return result;
-  });
+  }, registryTurn === '1');
 }

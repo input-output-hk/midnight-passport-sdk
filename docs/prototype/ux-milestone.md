@@ -122,7 +122,28 @@ declaring readiness. Early and transient funding
 reads can be retried without creating another deposit.
 The fast named NIGHT browser check uses two separate Chromium processes with
 independent mock passkeys and saved originals to catch cross-profile recovery
-leaks. It does not establish a funded two-account transfer on Ledger 9.
+leaks. A separate shared Ledger 9 run with two headless Chrome profiles and
+mock passkeys completed two ACC activations, two paid name claims, funding and
+a three-unit named NIGHT transfer. The sending and receiving ACC balances moved
+from 10/10 to 7/13, and both transfer legs finalized. This is a local native
+result; isolated Chromium/WebKit and physical-passkey acceptance remain open.
+The live claim gate prepares registry proofs in sequence after a parallel
+attempt exposed a fee-success/claim-failure race. See
+[#389](https://github.com/input-output-hk/midnight-passport-sdk/issues/389).
+For concurrent local registration, two sponsor lanes can quote in parallel,
+but the shared registry's domain-ID counter requires one admitted mutation
+turn. The waiting browser sees a queued state before any passkey proof or
+payment; its quoted terms are re-reviewed if they expire. Canonical finality
+or an expired unfenced turn releases admission. Unknown fenced originals keep
+their turn across restart. This local policy does not serialize independent
+external clients of the same deployed registry.
+The two-browser [native overlap receipt](../../examples/midnames-local/evidence/registry-turn-two-browser-native-20261203-e37b9f8.json)
+records the waiting state before the second proof, two indexed-success names
+on separate ACCs, and read-only original checks after browser reopen.
+After both sponsor lanes were occupied by registered names, a later two-browser
+run obtained new quotes only after each sponsor archived the exact indexed
+success. The older browser receipts retained status access; unresolved originals
+still hold their assigned lane.
 A source-preview **Open this Passport account** button appears only for an
 external provider result. It rechecks the operation-specific contract target
 and unchanged address/provider/namespace before entering the existing exact
@@ -213,7 +234,8 @@ can open account creation and the standalone name panel in one browser
 session. It uses a separate deployment registry and claim journal and admits
 the candidate only with exact build pins and loopback Indexer API v4. This
 configuration route is now qualified for the bounded local journey below. In the
-local launcher, candidate ACC proofs use the shared release prover on 6300;
+local launcher, candidate ACC proofs use the shared release prover on 6300 by
+default or the opt-in, Passport-owned release sidecar on 16320;
 the pinned Compact 0.35 standalone name registry uses an owned compatibility
 prover on 16320. The browser and sponsor journals must be checked together
 after a fresh native claim run before reporting the journey as qualified.

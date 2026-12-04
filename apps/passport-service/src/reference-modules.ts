@@ -10,11 +10,13 @@ import type {
   WitnessesModule,
   SignerModule,
   ProofProviderModule,
+  ProofFactoryModule,
   LedgerModule,
   ZkConfigModule,
   DeployBuilder,
   ProtocolModule,
 } from './reference-runtime.ts';
+import { limitedProvingProvider } from './proof-capacity.ts';
 import { z } from 'zod';
 const networkModule = z.object({
   CONFIG: z.object({
@@ -186,15 +188,29 @@ export async function loadReferenceModules(config: ServiceConfig) {
   // here and nowhere else; it is never logged or returned.
   // A registry over the account bundle only: delegated proving serves the binding's circuits.
   const registry = await zkConfig.nodeZkConfigRegistry(config.artefactDir);
-  const proving = proofProvider.httpClientProvingProvider(config.proofServerUri, registry);
+  const baseProving = proofProvider.httpClientProvingProvider(config.proofServerUri, registry);
+  const proving = limitedProvingProvider(baseProving);
   const { providers: walletProviders } = await setup.setupWallet(config.sponsorSeed);
-  const providers = selectedAccountProviders(
+  const selectedProviders = selectedAccountProviders(
     config,
     walletProviders,
     registry,
     zkConfig,
     proofProvider,
   );
+  // The reference high-level provider creates its own unbounded circuit client.
+  // Both stable and candidate wave deployments must share the bounded low-level
+  // provider with direct proofs and host mutations, including capacity retries.
+  const providers = {
+    ...selectedProviders,
+    proofProvider: (
+      await loadReferenceModule<ProofFactoryModule>(pkg('@midnight-ntwrk/midnight-js-types'), [
+        'createProofProviderFromHandlers',
+      ])
+    ).createProofProviderFromHandlers({
+      currentEra: (tx) => tx.prove(proving, ledger.CostModel.initialCostModel()),
+    }),
+  };
 
   const contracts = await loadReferenceModule<DeployBuilder>(
     pkg('@midnight-ntwrk/midnight-js-contracts'),

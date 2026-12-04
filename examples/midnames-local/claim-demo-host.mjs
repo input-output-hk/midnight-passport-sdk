@@ -14,7 +14,7 @@ import { claimDestination } from '../../apps/passport-dapp/src/midnames/claim-qu
 import { readClaimFinality } from '../../apps/passport-dapp/src/midnames/claim-finality.ts';
 import { verifyIndexedClaimFailure, verifyIndexedClaimSuccess } from './claim-indexed-failure.mjs';
 import { createClaimSponsorHandler } from './claim-sponsor-http.mts';
-import { startDemoOwnerBundle } from './claim-owner-browser-host.mjs';
+import { startClaimOwnerProcess } from './claim-owner-demo-process.mjs';
 import { verifyPreparedRegistry } from './verify-prepared.mjs';
 import { verifyDemoArtefacts } from '../../scripts/demo-artifact-pin.mjs';
 import { assertOtherClaimJournalsSettled } from './claim-journal-selection.mts';
@@ -44,10 +44,14 @@ else
     'Unknown local claim ACC binding.',
   );
 // The ordinary 0.35 registry uses its owned compatibility sidecar. A candidate
-// ACC on the shared stack uses the release prover; isolated 0.36.1 keeps its
-// dedicated release prover at the compatibility port.
+// ACC on the shared stack uses the release prover, or the launcher's verified
+// release sidecar. Isolated 0.36.1 uses its own release prover at that port.
+const dedicatedRelease = process.env.PASSPORT_DEDICATED_RELEASE_PROVER === '1';
+assert.ok(!dedicatedRelease || (candidateBinding && !isolated0361));
 const proverUrl =
-  candidateBinding && !isolated0361 ? 'http://127.0.0.1:6300' : 'http://127.0.0.1:16320';
+  candidateBinding && !isolated0361 && !dedicatedRelease
+    ? 'http://127.0.0.1:6300'
+    : 'http://127.0.0.1:16320';
 assert.equal(
   process.env.MN_PROOF_SERVER_URL,
   proverUrl,
@@ -150,6 +154,7 @@ let server;
 try {
   await walletModule.syncWallet(wallet, 'local Midnames claim sponsor');
   const providers = await walletModule.createProviders(wallet);
+  console.log('claim-demo-host: wallet providers ready.');
   const sponsorPaymentAddress = hex(walletModule.userAddressBytes(wallet));
   // The registry stores this as the domain owner and future subdomain payee.
   // Use an address actually controlled by the dedicated local sponsor wallet.
@@ -202,6 +207,7 @@ try {
     await confirmSuccess(receipt);
     return true;
   });
+  console.log('claim-demo-host: existing claim journals checked.');
   async function live(destination) {
     const selected = claimDestination(destination);
     if (selected.registryAddress !== registryAddress)
@@ -235,7 +241,7 @@ try {
     )
       throw new Error('The dedicated claim sponsor needs NIGHT and two DUST inputs.');
   }
-  owner = await startDemoOwnerBundle(
+  owner = await startClaimOwnerProcess(
     {
       assets: join(prepared, 'managed'),
       modulePath: join(prepared, 'managed/contract/index.js'),
@@ -256,6 +262,7 @@ try {
     origin,
     ownerPort,
   );
+  console.log('claim-demo-host: owner proof bundle ready.');
   const handler = createClaimSponsorHandler(
     origin,
     journalDir,
@@ -356,7 +363,25 @@ try {
   process.once('SIGTERM', () => stop.abort());
   await new Promise((done) => stop.signal.addEventListener('abort', done, { once: true }));
 } finally {
-  if (server?.listening) await new Promise((done) => server.close(done));
-  await owner?.close();
-  await wallet.wallet.stop();
+  const failures = [];
+  if (server?.listening) {
+    try {
+      await new Promise((done, reject) =>
+        server.close((error) => (error ? reject(error) : done(undefined))),
+      );
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  try {
+    await owner?.close();
+  } catch (error) {
+    failures.push(error);
+  }
+  try {
+    await wallet.wallet.stop();
+  } catch (error) {
+    failures.push(error);
+  }
+  if (failures.length) throw new AggregateError(failures, 'Claim host shutdown was incomplete.');
 }

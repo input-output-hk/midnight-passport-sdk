@@ -33,7 +33,9 @@ async function binary(path, body) {
   const response = await fetch(path, {
     ...(body && { method: 'POST', body, headers: { 'Content-Type': 'application/octet-stream' } }),
     mode: 'same-origin',
-    credentials: 'omit',
+    // The local lane proxy needs its HttpOnly cookie to select this account's
+    // owner host; it never forwards that cookie to the host or prover.
+    credentials: 'same-origin',
     redirect: 'error',
     signal: AbortSignal.timeout(90_000),
   });

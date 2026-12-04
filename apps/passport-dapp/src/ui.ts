@@ -2,7 +2,7 @@ import { storedFundingOriginal, type DemoFundingAsset } from './funding.js';
 import { type WalletView } from './wallet/view.js';
 import type { PassportEvent, PassportGrantRoster } from '@input-output-hk/mn-passport-protocol';
 
-import { type ActionId, FLOWS, plainError } from './flows.js';
+import { type ActionId, FLOWS, failedActionStatus, plainError } from './flows.js';
 
 import { deployedCreationNeedsRecovery, operationForRun } from './activity-observations.js';
 
@@ -213,19 +213,7 @@ class DemoUi {
             operationForRun(this.model.log, this.model.log.last, Date.now()).phase;
           const deployedCreation =
             this.model.log.last && deployedCreationNeedsRecovery(this.model.log.last);
-          const unknownActivation =
-            this.model.log.last?.action === 'open' &&
-            this.model.log.last.error?.code === 'MutationUnsettled';
-          const explanation = unknownActivation
-            ? 'The original account activation is not visible yet. Keep this passkey and log in again later to check it. Do not sign up again.'
-            : deployedCreation
-              ? 'The account was deployed, but setup is incomplete or unconfirmed. Log in with the same passkey to check the original account before continuing. Do not sign up again.'
-              : outcome === 'unknown'
-                ? 'The transaction outcome is unknown. Keep the original IDs and reconcile in Audit.'
-                : outcome === 'cancelled'
-                  ? 'The attempt was cancelled. Earlier effects may remain; inspect Audit.'
-                  : err.hint;
-          this.status(`${FLOWS[action].title} attempt failed. ${explanation} (${err.code})`);
+          this.status(failedActionStatus(action, err, outcome, !!deployedCreation));
         } finally {
           this.consent?.after();
           document.dispatchEvent(new Event('passport:operation-finished'));
