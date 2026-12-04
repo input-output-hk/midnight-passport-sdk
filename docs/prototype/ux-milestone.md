@@ -436,8 +436,10 @@ at signed `46add31e` also verified exact sponsor retirement after a fee-only
 indexed claim failure, before the browser released that original. This does not
 qualify every failure shape or an online sponsor.
 **Check original
-claim** reconciles the stored transaction, local sponsor dispatch fence, and current registry owner and
-target. **Check registry status** verifies the open ACC and checks whether the
+claim** reconciles the stored transaction and local sponsor dispatch fence, then
+checks the registry owner, target and supported ACC at one node-finalized block
+when a node pin is configured. If that block or its contract state cannot be
+verified, the original stays unresolved. **Check registry status** verifies the open ACC and checks whether the
 name is registered. When a receipt already exists, the button reconciles the
 original claim. The loopback fixture offers **Review terms before send** for an
 original receipt already saved to the open credential. A lost response keeps the original receipt available across

@@ -1318,6 +1318,10 @@ The shared Ledger 9 demo launcher pins the observed transaction protocol
 0.36.1 chain also uses `2001100`. The values identify transaction
 formats, not GraphQL API revisions. A missing or unsupported pin disables the
 claim profile instead of misclassifying a finalized original as unavailable.
+Receipt reconciliation reads the registry owner and target, and the target ACC,
+at one selected finalized block. With a configured node pin, it verifies the
+block and both contract states against the node before reporting registration;
+an unavailable check leaves the original unresolved.
 Resolver-only standalone configurations can omit the pin; they keep name
 lookup and named sends but expose no claim recovery panel.
 

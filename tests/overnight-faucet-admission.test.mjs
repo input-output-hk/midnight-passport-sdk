@@ -188,14 +188,14 @@ test('expiry during result projection keeps known-status invalidJSON shape', asy
   const body = {
     ...result,
     get txId() {
-      const end = performance.now() + 30;
+      const end = performance.now() + 750;
       while (performance.now() < end) {
         /* Owned host getter. */
       }
       return 'late';
     },
   };
-  await assert.rejects(client(async () => json(body), 15).fund({ ...original }), (error) =>
+  await assert.rejects(client(async () => json(body), 500).fund({ ...original }), (error) =>
     failure(error, 200, 'funding service answered invalid JSON'),
   );
 });

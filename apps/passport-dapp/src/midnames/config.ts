@@ -409,7 +409,8 @@ export function configureMidnames(
         if (finality === 'failed' || finality === 'claim-failed') {
           try {
             const reader = await reads();
-            return (await reader.readClaim(receipt.name, profile)) ? 'conflict' : finality;
+            const block = await reader.readFinalizedBlock();
+            return (await reader.readClaimAt(receipt.name, profile, block)) ? 'conflict' : finality;
           } catch {
             return 'unavailable';
           }
@@ -417,13 +418,14 @@ export function configureMidnames(
         if (!finality) return 'pending';
         try {
           const reader = await reads();
-          const record = await reader.readClaim(receipt.name, profile);
+          const block = await reader.readFinalizedBlock();
+          const record = await reader.readClaimAt(receipt.name, profile, block);
           if (!record) return 'pending';
           if (
             record.ownerCommitment !== receipt.ownerCommitment ||
             record.target.kind !== 'contract' ||
             record.target.address !== receipt.accountAddress ||
-            !(await reader.isSupportedAccount(receipt.accountAddress, networkId))
+            !(await reader.isSupportedAccountAt(receipt.accountAddress, networkId, block))
           )
             return 'conflict';
           return 'registered';
