@@ -545,6 +545,7 @@ if (sending) {
         const rows = await journal(page);
         const active = rows.active.filter((row) => row.source === receipt.accounts[0]);
         assert.equal(active.length, 1);
+        assert.equal(active[0].requestId, receipt.review.requestId);
         assert.match(active[0].withdrawal, /^[a-f0-9]{64}$/);
         assert.equal(active[0].deposit, null);
         assert.ok(!receipt.priorRequestIds.includes(active[0].requestId));
