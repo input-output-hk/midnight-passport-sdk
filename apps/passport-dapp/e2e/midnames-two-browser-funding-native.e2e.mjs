@@ -269,6 +269,12 @@ async function runLane(index) {
     await page.locator('#fund-asset').selectOption(color);
     lane.phase = 'reviewed';
     save();
+    assert.deepEqual(
+      await environment(),
+      receipt.environment,
+      'The registered chain or service changed before funding.',
+    );
+    assert.equal(sponsorPid(), receipt.sponsorPid, 'The funding sponsor restarted.');
     lane.fundClicks = 1;
     lane.phase = 'click-attempted';
     save();
@@ -360,6 +366,12 @@ if (mode === '--fund') {
     save();
     await runLane(0);
     await runLane(1);
+    assert.deepEqual(
+      await environment(),
+      receipt.environment,
+      'The registered chain or service changed after funding.',
+    );
+    assert.equal(sponsorPid(), receipt.sponsorPid, 'The funding sponsor restarted.');
     receipt.phase = 'complete';
     save();
     releaseIsolationLease(lockPath, owner, true, pin);
