@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +10,7 @@ import {
   checkedTwoLaneSponsors,
   claimJournalDirectory,
   parseArgs as parseMidnamesArgs,
+  sameStoppedProverTemplate,
 } from '../scripts/midnames-local-demo.mjs';
 import { selectedProver } from '../examples/midnames-local/claim-owner-prover.mjs';
 import binding from '../packages/contract/acc-binding-v2.generated.json' with { type: 'json' };
@@ -118,6 +119,25 @@ test('local Midnames candidate profile requires an explicit asset selection', ()
     () => parseMidnamesArgs(['up', '--claim-lanes', '3']),
     /currently supports exactly 2/,
   );
+});
+
+test('a stopped dedicated prover accepts only an identical canonical template after a worktree move', (t) => {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'passport-prover-template-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const previous = join(root, 'old', 'docker-compose.release-prover.yml');
+  const current = join(root, 'new', 'docker-compose.release-prover.yml');
+  mkdirSync(join(root, 'old'));
+  mkdirSync(join(root, 'new'));
+  writeFileSync(previous, 'image: pinned\n');
+  writeFileSync(current, 'image: pinned\n');
+  assert.doesNotThrow(() => sameStoppedProverTemplate(previous, current));
+  writeFileSync(current, 'image: changed\n');
+  assert.throws(() => sameStoppedProverTemplate(previous, current), /bytes changed/);
+  mkdirSync(join(root, 'link'));
+  const linked = join(root, 'link', 'docker-compose.release-prover.yml');
+  symlinkSync(previous, linked);
+  assert.throws(() => sameStoppedProverTemplate(previous, linked));
+  assert.throws(() => sameStoppedProverTemplate('relative.yml', current), /absolute/);
 });
 
 test('local claim owner proof uses only the pinned prover for its profile', () => {

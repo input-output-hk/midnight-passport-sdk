@@ -1041,6 +1041,11 @@ attaches to the shared node and API v4 indexer and
 stops only its recorded prover container on exit. This avoids an occupied
 shared proof queue; it does not recover an ACC deployment wave whose result is
 already uncertain ([#391](https://github.com/input-output-hk/midnight-passport-sdk/issues/391)).
+When moving the demo to a different worktree with the same private state, the
+launcher may restart the exact stopped prover only after its recorded container
+IDs match and both worktrees' Compose templates have identical bytes. A running
+prover, missing old template, or changed template still refuses; do not edit the
+private marker to bypass that check.
 When `/v1/deploy` receives an explicit proof-server capacity refusal, its
 public job reports `MutationUnsettled` and the page asks the owner to retain
 the original passkey and site data. A generic deploy failure still has its

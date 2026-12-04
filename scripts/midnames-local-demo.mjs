@@ -22,7 +22,7 @@ import {
 } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -364,6 +364,21 @@ function stopRecordedContainers(project, containerIds) {
       `Could not confirm all recorded containers stopped for ${project}: ${String(error)}`,
     );
   }
+}
+
+/** A stopped prover can move between clean worktrees only with the same Compose bytes.
+ * @param {string} previous @param {string} current
+ */
+export function sameStoppedProverTemplate(previous, current) {
+  assert.ok(isAbsolute(previous) && isAbsolute(current), 'Prover templates must be absolute.');
+  assert.equal(basename(previous), basename(current), 'Prover template name changed.');
+  for (const path of [previous, current]) {
+    const stat = lstatSync(path);
+    assert.ok(stat.isFile() && !stat.isSymbolicLink() && stat.nlink === 1);
+    assert.equal(realpathSync(path), path, 'Prover template path must be canonical.');
+    if (process.getuid) assert.equal(stat.uid, process.getuid(), 'Prover template owner differs.');
+  }
+  assert.deepEqual(readFileSync(previous), readFileSync(current), 'Prover template bytes changed.');
 }
 
 /** @param {number} port */
@@ -820,7 +835,6 @@ async function ownedProver(stateDir, kind, interrupted) {
   const recorded = JSON.parse(readFileSync(marker, 'utf8'));
   assert.equal(recorded.schemaVersion, 2);
   assert.equal(recorded.project, project);
-  assert.equal(recorded.template, sourceTemplate);
   assert.ok(Array.isArray(recorded.containerIds));
   assert.deepEqual(projectContainerIds(project), recorded.containerIds);
   const running = run('docker', [
@@ -831,6 +845,8 @@ async function ownedProver(stateDir, kind, interrupted) {
     '{{.ID}}',
   ]);
   assert.equal(running, '', `Owned ${kind} prover is running at another port.`);
+  if (recorded.template !== sourceTemplate)
+    sameStoppedProverTemplate(recorded.template, sourceTemplate);
   const target = compose(project, sourceTemplate, {
     ...process.env,
     ...(kind === 'release'
@@ -838,14 +854,22 @@ async function ownedProver(stateDir, kind, interrupted) {
       : { PASSPORT_COMPAT_PROVER_PROJECT: project, PASSPORT_COMPAT_PROVER_PORT: '16321' }),
   });
   try {
-    composeRun(target, ['up', '-d', 'proof-server']);
+    composeRun(target, ['up', '-d', '--no-recreate', 'proof-server']);
     const containerIds = projectContainerIds(project);
     assert.equal(containerIds.length, 1, `${kind} prover must own one container.`);
+    if (recorded.containerIds.length) assert.deepEqual(containerIds, recorded.containerIds);
     const containerId = containerIds[0];
     assert.ok(containerId);
     const container = JSON.parse(run('docker', ['inspect', '--format', '{{json .}}', containerId]));
     assert.equal(container.Id, containerId);
     assert.equal(container.Config.Image, image);
+    if (kind === 'release')
+      assert.ok(
+        container.Config.Env.includes(
+          `MIDNIGHT_PROOF_SERVER_NUM_WORKERS=${process.env.PASSPORT_RELEASE_PROVER_WORKERS ?? '8'}`,
+        ),
+        'Recorded release prover worker count differs.',
+      );
     assert.equal(container.HostConfig.NetworkMode, 'bridge');
     assert.deepEqual(container.HostConfig.PortBindings, {
       '6300/tcp': [{ HostIp: '127.0.0.1', HostPort: String(port) }],
