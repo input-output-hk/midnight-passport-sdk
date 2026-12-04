@@ -103,6 +103,14 @@ sponsor lease. It records one bounded original transfer for that exact wallet;
 it is not an automatic faucet. The candidate page hides ordinary wallet-address
 withdrawal because its funding backend refuses those value calls. Its separately
 enabled named NIGHT route uses a reviewed withdrawal and ACC deposit.
+During the withdrawal's fee preparation, the device wallet may reserve DUST
+before it submits any ACC transaction. A returned worker failure identifies a
+fixed preparation stage and whether that reservation was explicitly reverted;
+if balancing failed before returning a recipe, cleanup is **unknown**. A worker
+timeout or disconnect may provide no stage at all. Check the wallet fee state
+before another payment. Only a refusal proven before the current owner call's
+durable submission callback releases that browser intent; an older no-ID
+original or any uncertain dispatch stays fenced for reconciliation.
 
 An optional [Preprod indexer proxy](https://github.com/input-output-hk/midnight-passport-sdk/blob/b40e6eec307f9a83c6ba226f17fb647759fc9095/examples/midnames-online/README.md)
 keeps a Blockfrost token on the host for read-only online profiles. It does not

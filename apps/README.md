@@ -1278,6 +1278,13 @@ credential and a funded device wallet. Real passkey/provider and online profiles
 remain unqualified. The configured indexer is trusted for
 transaction inclusion; the finalized block check does not prove inclusion.
 
+For fee preparation failures, the device wallet reports only a fixed stage and
+whether its DUST reservation was explicitly reverted. A balance call that fails
+without returning a recipe has **unknown** cleanup, and a worker timeout or
+disconnect may return no stage. Inspect or reconnect that wallet before another
+payment. This fee diagnostic does not retroactively release a no-ID original;
+only the current journal's proven pre-submission refusal can do that.
+
 An [isolated post-withdrawal repoint recovery](../examples/midnames-local/evidence/compact0361-native-postwithdraw-repoint-recovery-20261123.json)
 at signed source `a215ba3` finalized one withdrawal, repointed the name to a
 second supported ACC, and then deposited the saved output into the originally
