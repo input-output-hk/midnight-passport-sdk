@@ -18,6 +18,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
+import { finalizedUnfencedWithdrawal } from './midnames-payment-proof-gate.mjs';
 import {
   claimIsolationLease,
   releaseIsolationLease,
@@ -405,25 +406,12 @@ if (sending) {
       if (interruptDeposit)
         await context.route('http://127.0.0.1:16320/prove', async (route) => {
           if (route.request().method() !== 'POST') return route.continue();
-          let active;
-          try {
-            active = (await journal(page)).active.find(
-              (row) => row.source === receipt.accounts[0] && row.withdrawal && !row.deposit,
-            );
-          } catch {
-            await route.abort('failed');
-            return;
-          }
-          let finalized = false;
-          if (active) {
-            try {
-              await canonicalTransaction(active.withdrawal);
-              finalized = true;
-            } catch {
-              // A fenced but unfinalized owner withdrawal may still need fee proving.
-            }
-          }
-          if (finalized) {
+          const block = await finalizedUnfencedWithdrawal(
+            async () =>
+              (await journal(page)).active.find((row) => row.source === receipt.accounts[0]),
+            canonicalTransaction,
+          );
+          if (block) {
             blockedDepositProofs++;
             await route.abort('failed');
           } else await route.continue();
