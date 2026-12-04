@@ -200,7 +200,7 @@ async function open(index) {
     await page
       .locator('#status')
       .filter({ hasText: /^Ready\./ })
-      .waitFor({ timeout: 60_000 });
+      .waitFor({ state: 'attached', timeout: 60_000 });
     await page.locator('#open').click();
     const deadline = Date.now() + 150_000;
     while (
