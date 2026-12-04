@@ -138,7 +138,7 @@ export class TransferActions {
       creditedBalance: confirmed.creditedBalance,
     });
     this.host.ui.showFunding(target, asset.color, confirmed.creditedBalance);
-    void this.host.refreshAccountBalances(target).catch(() => {
+    void this.host.refreshAccountBalances(target, { waitForInventory: true }).catch(() => {
       traceOperation('account.balances.unavailable', { accountAddress: target });
     });
     traceOperation('funding.confirmed', {

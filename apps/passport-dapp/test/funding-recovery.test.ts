@@ -55,6 +55,72 @@ test('post-deposit unavailable inventory is refreshed with GET observations unti
   assert.deepEqual(states, ['checking', 'waiting', 'checking', 'ready']);
 });
 
+test('background account read outwaits a delayed wallet inventory without replaying funding', async () => {
+  const account = { address },
+    views: string[] = [],
+    waits: number[] = [];
+  let reads = 0;
+  const read = createFundingBalanceReader({
+    current: () => account,
+    color: () => color,
+    url: new URL('http://local/v1/demo/funding'),
+    fetch: async (_url, init) => {
+      assert.deepEqual(Object.keys(init ?? {}), ['signal']);
+      return response(++reads < 6 ? 'unavailable' : 'available');
+    },
+    show: (view) => views.push(view.assets[0]?.availability ?? ''),
+    unavailable: () => assert.fail('known balances must remain visible'),
+    pause: async (ms) => {
+      waits.push(ms);
+    },
+  });
+  assert.deepEqual(await read(address, { waitForInventory: true }), {
+    night: '20',
+    fundedAsset: '0',
+  });
+  assert.equal(reads, 6);
+  assert.deepEqual(waits, [1000, 2000, 3000, 4000, 5000]);
+  assert.deepEqual(views, [
+    'unavailable',
+    'unavailable',
+    'unavailable',
+    'unavailable',
+    'unavailable',
+    'available',
+  ]);
+});
+
+test('background inventory catch-up stops after eight read-only observations', async () => {
+  const account = { address },
+    waits: number[] = [];
+  let reads = 0,
+    finalState = '';
+  const read = createFundingBalanceReader({
+    current: () => account,
+    color: () => color,
+    url: new URL('http://local/v1/demo/funding'),
+    fetch: async () => {
+      reads++;
+      return response('unavailable');
+    },
+    show: () => {},
+    unavailable: () => assert.fail('known balances remain readable'),
+    state: (state) => {
+      finalState = state;
+    },
+    pause: async (ms) => {
+      waits.push(ms);
+    },
+  });
+  assert.deepEqual(await read(address, { waitForInventory: true }), {
+    night: '20',
+    fundedAsset: '0',
+  });
+  assert.equal(reads, 8);
+  assert.deepEqual(waits, [1000, 2000, 3000, 4000, 5000, 6000, 7000]);
+  assert.equal(finalState, 'unavailable');
+});
+
 test('unknown inventory has a finite recovery budget and an explicit later read can restore it', async () => {
   const account = { address },
     waits: number[] = [],

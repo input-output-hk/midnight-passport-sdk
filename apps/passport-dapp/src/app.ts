@@ -470,7 +470,7 @@ void tracedFetch(fundingUrl.toString())
     ui.enableFunding(data.assets);
     if (appState.account) {
       const address = appState.account.address;
-      void refreshAccountBalances(address).catch(() => {
+      void refreshAccountBalances(address, { waitForInventory: true }).catch(() => {
         /* The guarded read renders current failures. */
       });
     }
@@ -504,7 +504,7 @@ const opened = async (a: PassportAccount, how: string, lastTx?: PassportTxResult
     state,
     ...(lastTx && { lastTx }),
   });
-  void refreshAccountBalances(a.address).catch(() => {
+  void refreshAccountBalances(a.address, { waitForInventory: true }).catch(() => {
     traceOperation('account.balances.unavailable', { accountAddress: a.address });
   });
   traceOperation('account.opened', {

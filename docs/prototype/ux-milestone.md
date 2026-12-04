@@ -119,7 +119,11 @@ unavailable before an owner review. Its separately enabled named NIGHT form
 remains the supported local ACC-to-ACC route. The demo launcher starts the
 owned stack before its dedicated funding wallet and waits for both before
 declaring readiness. Early and transient funding
-reads can be retried without creating another deposit.
+reads can be retried without creating another deposit. After a confirmed
+deposit or account opening, the page waits through additional read-only
+inventory observations for a delayed funding-wallet indexer cycle; the
+confirmed ACC balance remains visible and the deposit stays disabled until
+current wallet availability is observed.
 The fast named NIGHT browser check uses two separate Chromium processes with
 independent mock passkeys and saved originals to catch cross-profile recovery
 leaks. A separate shared Ledger 9 run with two headless Chrome profiles and
