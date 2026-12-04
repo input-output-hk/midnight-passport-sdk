@@ -275,7 +275,8 @@ invocation started. Receipts, browser state, and Docker volumes are retained.
 If the macOS `tsx` loader stalls during the read-only profile check or claim
 host startup, run the launcher with `PASSPORT_NODE_SOURCE_LOADER=1`. This
 selects the repository's pinned Node source loader for those checks and both
-claim lanes while keeping the same chain and registry verification.
+claim lanes, plus the optional funding wallet, while keeping the same chain and
+registry verification.
 `PASSPORT_VITE_WASI=1` separately selects Vite's WASI binding for the browser
 page when needed. A startup interrupt drains only recorded demo children and
 the owned prover; a child whose shutdown cannot be confirmed retains the
