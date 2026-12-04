@@ -533,19 +533,28 @@ async function verifyProfile(file) {
     MN_INDEXER_URL: 'http://127.0.0.1:8088/api/v4/graphql',
     MN_INDEXER_WS_URL: 'ws://127.0.0.1:8088/api/v4/graphql/ws',
   };
+  const sourceLoader = process.env.PASSPORT_NODE_SOURCE_LOADER === '1';
   const result = run(
-    'pnpm',
-    [
-      '--filter',
-      'passport-dapp',
-      'exec',
-      'node',
-      '--experimental-import-meta-resolve',
-      '--import',
-      'tsx',
-      join(root, 'examples/midnames-local/check-live-profile.mjs'),
-      file,
-    ],
+    sourceLoader ? process.execPath : 'pnpm',
+    sourceLoader
+      ? [
+          '--experimental-transform-types',
+          '--experimental-loader',
+          join(root, 'scripts/passport-source-loader.mjs'),
+          join(root, 'examples/midnames-local/check-live-profile.mjs'),
+          file,
+        ]
+      : [
+          '--filter',
+          'passport-dapp',
+          'exec',
+          'node',
+          '--experimental-import-meta-resolve',
+          '--import',
+          'tsx',
+          join(root, 'examples/midnames-local/check-live-profile.mjs'),
+          file,
+        ],
     { env, timeout: 60_000 },
   );
   return JSON.parse(result);
