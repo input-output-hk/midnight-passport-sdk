@@ -1043,6 +1043,12 @@ process, avoiding a macOS native-loader stall without changing the sponsor's
 native wallet process. With the dedicated prover option, the demo launcher
 also sets that binding only for the Vite page process, leaving the ACC service
 and funded wallets on their normal runtime.
+On a macOS host where `tsx`/`esbuild` or Vite's native Rolldown loader stalls
+before the service or page listens, set `PASSPORT_NODE_SOURCE_LOADER=1` and
+`PASSPORT_VITE_WASI=1` for the local demo. The first flag runs the pinned Node
+TypeScript transformer with the repository's source-specifier loader; the second
+selects Rolldown WASI only in Vite. Neither flag changes the wallet runtime,
+proof URL, shared-stack ownership, or sponsor lease checks.
 Candidate mode does not start or reconcile the
 stable demo's separate Compact 0.35 compatibility prover on port 16320; its
 recorded container and the shared stack's volumes stay untouched.

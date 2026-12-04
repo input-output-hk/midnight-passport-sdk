@@ -354,7 +354,14 @@ echo "prototype-up: starting the service"
 if [ "$stack" = shared-ledger9 ]; then
   # Direct child preserves the service shutdown handler's exit status. pnpm's
   # wrapper can exit after forwarding SIGTERM without proving wallet drain.
-  (cd "$root/apps/passport-service" && exec node --import tsx src/main.ts) &
+  if [ "${PASSPORT_NODE_SOURCE_LOADER:-0}" = 1 ]; then
+    # Pinned Node's transform-types avoids tsx/esbuild when macOS blocks its
+    # native helper. Keep the service's wallet add-ons enabled.
+    (cd "$root/apps/passport-service" && exec node --experimental-transform-types \
+      --experimental-loader "$root/scripts/passport-source-loader.mjs" src/main.ts) &
+  else
+    (cd "$root/apps/passport-service" && exec node --import tsx src/main.ts) &
+  fi
 else
   (cd "$root" && exec pnpm prototype:service) &
 fi
@@ -383,6 +390,10 @@ if [ "${PASSPORT_DEDICATED_RELEASE_PROVER:-0}" = 1 ]; then
   }
   # Vite/Rolldown is the only process that needs WASI. Keep the service's
   # native wallet add-ons and sponsor process on their normal runtime.
+  dapp_command=(env NODE_OPTIONS=--no-addons NAPI_RS_FORCE_WASI=error node node_modules/vite/bin/vite.js)
+elif [ "${PASSPORT_VITE_WASI:-0}" = 1 ]; then
+  # Vite's native Rolldown binding can stall in macOS dyld on some hosts.
+  # Its WASI binding changes only the page process, not the wallet service.
   dapp_command=(env NODE_OPTIONS=--no-addons NAPI_RS_FORCE_WASI=error node node_modules/vite/bin/vite.js)
 fi
 if [ "$stack" = shared-ledger9 ]; then
