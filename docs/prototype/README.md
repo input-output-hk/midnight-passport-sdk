@@ -63,6 +63,9 @@ Current sections describe the supported source composition; explicitly historica
 sections retain earlier designs and evidence without relabeling them as current.
 
 The CLI can start the browser with `pnpm demo up --arm jubjub --mock-passkey`.
+On the shared Ledger 9 profile, the launcher stops its owned page when the
+service exits unexpectedly and retains the sponsor lease if the service did not
+drain successfully. It does not stop the owner-managed node, indexer or prover.
 P-256 remains the default. Both browser arms now create a random viewing secret and sealed
 reader envelope. The page offers reviewed sealed-key rotation using chain-backed devices,
 holdings and read-grant targets; it refuses an incomplete reader/grantee roster. The old localnet run results below used the deterministic-key

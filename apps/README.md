@@ -218,6 +218,10 @@ transactions. For other networks, supply a funded wallet through
 for the required separate deployment registry, browser profile, pinned Compose
 profile and isolated test projects. A successful attach
 does not establish that this ACC/prover combination passes a native transaction.
+The shared demo watches both its service and page children. If either exits, it
+stops the other owned child; it releases the sponsor lease only after a successful
+service drain, quiet app ports and a verified final chain anchor. An abnormal
+service exit retains the original lease for reconciliation.
 
 The reference client must read the same stack. `experiments/acc-0.35/patch-endpoints.sh <dir>`
 (run by `fetch-acc.sh`) rewrites `CONFIG.local` in its `wallet.ts` and the indexer fallback in

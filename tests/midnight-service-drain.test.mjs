@@ -69,3 +69,63 @@ test('shared sponsor finality refuses an occupied demo listener', async () => {
   }
   assert.equal(check().status, 0);
 });
+
+const monitorShell = `
+set -euo pipefail
+. "$DRAIN_HELPER"
+(sleep "$SERVICE_DELAY"; exit "$SERVICE_EXIT") &
+service=$!
+(sleep "$PAGE_DELAY"; exit "$PAGE_EXIT") &
+dapp=$!
+sleep "$BEFORE_WAIT"
+wait_shared_demo_child "$service" "$dapp"
+if [ "$shared_finished_pid" = "$service" ]; then
+  printf 'service:%s\\n' "$shared_finished_status"
+  kill "$dapp" 2>/dev/null || true
+  wait "$dapp" 2>/dev/null || true
+elif [ "$shared_finished_pid" = "$dapp" ]; then
+  printf 'page:%s\\n' "$shared_finished_status"
+  kill "$service" 2>/dev/null || true
+  wait "$service" 2>/dev/null || true
+else
+  exit 99
+fi
+`;
+
+for (const scenario of [
+  {
+    name: 'service exits first',
+    service: [0.02, 7],
+    page: [0.5, 0],
+    before: 0,
+    expected: 'service:7',
+  },
+  { name: 'page exits first', service: [0.5, 0], page: [0.02, 9], before: 0, expected: 'page:9' },
+  {
+    name: 'service already exited',
+    service: [0, 7],
+    page: [0.5, 0],
+    before: 0.05,
+    expected: 'service:7',
+  },
+]) {
+  test(`shared launcher observes the ${scenario.name}`, () => {
+    const result = spawnSync('bash', ['-c', monitorShell], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 5000,
+      env: {
+        ...process.env,
+        DRAIN_HELPER: join(root, 'scripts/midnight-service-drain.sh'),
+        SERVICE_DELAY: String(scenario.service[0]),
+        SERVICE_EXIT: String(scenario.service[1]),
+        PAGE_DELAY: String(scenario.page[0]),
+        PAGE_EXIT: String(scenario.page[1]),
+        BEFORE_WAIT: String(scenario.before),
+      },
+    });
+    assert.equal(result.error, undefined);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), scenario.expected);
+  });
+}

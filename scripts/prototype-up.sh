@@ -244,6 +244,8 @@ service=""
 dapp=""
 shared_session=0
 shared_genesis_lease=0
+shared_service_finished=0
+shared_service_status=1
 # shellcheck source=midnight-service-drain.sh
 . "$root/scripts/midnight-service-drain.sh"
 
@@ -273,7 +275,10 @@ cleanup() {
   fi
   if [ -n "$service" ]; then
     if [ "$stack" = shared-ledger9 ]; then
-      if drain_shared_service "$service"; then drained=1; fi
+      if [ "$shared_service_finished" -eq 1 ]; then
+        # Only the direct service's successful shutdown is a drain receipt.
+        [ "$shared_service_status" -eq 0 ] && drained=1
+      elif drain_shared_service "$service"; then drained=1; fi
     else
       kill_tree "$service"
       wait "$service" 2>/dev/null || true
@@ -397,12 +402,25 @@ elif [ "${PASSPORT_VITE_WASI:-0}" = 1 ]; then
   dapp_command=(env NODE_OPTIONS=--no-addons NAPI_RS_FORCE_WASI=error node node_modules/vite/bin/vite.js)
 fi
 if [ "$stack" = shared-ledger9 ]; then
-  # A signal to this launcher interrupts wait, so cleanup can stop the page
-  # before asking the direct service child to drain and exit successfully.
+  # A signal to this launcher interrupts wait. An early service exit must also
+  # stop the page and enter cleanup; waiting only for Vite leaves a live page.
   (cd "$root/apps/passport-dapp" && exec "${dapp_command[@]}") &
   dapp=$!
   echo "prototype-up: owned dapp child PID $dapp"
-  wait "$dapp"
+  wait_shared_demo_child "$service" "$dapp"
+  if [ "$shared_finished_pid" = "$service" ]; then
+    shared_service_finished=1
+    shared_service_status=$shared_finished_status
+    echo "prototype-up: owned service child exited ($shared_service_status); stopping the page." >&2
+    # Even a clean, unexpected service exit makes this demo unavailable. The
+    # cleanup trap may release the lease only after page/port/chain checks.
+    exit 1
+  fi
+  [ "$shared_finished_pid" = "$dapp" ] || {
+    echo 'prototype-up: child exit identity is unknown; retaining the sponsor lease.' >&2
+    exit 1
+  }
+  exit "$shared_finished_status"
 else
   (cd "$root/apps/passport-dapp" && exec "${dapp_command[@]}")
 fi
