@@ -36,12 +36,32 @@ assert.match(registration.phase, /^both-registered(?:-after-retry)?$/);
 assert.equal(registration.accounts.length, 2);
 assert.equal(registration.names.length, 2);
 for (const address of registration.accounts) assert.match(address, /^[a-f0-9]{64}$/);
+assert.notEqual(registration.accounts[0], registration.accounts[1]);
+assert.notEqual(registration.names[0], registration.names[1]);
+assert.equal(registration.claims?.length, 2);
+for (const [index, claim] of registration.claims.entries()) {
+  assert.equal(claim.accountAddress, registration.accounts[index]);
+  assert.equal(claim.name, registration.names[index]);
+  assert.equal(claim.networkId, 'undeployed');
+  assert.match(claim.registryAddress, /^[a-f0-9]{64}$/);
+  assert.match(claim.transaction?.identifiers?.[0] ?? '', /^[a-f0-9]{66}$/);
+}
+assert.equal(registration.claims[0].registryAddress, registration.claims[1].registryAddress);
 const receiptPath = join(output, `two-browser-funding-${runId}.json`);
 const lockPath = join(output, 'two-browser-funding-native.lock');
 assert.equal(existsSync(receiptPath), mode === '--verify', 'Preserve the original funding run.');
 const origin = 'http://localhost:5173';
 const service = 'http://127.0.0.1:8787';
 const color = '00'.repeat(32);
+const expectedConfig = {
+  networkId: 'undeployed',
+  bindingId: 'acc-s3r1.1-zkir036',
+  manifestSha256: '590d3c97db7fce05d5ea85a9bf37c82b7032c498703a2807276ca7ae0ca52e5f',
+  nodeUri: 'http://127.0.0.1:9944',
+  indexerUri: 'http://127.0.0.1:8088/api/v4/graphql',
+  indexerWsUri: 'ws://127.0.0.1:8088/api/v4/graphql/ws',
+  proofServerUri: 'http://127.0.0.1:16320',
+};
 const chrome =
   process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ??
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -146,6 +166,29 @@ async function canonical(kind, offset) {
   return { kind, hash: row.hash, block: row.block, status: 'SUCCESS' };
 }
 
+async function environment() {
+  const config = await json(`${service}/v1/config`);
+  for (const [key, expected] of Object.entries(expectedConfig))
+    assert.equal(config[key], expected, `Passport service ${key} differs from this profile.`);
+  const fundingHealth = await json('http://127.0.0.1:18789/healthz');
+  assert.equal(fundingHealth.status, 'ready');
+  for (const key of ['networkId', 'bindingId', 'manifestSha256'])
+    assert.equal(fundingHealth[key], expectedConfig[key], `Funding service ${key} differs.`);
+  const claims = [];
+  for (const claim of registration.claims)
+    claims.push(await canonical('name-claim', { identifier: claim.transaction.identifiers[0] }));
+  return {
+    config: expectedConfig,
+    fundingHealth: {
+      networkId: fundingHealth.networkId,
+      bindingId: fundingHealth.bindingId,
+      manifestSha256: fundingHealth.manifestSha256,
+    },
+    registryAddress: registration.claims[0].registryAddress,
+    claims,
+  };
+}
+
 async function open(index) {
   const context = await chromium.launchPersistentContext(join(output, `chrome-${index + 1}`), {
     executablePath: chrome,
@@ -184,6 +227,11 @@ async function open(index) {
 }
 
 async function runLane(index) {
+  assert.deepEqual(
+    await environment(),
+    receipt.environment,
+    'The registered chain or service changed.',
+  );
   const address = registration.accounts[index];
   const before = await availableFunding(address, Date.now() + 300_000);
   assert.equal(sponsorPid(), receipt.sponsorPid, 'The funding sponsor restarted.');
@@ -232,23 +280,28 @@ async function runLane(index) {
     assert.equal(request.accountAddress, address);
     assert.equal(request.color, color);
     let completed;
-    for (let attempt = 0; attempt < 120; attempt++) {
+    const statusDeadline = Date.now() + 600_000;
+    while (Date.now() < statusDeadline) {
       let status;
       try {
         status = await original(request.requestId, address);
       } catch {
         lane.statusReadFailures = (lane.statusReadFailures ?? 0) + 1;
         save();
-        await delay(4000);
+        await delay(Math.min(4000, Math.max(0, statusDeadline - Date.now())));
         continue;
       }
+      assert.equal(status.requestId, request.requestId);
+      assert.equal(status.accountAddress, address);
+      assert.equal(status.color, color);
+      assert.equal(status.amount, before.amount);
       if (status.state === 'complete') {
         completed = status.result;
         break;
       }
       if (status.state === 'released')
         throw new Error('Original released; inspect its no-submit record.');
-      await delay(4000);
+      await delay(Math.min(4000, Math.max(0, statusDeadline - Date.now())));
     }
     if (!completed) throw new Error('Original unresolved at deadline; preserve its request ID.');
     assert.equal(completed.requestId, request.requestId);
@@ -300,9 +353,11 @@ if (mode === '--fund') {
     ino: stat.ino,
     sha256: createHash('sha256').update(readFileSync(lockPath)).digest('hex'),
   };
-  receipt.sponsorPid = sponsorPid();
   save();
   try {
+    receipt.sponsorPid = sponsorPid();
+    receipt.environment = await environment();
+    save();
     await runLane(0);
     await runLane(1);
     receipt.phase = 'complete';
@@ -317,13 +372,24 @@ if (mode === '--fund') {
 } else {
   assert.equal(receipt.phase, 'complete');
   assert.equal(receipt.lanes.length, 2);
+  assert.deepEqual(
+    await environment(),
+    receipt.environment,
+    'The registered chain or service changed.',
+  );
   for (const lane of receipt.lanes) {
     assert.equal(lane.phase, 'complete');
     assert.equal(lane.fundClicks, 1);
     assert.equal(lane.requests.length, 1);
     assert.equal(lane.requests[0].requestId, lane.result.requestId);
     assert.equal(BigInt(lane.after), BigInt(lane.before) + BigInt(lane.amount));
-    assert.equal((await original(lane.result.requestId, lane.accountAddress)).state, 'complete');
+    const liveOriginal = await original(lane.result.requestId, lane.accountAddress);
+    assert.equal(liveOriginal.state, 'complete');
+    assert.equal(liveOriginal.requestId, lane.result.requestId);
+    assert.equal(liveOriginal.accountAddress, lane.accountAddress);
+    assert.equal(liveOriginal.color, color);
+    assert.equal(liveOriginal.amount, lane.amount);
+    assert.deepEqual(liveOriginal.result, lane.result);
     assert.deepEqual(
       [
         await canonical('preparation', { identifier: lane.result.preparationTxId }),
