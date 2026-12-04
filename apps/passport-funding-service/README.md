@@ -345,15 +345,16 @@ The next source preview adds a host-only `progress` category to `sync-timeout`:
 observation includes only a bounded lag bucket (`one`, `two-to-ten`, or
 `more-than-ten`) and whether the applied index advanced during that read.
 Raw wallet indices and balances remain absent. These categories distinguish a
-transport disconnection from wallet catch-up without changing deposit admission
+provider-reported disconnection from wallet catch-up without changing deposit admission
 or proving the provider's internal cause. They are not returned to the browser.
 The demo disables unavailable deposits while keeping configured assets visible for ACC balance
 reads and withdrawals. Allowlisting a custom color does not mint it: provision that exact asset
 in this funding wallet on this chain before offering it. Changing chains does not carry inventory
 from an older demo. No automatic faucet mint or old-reservation reset is performed.
 
-These changes are included in RC9 and require matching reference service/funding versions.
-They are absent from RC8 packages/images. Preserve all wallet/journal/chain state and use
+Inventory admission is included in RC9 and requires matching reference service/funding versions.
+It is absent from RC8 packages/images. The host-only progress categories are an unreleased
+source preview. Preserve all wallet/journal/chain state and use
 only the recorded resources belonging to the demo being restarted.
 
 ## Wallet and state ownership
