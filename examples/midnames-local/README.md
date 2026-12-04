@@ -525,6 +525,18 @@ run is complete. An absent browser journal does not prove that earlier site
 data was never lost. This local candidate gate does not qualify physical or
 online providers.
 
+To qualify the **between-leg recovery** on those same funded profiles, choose
+a fresh run ID and replace `--send` with `--send-interrupted`. The browser gate
+waits until the original withdrawal has a canonical finalized block, then
+blocks only the following deposit proof request at the Passport-owned loopback
+queue. It records the still-unfenced deposit, checks that the recipient ACC has
+not been credited, closes the sender process, and reopens that profile to
+resume **only the saved withdrawal's deposit**. It verifies both final
+transaction IDs and balances after recovery. If interception, finality, or
+recovery cannot be proved, it retains the run lock and original receipt for
+manual reconciliation; do not start another send under a new run ID. A
+completed recovery run supports the same read-only `--verify <run-id>` command.
+
 For a **new** account/name on the same chain, select a new, explicit
 `--claim-journal-id` when starting the demo. The launcher retains the earlier
 journal and uses a separate private directory under `--state-dir`; restart with

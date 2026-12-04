@@ -28,7 +28,12 @@ assert.equal(process.env.PASSPORT_MIDNAMES_TWO_BROWSER_PAYMENT_NATIVE, '1');
 const output = resolve(process.argv[2] ?? '');
 assert.ok(process.argv[2] && output === process.argv[2], 'Pass an absolute private run directory.');
 const mode = process.argv[3];
-assert.ok(mode === '--send' || mode === '--verify', 'Choose --send or --verify.');
+assert.ok(
+  mode === '--send' || mode === '--send-interrupted' || mode === '--verify',
+  'Choose --send, --send-interrupted, or --verify.',
+);
+const sending = mode !== '--verify';
+const interruptDeposit = mode === '--send-interrupted';
 const runId = process.argv[4];
 assert.match(runId ?? '', /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/);
 assert.notEqual(runId, 'native', 'The legacy receipt name is reserved.');
@@ -58,7 +63,7 @@ assert.equal(
   mode === '--verify',
   'A saved payment original must not be sent again or silently replaced.',
 );
-if (mode === '--send') {
+if (sending) {
   for (const file of readdirSync(output)) {
     if (!/^two-browser-payment-(?:native|[a-z0-9-]+)\.json$/.test(file)) continue;
     const previous = JSON.parse(readFileSync(join(output, file), 'utf8'));
@@ -78,6 +83,7 @@ const receipt =
         accounts: registration.accounts,
         names: registration.names,
         amount: '1',
+        scenario: interruptDeposit ? 'deposit-proof-interruption' : 'ordinary',
         clicks: 0,
       };
 assert.equal(receipt.sourceHead, head);
@@ -94,7 +100,7 @@ const lockOwner = {
   root: output,
 };
 let lockPin;
-if (mode === '--send') {
+if (sending) {
   // This exclusive, retained claim closes the existsSync/rename race across
   // processes and all run IDs. Never release it after an uncertain click.
   claimIsolationLease(lockPath, lockOwner);
@@ -256,6 +262,68 @@ async function canonicalTransaction(hash) {
   return row.block;
 }
 
+async function showSenderPayment(page) {
+  await page.locator('#nav-settings').click();
+  await page.locator('#settings-tab-wallets').click();
+  await page.locator('#wallet').click();
+  await page.locator('#nav-wallet').click();
+  await page.locator('#wallet-facts').waitFor({ state: 'visible', timeout: 120_000 });
+  await page.waitForFunction(
+    () => /DUST\n[1-9][\d,]* of/.test(document.querySelector('#wallet-facts')?.innerText ?? ''),
+    undefined,
+    { timeout: 120_000 },
+  );
+  await page.locator('#nav-account').click();
+  await page.locator('#account-tab-withdraw').click();
+  await page.locator('#sendNamedNight').waitFor({ state: 'visible', timeout: 60_000 });
+}
+
+async function waitPaymentOutcome(page, allowFailure = false) {
+  const deadline = Date.now() + 660_000;
+  let status = '';
+  while (Date.now() < deadline) {
+    const dialog = page.locator('#ceremony-dialog');
+    if (await dialog.isVisible()) {
+      const button = page.locator('#ceremony-continue');
+      if (await button.isEnabled()) await button.click();
+    }
+    status = (await page.locator('#status').textContent())?.trim() ?? '';
+    if (/Both original NIGHT payment legs finalized/.test(status)) return 'completed';
+    if (/outcome unknown|failed|refused/i.test(status) && !(await dialog.isVisible())) {
+      if (allowFailure) return 'failed';
+      throw new Error('Named payment unsettled: ' + status);
+    }
+    await delay(1_000);
+  }
+  throw new Error('Named payment result timed out: ' + status);
+}
+
+async function recordCompletedPayment(page) {
+  const rows = await journal(page);
+  assert.deepEqual(
+    rows.active.filter((row) => row.source === receipt.accounts[0]),
+    [],
+  );
+  const newRows = rows.history.filter((row) => !receipt.priorRequestIds.includes(row.requestId));
+  assert.equal(newRows.length, 1, 'Expected one new completed original.');
+  const payment = newRows[0];
+  assert.equal(payment.source, receipt.accounts[0]);
+  assert.equal(payment.target, receipt.accounts[1]);
+  assert.equal(payment.name, receipt.names[1]);
+  assert.equal(payment.amount, '1');
+  assert.match(payment.withdrawal, /^[a-f0-9]{64}$/);
+  assert.match(payment.deposit, /^[a-f0-9]{64}$/);
+  assert.notEqual(payment.withdrawal, payment.deposit);
+  if (receipt.interruption) assert.equal(payment.withdrawal, receipt.interruption.withdrawal);
+  receipt.payment = {
+    requestId: payment.requestId,
+    withdrawal: payment.withdrawal,
+    deposit: payment.deposit,
+  };
+  receipt.phase = 'legs-finalized';
+  saveIsolationReceipt(receiptPath, receipt);
+}
+
 async function verify() {
   const reopened = [];
   for (let index = 0; index < 2; index++) {
@@ -292,7 +360,7 @@ async function verify() {
     withdrawal: await canonicalTransaction(receipt.payment.withdrawal),
     deposit: await canonicalTransaction(receipt.payment.deposit),
   };
-  if (mode === '--send') {
+  if (sending) {
     receipt.after = reopened;
     receipt.blocks = blocks;
     receipt.phase = 'completed';
@@ -305,7 +373,7 @@ async function verify() {
   console.log(JSON.stringify({ result: 'PASS', head, before: receipt.before, after: reopened }));
 }
 
-if (mode === '--send') {
+if (sending) {
   try {
     const before = [];
     for (let index = 0; index < 2; index++) {
@@ -332,20 +400,35 @@ if (mode === '--send') {
     receipt.phase = 'ready';
     saveIsolationReceipt(receiptPath, receipt);
     const { context, page } = await open(0);
+    let blockedDepositProofs = 0;
     try {
-      await page.locator('#nav-settings').click();
-      await page.locator('#settings-tab-wallets').click();
-      await page.locator('#wallet').click();
-      await page.locator('#nav-wallet').click();
-      await page.locator('#wallet-facts').waitFor({ state: 'visible', timeout: 120_000 });
-      await page.waitForFunction(
-        () => /DUST\n[1-9][\d,]* of/.test(document.querySelector('#wallet-facts')?.innerText ?? ''),
-        undefined,
-        { timeout: 120_000 },
-      );
-      await page.locator('#nav-account').click();
-      await page.locator('#account-tab-withdraw').click();
-      await page.locator('#sendNamedNight').waitFor({ state: 'visible', timeout: 60_000 });
+      if (interruptDeposit)
+        await context.route('http://127.0.0.1:16320/prove', async (route) => {
+          if (route.request().method() !== 'POST') return route.continue();
+          let active;
+          try {
+            active = (await journal(page)).active.find(
+              (row) => row.source === receipt.accounts[0] && row.withdrawal && !row.deposit,
+            );
+          } catch {
+            await route.abort('failed');
+            return;
+          }
+          let finalized = false;
+          if (active) {
+            try {
+              await canonicalTransaction(active.withdrawal);
+              finalized = true;
+            } catch {
+              // A fenced but unfinalized owner withdrawal may still need fee proving.
+            }
+          }
+          if (finalized) {
+            blockedDepositProofs++;
+            await route.abort('failed');
+          } else await route.continue();
+        });
+      await showSenderPayment(page);
       await page.locator('#named-night-recipient').fill(receipt.names[1]);
       await page.locator('#named-night-amount').fill('1');
       assert.equal(await page.locator('#sendNamedNight').isEnabled(), true);
@@ -353,47 +436,66 @@ if (mode === '--send') {
       receipt.clicks = 1;
       saveIsolationReceipt(receiptPath, receipt);
       await page.locator('#sendNamedNight').click();
-      const deadline = Date.now() + 660_000;
-      let status = '';
-      while (Date.now() < deadline) {
-        const dialog = page.locator('#ceremony-dialog');
-        if (await dialog.isVisible()) {
-          const button = page.locator('#ceremony-continue');
-          if (await button.isEnabled()) await button.click();
-        }
-        status = (await page.locator('#status').textContent())?.trim() ?? '';
-        if (/Both original NIGHT payment legs finalized/.test(status)) break;
-        if (/outcome unknown|failed|refused/i.test(status) && !(await dialog.isVisible()))
-          throw new Error('Named payment unsettled: ' + status);
-        await delay(1_000);
+      const outcome = await waitPaymentOutcome(page, interruptDeposit);
+      if (interruptDeposit) {
+        assert.equal(outcome, 'failed', 'The deposit proof interruption did not occur.');
+        assert.ok(blockedDepositProofs > 0, 'No finalized-withdrawal deposit proof was blocked.');
+        const rows = await journal(page);
+        const active = rows.active.filter((row) => row.source === receipt.accounts[0]);
+        assert.equal(active.length, 1);
+        assert.match(active[0].withdrawal, /^[a-f0-9]{64}$/);
+        assert.equal(active[0].deposit, null);
+        assert.ok(!receipt.priorRequestIds.includes(active[0].requestId));
+        receipt.interruption = {
+          requestId: active[0].requestId,
+          withdrawal: active[0].withdrawal,
+          block: await canonicalTransaction(active[0].withdrawal),
+          blockedDepositProofs,
+        };
+        receipt.phase = 'withdrawal-finalized-deposit-unfenced';
+        saveIsolationReceipt(receiptPath, receipt);
+      } else {
+        assert.equal(outcome, 'completed');
+        await recordCompletedPayment(page);
       }
-      assert.match(status, /Both original NIGHT payment legs finalized/);
-      const rows = await journal(page);
-      assert.deepEqual(
-        rows.active.filter((row) => row.source === receipt.accounts[0]),
-        [],
-      );
-      const newRows = rows.history.filter(
-        (row) => !receipt.priorRequestIds.includes(row.requestId),
-      );
-      assert.equal(newRows.length, 1, 'Expected one new completed original.');
-      const payment = newRows[0];
-      assert.equal(payment.source, receipt.accounts[0]);
-      assert.equal(payment.target, receipt.accounts[1]);
-      assert.equal(payment.name, receipt.names[1]);
-      assert.equal(payment.amount, '1');
-      assert.match(payment.withdrawal, /^[a-f0-9]{64}$/);
-      assert.match(payment.deposit, /^[a-f0-9]{64}$/);
-      assert.notEqual(payment.withdrawal, payment.deposit);
-      receipt.payment = {
-        requestId: payment.requestId,
-        withdrawal: payment.withdrawal,
-        deposit: payment.deposit,
-      };
-      receipt.phase = 'legs-finalized';
-      saveIsolationReceipt(receiptPath, receipt);
     } finally {
       await context.close();
+    }
+    if (interruptDeposit) {
+      const recipient = await open(1);
+      try {
+        assert.equal(String(await balance(recipient.page)), receipt.before[1]);
+      } finally {
+        await recipient.context.close();
+      }
+      const resumed = await open(0);
+      try {
+        assert.equal(String(await balance(resumed.page)), String(BigInt(receipt.before[0]) - 1n));
+        const rows = await journal(resumed.page);
+        const active = rows.active.filter((row) => row.source === receipt.accounts[0]);
+        assert.equal(active.length, 1);
+        assert.equal(active[0].requestId, receipt.interruption.requestId);
+        assert.equal(active[0].withdrawal, receipt.interruption.withdrawal);
+        assert.equal(active[0].deposit, null);
+        await showSenderPayment(resumed.page);
+        await resumed.page
+          .locator('#sendNamedNight')
+          .filter({ hasText: 'Resume original NIGHT payment' })
+          .waitFor({ state: 'visible', timeout: 60_000 });
+        assert.equal(
+          await resumed.page.locator('#named-night-recipient').inputValue(),
+          receipt.names[1],
+        );
+        assert.equal(await resumed.page.locator('#named-night-amount').inputValue(), '1');
+        receipt.phase = 'recovery-clicked-or-unknown';
+        receipt.resumeClicks = 1;
+        saveIsolationReceipt(receiptPath, receipt);
+        await resumed.page.locator('#sendNamedNight').click();
+        assert.equal(await waitPaymentOutcome(resumed.page), 'completed');
+        await recordCompletedPayment(resumed.page);
+      } finally {
+        await resumed.context.close();
+      }
     }
     await verify();
     assert.equal(
