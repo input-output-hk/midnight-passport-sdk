@@ -654,6 +654,21 @@ without sending again. The local synthetic profile and interruption point are
 recorded in the redacted receipt; online and physical-provider recovery remain
 unqualified.
 
+A later [guarded two-browser run](evidence/shared-ledger9-guarded-two-browser-payment-20261204.json)
+at signed source `2509226a` required the automated browser confirmation to
+match the exact reviewed name, registry, source and recipient ACCs, binding,
+amount, fresh balance and withdrawal-to-deposit operations. Any different
+browser dialog was dismissed. One ordinary payment finalized both legs and
+moved the retained ACC balances 35/45 → 34/46 smallest NIGHT units. A second
+payment deliberately blocked three deposit-proof requests after its original
+withdrawal finalized; a fresh sender process matched the saved request to the
+original review and resumed only that withdrawal's deposit, moving balances
+34/46 → 33/47. Separate post-completion reads compared registry and both ACC
+state bytes with the canonical node at finalized blocks 212274 and 212310.
+The two browser receipts and node receipts are preserved privately with hashes
+in the redacted receipt. This is automated local mock-passkey acceptance, not
+human or physical-provider approval, an online name, or a released package.
+
 For a no-submit check on the two retained local browser profiles, use a fresh
 private receipt path. The test reopens both mock-passkey ACCs, attempts an absent
 recipient and an amount above the live sender balance, and requires both to

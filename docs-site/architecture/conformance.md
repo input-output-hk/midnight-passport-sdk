@@ -223,6 +223,16 @@ closes the local two-browser UI coverage gap; it does not establish a provider r
 online `passport.night` or P2/P8 behavior, physical passkeys, or a released
 binding.
 
+A later [guarded local payment receipt](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-guarded-two-browser-payment-20261204.json)
+at signed source `2509226a` adds two current-head mock-passkey sends between
+the retained named ACCs. The browser runner accepted only the exact payment
+review; both ordinary legs finalized, and a second run recovered the same
+withdrawal after intentionally blocking deposit proving. Separate reads
+matched registry and ACC state bytes to the node at finalized blocks 212274
+and 212310. This strengthens the local two-leg and original-intent subset of
+#318; it does not resolve P2's public namespace, real-provider consent, or
+P8's independent online operator requirements.
+
 The later [isolated 0.36.1 routing-refusal evidence](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/compact0361-native-routing-refusals-20261123.json)
 tests MIP-0007's address-class distinction for this local subset. A name with
 the bytes of a supported ACC but an `UnshieldedAddr` target was refused before

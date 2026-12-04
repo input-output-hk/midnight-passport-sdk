@@ -1237,6 +1237,20 @@ smallest NIGHT units with no observed mutation request. This closes the
 two-browser UI coverage gap for the local synthetic profile, while the provider cause and online and
 physical-provider policies remain open.
 
+A later [guarded two-browser payment run](../../examples/midnames-local/evidence/shared-ledger9-guarded-two-browser-payment-20261204.json)
+at signed source `2509226a` approved only an exact automated name, registry,
+ACC, amount, balance and two-operation review. One ordinary payment finalized
+both legs, moving the saved local ACC balances 35/45 → 34/46 smallest NIGHT
+units. A separate payment blocked deposit proving after its withdrawal
+finalized, then reopened the sender profile and resumed the same original
+withdrawal's deposit; balances moved 34/46 → 33/47. Node-finalized reads
+compared the registry and both ACC states to the canonical node after each
+browser completion. The initial reviewer found that the interrupted runner
+needed to match its active request to the original review before recovery;
+signed source `2509226a` includes that check. These automated mock-passkey
+flows do not establish human approval, physical-provider behavior, online
+resolution, or a released binding.
+
 An [isolated virtual-PRF browser receipt](../../examples/midnames-local/evidence/candidate-virtual-prf-funded-named-night-20261124.json)
 at signed `1a54b95a` adds one continuous fresh-account-to-payment run on the
 retained Ledger 9 chain. A JubJub-first candidate ACC received 10 NIGHT by one

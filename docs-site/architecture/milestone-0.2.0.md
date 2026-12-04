@@ -18,6 +18,14 @@ block. That is local retained-credential evidence. Positive online authority,
 physical passkeys, and same-name recovery after total credential loss remain
 open; #317's independent shielded receive is the closed issue in this chain.
 
+A later [guarded local payment receipt](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-guarded-two-browser-payment-20261204.json)
+at signed source `2509226a` requalified the two retained mock-passkey
+accounts with an exact automated review. One ordinary named NIGHT payment
+finalized both legs; a second resumed the original deposit after a controlled
+proof interruption. Node-checked balances moved 35/45 → 34/46 → 33/47
+smallest NIGHT units. This advances #318's local recovery gate, while its
+online/provider/name-policy gates and #315/#247/#316 remain open.
+
 The milestone groups candidate work; it does not commit every Passport v1.0 promise to one SDK release. [Architecture conformance](/architecture/conformance) maps the implemented subset to the broader target. [The host guide](/guides/hosts#midnames-source-preview) links the local operator and demo recipes.
 
 **Later isolated evidence, 23 November 2026:** The
