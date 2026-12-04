@@ -8,6 +8,7 @@ import { createServer } from 'node:net';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { demoSigningEnvironment } from './demo-signing.mjs';
+import { sharedSponsorLease } from './midnight-shared-sponsor-lease.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const binding = JSON.parse(
@@ -261,11 +262,18 @@ function spawnOwned(command, args, env) {
   return child;
 }
 
+const stopRequests = new WeakSet();
 /** @param {import('node:child_process').ChildProcess | undefined} child */
 function stopOwned(child, group = true) {
-  if (child?.pid && child.exitCode === null && child.signalCode === null) {
+  if (
+    child?.pid &&
+    !stopRequests.has(child) &&
+    child.exitCode === null &&
+    child.signalCode === null
+  ) {
     try {
       process.kill(group ? -child.pid : child.pid, 'SIGTERM');
+      stopRequests.add(child);
     } catch {
       /* already exited */
     }
@@ -533,7 +541,19 @@ async function up(options) {
       // The owned cold stack starts in prototype-up. Wait for its funding wallet
       // before declaring the demo ready; early page reads receive retryable 503.
       console.log('demo: starting the dedicated ACC funding wallet');
-      funding = spawnOwned('pnpm', ['prototype:funding-service'], env);
+      funding =
+        process.env.PASSPORT_NODE_SOURCE_LOADER === '1'
+          ? spawnOwned(
+              'node',
+              [
+                '--experimental-transform-types',
+                '--experimental-loader',
+                join(root, 'scripts/passport-source-loader.mjs'),
+                join(root, 'apps/passport-funding-service/src/main.ts'),
+              ],
+              env,
+            )
+          : spawnOwned('pnpm', ['prototype:funding-service'], env);
       await waitForFundingService(funding);
       console.log(`demo: funding service ready at http://127.0.0.1:${fundingPort}`);
     }
@@ -566,7 +586,15 @@ async function up(options) {
       if (oldRecipient) await waitForOldRecipientExit(oldRecipient);
       // The shared launcher drains its own service before releasing the lease.
       stopOwned(prototype, process.env.MIDNIGHT_STACK !== 'shared-ledger9');
-      if (process.env.MIDNIGHT_STACK === 'shared-ledger9') await waitForOwnedExit(prototype);
+      if (process.env.MIDNIGHT_STACK === 'shared-ledger9') {
+        await waitForOwnedExit(prototype);
+        if (
+          env.PASSPORT_REGISTRY_FILE &&
+          !env.PASSPORT_SPONSOR_SEED &&
+          !env.PASSPORT_SPONSOR_SEED_FILE
+        )
+          sharedSponsorLease('check', env.PASSPORT_REGISTRY_FILE);
+      }
     } finally {
       process.off('SIGINT', cleanup);
       process.off('SIGTERM', cleanup);

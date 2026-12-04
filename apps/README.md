@@ -1061,7 +1061,8 @@ TypeScript transformer with the repository's source-specifier loader; the second
 selects Rolldown WASI only in Vite. Neither flag changes the wallet runtime,
 proof URL, shared-stack ownership, or sponsor lease checks.
 The source-loader flag also covers the Midnames launcher's read-only live-profile
-check, both claim hosts and the lane router. An interrupt during their startup
+check, both claim hosts, the lane router and the optional funding service.
+An interrupt during their startup
 drains recorded children and the owned prover before releasing the launcher lock;
 an unconfirmed child shutdown retains that lock for exact reconciliation.
 Candidate mode does not start or reconcile the
