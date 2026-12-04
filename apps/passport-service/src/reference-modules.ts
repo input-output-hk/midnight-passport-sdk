@@ -188,10 +188,8 @@ export async function loadReferenceModules(config: ServiceConfig) {
   // here and nowhere else; it is never logged or returned.
   // A registry over the account bundle only: delegated proving serves the binding's circuits.
   const registry = await zkConfig.nodeZkConfigRegistry(config.artefactDir);
-  const alternateAssets =
-    config.artefactDir !== join(config.contractDir, 'contracts/managed/account');
   const baseProving = proofProvider.httpClientProvingProvider(config.proofServerUri, registry);
-  const proving = alternateAssets ? limitedProvingProvider(baseProving) : baseProving;
+  const proving = limitedProvingProvider(baseProving);
   const { providers: walletProviders } = await setup.setupWallet(config.sponsorSeed);
   const selectedProviders = selectedAccountProviders(
     config,
@@ -201,20 +199,18 @@ export async function loadReferenceModules(config: ServiceConfig) {
     proofProvider,
   );
   // The reference high-level provider creates its own unbounded circuit client.
-  // Candidate wave deployment must use the SAME bounded low-level provider as
-  // the service's direct proof and host-mutation paths.
-  const providers = alternateAssets
-    ? {
-        ...selectedProviders,
-        proofProvider: (
-          await loadReferenceModule<ProofFactoryModule>(pkg('@midnight-ntwrk/midnight-js-types'), [
-            'createProofProviderFromHandlers',
-          ])
-        ).createProofProviderFromHandlers({
-          currentEra: (tx) => tx.prove(proving, ledger.CostModel.initialCostModel()),
-        }),
-      }
-    : selectedProviders;
+  // Both stable and candidate wave deployments must share the bounded low-level
+  // provider with direct proofs and host mutations, including capacity retries.
+  const providers = {
+    ...selectedProviders,
+    proofProvider: (
+      await loadReferenceModule<ProofFactoryModule>(pkg('@midnight-ntwrk/midnight-js-types'), [
+        'createProofProviderFromHandlers',
+      ])
+    ).createProofProviderFromHandlers({
+      currentEra: (tx) => tx.prove(proving, ledger.CostModel.initialCostModel()),
+    }),
+  };
 
   const contracts = await loadReferenceModule<DeployBuilder>(
     pkg('@midnight-ntwrk/midnight-js-contracts'),

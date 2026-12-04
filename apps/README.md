@@ -1034,6 +1034,10 @@ When `/v1/deploy` receives an explicit proof-server capacity refusal, its
 public job reports `MutationUnsettled` and the page asks the owner to retain
 the original passkey and site data. A generic deploy failure still has its
 existing sponsor error; neither result proves that no wave was submitted.
+Stable and candidate ACC deployment waves use the same two-slot proving provider
+as direct proofs and durable host mutations. An explicit `JobQueueFull` or 429
+admission refusal retries that wave's proof at most twice before any submission;
+an uncertain submission is never retried as a new deployment.
 The owner-proof bundle uses the pinned Rolldown WASI binding in a separate
 process, avoiding a macOS native-loader stall without changing the sponsor's
 native wallet process. With the dedicated prover option, the demo launcher
