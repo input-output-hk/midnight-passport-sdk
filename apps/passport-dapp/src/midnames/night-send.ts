@@ -60,6 +60,8 @@ export interface NightSendJournal {
   retireRefused?(intent: NightSendIntent, reason: 'name-recheck'): Promise<void>;
   /** Reconcile only a proven pre-credential fence rejection; keep its history. */
   retireUnsupportedFence?(intent: NightSendIntent): Promise<void>;
+  /** Archive only this journal instance's completed owner call before its submission callback. */
+  retirePreSubmitRefused?(intent: NightSendIntent): Promise<void>;
   /** Durably pin each approved post-withdrawal mapping before another deposit proof. */
   recordRecoveryReview?(
     original: NightSendIntent,

@@ -78,6 +78,15 @@ const live: ConnectedNightSendDeps = {
 const ADDRESS = /^[a-f0-9]{64}$/;
 const FENCE_PREFLIGHT_ERROR =
   'The selected chain cannot fence a finalized withdrawal before submission.';
+export class NightOwnerPreSubmitRefused extends Error {
+  constructor(cause: unknown) {
+    super(
+      'The owner call stopped before the durable submission fence. The pinned adapter dispatched no NIGHT withdrawal; review a new payment when ready.',
+      { cause },
+    );
+    this.name = 'NightOwnerPreSubmitRefused';
+  }
+}
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 
@@ -312,6 +321,7 @@ export async function createConnectedNightSend(
       if (request.bridge !== rawBridge || (await bridge.getAddress()) !== rawBridge)
         throw new Error('The reviewed NIGHT bridge differs from this wallet.');
       const journal = await deps.journal(factory, scope);
+      let ownerRefusedBeforeCallback = false;
       try {
         const result = await sendNightByName(request, {
           names: options.names,
@@ -335,12 +345,22 @@ export async function createConnectedNightSend(
           },
           ...checkedRecoveryCallbacks(options, checkSelected),
           async submitWithdrawal(intent, beforeSubmit) {
-            checkSelected();
-            await ownerWithdrawal(intent, async (submission) => {
+            let callbackEntered = false;
+            try {
               checkSelected();
-              await beforeSubmit(submission);
-              checkSelected();
-            });
+              await ownerWithdrawal(intent, async (submission) => {
+                callbackEntered = true;
+                checkSelected();
+                await beforeSubmit(submission);
+                checkSelected();
+              });
+            } catch (error) {
+              // The selected account/adapter must await the entire callback
+              // before dispatch. Once this callback starts, a failed fence is
+              // retained as uncertain instead of inferred from a missing ID.
+              if (!callbackEntered) ownerRefusedBeforeCallback = true;
+              throw error;
+            }
           },
           finalized: async (original) => !!(await finalized(original)),
           prepareDeposit,
@@ -367,6 +387,12 @@ export async function createConnectedNightSend(
         ) {
           const intent = await journal.readIntent();
           if (intent?.requestId === request.requestId) await journal.retireUnsupportedFence(intent);
+        } else if (ownerRefusedBeforeCallback) {
+          const intent = await journal.readIntent();
+          if (intent?.requestId === request.requestId) {
+            await journal.retirePreSubmitRefused(intent);
+            throw new NightOwnerPreSubmitRefused(error);
+          }
         }
         throw error;
       } finally {

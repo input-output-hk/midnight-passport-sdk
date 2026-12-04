@@ -545,7 +545,10 @@ it rechecks the named route at the finalized pre-submit point and commits the
 original withdrawal IDs before dispatch. A name refusal before entering the
 owner API can retire the unsubmitted intent into audit history. A durable
 owner-start marker keeps later no-ID outcomes blocked; a lost reply retains
-the original for lookup. A source
+the original for lookup. The connected local host now archives only a settled
+owner call that failed before its durable callback, keeping the refusal in
+history and requiring fresh review for another payment. Another tab cannot
+archive the in-flight owner call. A source
 helper binds the selected JubJub ACC to the reviewed NIGHT amount and bridge.
 The opt-in local demo now wires that helper, the bridge/finality adapter and
 send control. Native browser qualification remains open.

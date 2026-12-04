@@ -485,7 +485,7 @@ export function plainError(e: unknown, serviceUrl: string): PlainError {
       : undefined;
   const hint = submission
     ? `A transaction was submitted (${submission.txHash}), but this attempt did not confirm completion. Inspect that same transaction and reconcile before retrying.`
-    : code === 'TransferInvalid'
+    : code === 'TransferInvalid' || code === 'NightOwnerPreSubmitRefused'
       ? message
       : code === 'AccountNotFound' && /not the passkey this account was created with/i.test(message)
         ? message
@@ -509,6 +509,8 @@ function failedActionExplanation(
   if (deployedCreation)
     return 'The account was deployed, but setup is incomplete or unconfirmed. Log in with the same passkey to check the original account before continuing. Do not sign up again.';
   if (action === 'create' && error.code === 'MutationUnsettled') return error.hint;
+  if (action === 'sendNamedNight' && error.code === 'NightOwnerPreSubmitRefused')
+    return error.message;
   if (outcome === 'unknown')
     return 'The transaction outcome is unknown. Keep the original IDs and reconcile in Audit.';
   if (outcome === 'cancelled')

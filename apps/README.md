@@ -1259,9 +1259,12 @@ ACC-signed name field or a cryptographic state proof.
 
 The selected account's original intent and each transaction ID stay in the
 browser journal. A pending withdrawal or deposit is displayed under the same
-control and resumes only those original legs. An owner attempt with no saved
-withdrawal ID blocks automatic retry; inspect Audit and chain state before
-another send. Preserve this site's data. A connected local Ledger 9 browser run
+control and resumes only those original legs. If the selected owner call settles
+before the pinned adapter's durable submission callback, the app archives that
+exact pre-submit refusal and allows a new payment after fresh review. Another
+tab cannot archive the in-flight call. An owner attempt with no saved withdrawal
+ID and no such proven refusal blocks automatic retry; inspect Audit and chain
+state before another send. Preserve this site's data. A connected local Ledger 9 browser run
 finalized one original 4-unit named payment and recovered its withdrawal and
 deposit IDs after reload without a second dispatch. It used a local mock JubJub
 credential and a funded device wallet. Real passkey/provider and online profiles

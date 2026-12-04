@@ -62,7 +62,11 @@ interface ArchivedNightSend extends StoredNightSend {
 interface RefusedNightSend extends StoredNightSend {
   readonly refusedAt: string;
   readonly reason:
-    'name-recheck' | 'unsupported-fence' | 'sponsor-policy-rejection' | 'device-fee-rejection';
+    | 'name-recheck'
+    | 'unsupported-fence'
+    | 'pre-submit-refused'
+    | 'sponsor-policy-rejection'
+    | 'device-fee-rejection';
 }
 
 function validIntentNameRoute(
@@ -268,6 +272,7 @@ function readRefusedPayment(
           !(
             (reason === 'name-recheck' && !row.ownerStartedAt) ||
             ((reason === 'unsupported-fence' ||
+              reason === 'pre-submit-refused' ||
               reason === 'sponsor-policy-rejection' ||
               reason === 'device-fee-rejection') &&
               !!row.ownerStartedAt)
@@ -297,8 +302,36 @@ function ownerAttemptMethods(
   key: string,
   historyKey: (requestId: string) => string,
 ): Required<
-  Pick<NightSendJournal, 'markOwnerStarted' | 'retireRefused' | 'retireUnsupportedFence'>
+  Pick<
+    NightSendJournal,
+    'markOwnerStarted' | 'retireRefused' | 'retireUnsupportedFence' | 'retirePreSubmitRefused'
+  >
 > {
+  // This capability is never persisted or returned by readActive. Another tab cannot
+  // archive an in-flight owner proof through a separately opened journal instance.
+  let startedIntent: NightSendIntent | undefined;
+  const archiveStarted = async (
+    value: NightSendIntent,
+    reason: 'unsupported-fence' | 'pre-submit-refused',
+  ) => {
+    const intent = checkedIntent(value, scope);
+    if (reason === 'pre-submit-refused' && (!startedIntent || !same(startedIntent, intent)))
+      throw new Error('Only the journal that started this NIGHT owner call can retire it.');
+    await access(
+      (row, tx) => {
+        if (!row?.ownerStartedAt || row.withdrawal || row.deposit || !same(row.intent, intent))
+          throw new Error('Only the exact pre-submission NIGHT attempt can be reconciled.');
+        tx.objectStore(historyStore).add(
+          { ...row, refusedAt: new Date().toISOString(), reason } satisfies RefusedNightSend,
+          historyKey(row.intent.requestId),
+        );
+        tx.objectStore(activeStore).delete(key);
+      },
+      true,
+      true,
+    );
+    startedIntent = undefined;
+  };
   return {
     markOwnerStarted: async (value) => {
       const intent = checkedIntent(value, scope);
@@ -313,6 +346,7 @@ function ownerAttemptMethods(
           throw new Error('The owner attempt cannot start for this NIGHT intent.');
         tx.objectStore(activeStore).put({ ...row, ownerStartedAt: new Date().toISOString() }, key);
       }, true);
+      startedIntent = intent;
     },
     retireRefused: async (value, reason) => {
       if (reason !== 'name-recheck') throw new Error('Unknown NIGHT refusal reason.');
@@ -337,26 +371,8 @@ function ownerAttemptMethods(
         true,
       );
     },
-    retireUnsupportedFence: async (value) => {
-      const intent = checkedIntent(value, scope);
-      await access(
-        (row, tx) => {
-          if (!row?.ownerStartedAt || row.withdrawal || row.deposit || !same(row.intent, intent))
-            throw new Error('Only the exact pre-submission NIGHT attempt can be reconciled.');
-          tx.objectStore(historyStore).add(
-            {
-              ...row,
-              refusedAt: new Date().toISOString(),
-              reason: 'unsupported-fence',
-            } satisfies RefusedNightSend,
-            historyKey(row.intent.requestId),
-          );
-          tx.objectStore(activeStore).delete(key);
-        },
-        true,
-        true,
-      );
-    },
+    retireUnsupportedFence: (value) => archiveStarted(value, 'unsupported-fence'),
+    retirePreSubmitRefused: (value) => archiveStarted(value, 'pre-submit-refused'),
   };
 }
 

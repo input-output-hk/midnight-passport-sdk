@@ -338,7 +338,9 @@ JubJub owner, scope-bound journal, finality reader, unbound recipient deposit
 proof and device-held wallet. Its synthetic test resumes a failed deposit proof
 from the original withdrawal. An opt-in local page control now uses this host,
 shows the full route before credential review, and displays retained original
-IDs for recovery. A connected local Ledger 9 browser run finalized both original
+IDs for recovery. A proven pre-submit owner refusal is archived; a no-ID attempt
+without that proof remains blocked, and any fenced leg is reconciled by its
+original ID. A connected local Ledger 9 browser run finalized both original
 legs of one named payment and recovered the same IDs after reload. It used a
 local mock JubJub credential; real-provider qualification remains open.
 

@@ -318,6 +318,18 @@ test('a capacity-stopped create shows passkey and wave recovery in the visible s
   );
 });
 
+test('a proved named NIGHT pre-submit refusal gives a fresh-review path even if the run looks unknown', () => {
+  const refusal = new Error(
+    'The pinned adapter dispatched no NIGHT withdrawal; review a new payment.',
+  );
+  refusal.name = 'NightOwnerPreSubmitRefused';
+  const error = plainError(refusal, 'http://svc');
+  assert.equal(error.hint, refusal.message);
+  const status = failedActionStatus('sendNamedNight', error, 'unknown', false);
+  assert.match(status, /dispatched no NIGHT withdrawal; review a new payment/);
+  assert.doesNotMatch(status, /outcome is unknown/);
+});
+
 test('an error with an unknown code, a name only, or no shape at all still reads', () => {
   const unknownCode = plainError(Object.assign(new Error('x'), { code: 'Weird' }), 'http://svc');
   assert.equal(unknownCode.code, 'Weird');
