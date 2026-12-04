@@ -61,7 +61,6 @@ function claimProxy() {
   return {
     '/owner-claim/': owner,
     '/owner-artifact/': owner,
-    '/owner-proof/': owner,
     '/v1/midnames/claim/': loopbackPort('PASSPORT_MIDNAMES_SPONSOR_PORT'),
   };
 }

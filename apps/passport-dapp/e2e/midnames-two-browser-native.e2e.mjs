@@ -391,9 +391,9 @@ try {
       .filter({ hasText: /Waiting for a safe registry turn/ })
       .waitFor({ timeout: 60_000 });
     assert.equal(
-      network.some((entry) => entry.browser === 2 && entry.path === '/owner-proof/prove'),
+      network.some((entry) => entry.browser === 2 && entry.path === '/owner-artifact/params/15'),
       false,
-      'The waiting browser started owner proof before registry admission.',
+      'The waiting browser loaded owner proof parameters before registry admission.',
     );
     assert.equal(sends[1], 0, 'The waiting browser sent a fee-bearing claim.');
     journal.phase = 'second-waiting-for-registry-turn';

@@ -128,7 +128,6 @@ const vite = await createServer({
     proxy: {
       '/owner-claim/': { target: `http://localhost:${ownerPort}`, changeOrigin: false },
       '/owner-artifact/': { target: `http://localhost:${ownerPort}`, changeOrigin: false },
-      '/owner-proof/': { target: `http://localhost:${ownerPort}`, changeOrigin: false },
       '/v1/midnames/claim/': {
         target: `http://localhost:${sponsorPort}`,
         changeOrigin: false,
@@ -157,7 +156,7 @@ function observe(page: Page) {
   page.on('request', (request) => {
     const url = request.url();
     if (url.endsWith('/v1/midnames/claim/quote')) quoteRequests++;
-    if (url.endsWith('/owner-proof/prove')) proofRequests++;
+    if (url.endsWith('/owner-artifact/params/15')) proofRequests++;
     if (url.endsWith('/v1/midnames/claim/prepare')) prepareRequests++;
     if (url.endsWith(claimDispatchPath)) dispatchRequests++;
     if (url === process.env.MN_INDEXER_URL) indexerRequests++;
