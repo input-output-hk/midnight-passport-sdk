@@ -497,6 +497,33 @@ export function plainError(e: unknown, serviceUrl: string): PlainError {
   return { code, message, hint, ...(submission && { submission }) };
 }
 
+/** The visible failure status must preserve the specific recovery action for an unsettled create. */
+function failedActionExplanation(
+  action: ActionId,
+  error: ReturnType<typeof plainError>,
+  outcome: string | undefined,
+  deployedCreation: boolean,
+): string {
+  if (action === 'open' && error.code === 'MutationUnsettled')
+    return 'The original account activation is not visible yet. Keep this passkey and log in again later to check it. Do not sign up again.';
+  if (deployedCreation)
+    return 'The account was deployed, but setup is incomplete or unconfirmed. Log in with the same passkey to check the original account before continuing. Do not sign up again.';
+  if (action === 'create' && error.code === 'MutationUnsettled') return error.hint;
+  if (outcome === 'unknown')
+    return 'The transaction outcome is unknown. Keep the original IDs and reconcile in Audit.';
+  if (outcome === 'cancelled')
+    return 'The attempt was cancelled. Earlier effects may remain; inspect Audit.';
+  return error.hint;
+}
+export function failedActionStatus(
+  action: ActionId,
+  error: ReturnType<typeof plainError>,
+  outcome: string | undefined,
+  deployedCreation: boolean,
+): string {
+  return `${FLOWS[action].title} attempt failed. ${failedActionExplanation(action, error, outcome, deployedCreation)} (${error.code})`;
+}
+
 export const formatDuration = (ms: number): string => {
   if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`;
   const s = Math.round(ms / 1000);

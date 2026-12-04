@@ -104,7 +104,9 @@ export function v1ChainRoute(backend: ChainBackend, options: V1ChainRouteOptions
         log(
           failure.code === 'MutationUnsettled'
             ? 'passport-service: /v1/deploy failed: proof server capacity refusal'
-            : `passport-service: /v1/${step} failed: ${cause instanceof Error ? cause.message : String(cause)}`,
+            : step === 'deploy'
+              ? 'passport-service: /v1/deploy failed: deployment error'
+              : `passport-service: /v1/${step} failed: ${cause instanceof Error ? cause.message : String(cause)}`,
         );
         return failure;
       },
