@@ -1284,6 +1284,8 @@ without returning a recipe has **unknown** cleanup, and a worker timeout or
 disconnect may return no stage. Inspect or reconnect that wallet before another
 payment. This fee diagnostic does not retroactively release a no-ID original;
 only the current journal's proven pre-submission refusal can do that.
+The proven refusal status shows the fixed fee stage and cleanup result when
+available, without projecting the wallet's underlying exception text.
 
 An [isolated post-withdrawal repoint recovery](../examples/midnames-local/evidence/compact0361-native-postwithdraw-repoint-recovery-20261123.json)
 at signed source `a215ba3` finalized one withdrawal, repointed the name to a

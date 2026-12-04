@@ -78,10 +78,54 @@ const live: ConnectedNightSendDeps = {
 const ADDRESS = /^[a-f0-9]{64}$/;
 const FENCE_PREFLIGHT_ERROR =
   'The selected chain cannot fence a finalized withdrawal before submission.';
+const FEE_STAGES = new Set([
+  'request',
+  'wallet-ready',
+  'balance',
+  'sign',
+  'finalize',
+  'output-check',
+]);
+const FEE_CLEANUP = new Set(['not-needed', 'reverted', 'unknown']);
+const ownData = (value: object, key: string): unknown => {
+  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  return descriptor && 'value' in descriptor ? descriptor.value : undefined;
+};
+
+/** Read only fixed wallet diagnostics through the account core's error cause. */
+function safeFeeFailureDetail(error: unknown): string {
+  let current = error;
+  try {
+    for (let depth = 0; depth < 4; depth++) {
+      if (!current || typeof current !== 'object') break;
+      const name = ownData(current, 'name');
+      const stage = ownData(current, 'stage');
+      const cleanup = ownData(current, 'cleanup');
+      if (
+        name === 'NightWithdrawalFeeWorkerError' &&
+        typeof stage === 'string' &&
+        FEE_STAGES.has(stage) &&
+        typeof cleanup === 'string' &&
+        FEE_CLEANUP.has(cleanup)
+      )
+        return cleanup === 'unknown'
+          ? ` Fee preparation stopped at ${stage}; wallet reservation cleanup is unconfirmed.`
+          : ` Fee preparation stopped at ${stage}; reservation cleanup: ${cleanup}.`;
+      current = ownData(current, 'cause');
+    }
+  } catch {
+    // Error causes are untrusted host values. Diagnostics must never replace a
+    // proven pre-submit refusal after its exact journal record was archived.
+  }
+  return '';
+}
+
 export class NightOwnerPreSubmitRefused extends Error {
   constructor(cause: unknown) {
     super(
-      'The owner call stopped before the durable submission fence. The pinned adapter dispatched no NIGHT withdrawal. Check the wallet fee state before another payment.',
+      'The owner call stopped before the durable submission fence. The pinned adapter dispatched no NIGHT withdrawal.' +
+        safeFeeFailureDetail(cause) +
+        ' Check the wallet fee state before another payment.',
       { cause },
     );
     this.name = 'NightOwnerPreSubmitRefused';

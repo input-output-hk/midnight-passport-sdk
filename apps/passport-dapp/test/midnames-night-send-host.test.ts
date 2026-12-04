@@ -590,6 +590,48 @@ test('connected NIGHT host reopens the original journal through withdrawal, depo
   await connectedJourney(network);
 });
 
+test('pre-submit refusal shows only the fixed fee stage and cleanup through nested causes', () => {
+  const worker = Object.assign(new Error('private wallet detail'), {
+    name: 'NightWithdrawalFeeWorkerError',
+    stage: 'balance',
+    cleanup: 'unknown',
+  });
+  const wrapped = new Error('private account detail', { cause: worker });
+  const refusal = new NightOwnerPreSubmitRefused(wrapped);
+  assert.match(refusal.message, /Fee preparation stopped at balance/);
+  assert.match(refusal.message, /reservation cleanup is unconfirmed/);
+  assert.doesNotMatch(refusal.message, /private wallet|private account/);
+  const forged = new NightOwnerPreSubmitRefused(
+    Object.assign(new Error('private wallet detail'), {
+      name: 'NightWithdrawalFeeWorkerError',
+      stage: 'private value',
+      cleanup: 'unknown',
+    }),
+  );
+  assert.doesNotMatch(forged.message, /private value|private wallet/);
+  const accessor = new Error('private top level');
+  Object.defineProperty(accessor, 'cause', {
+    get() {
+      throw new Error('getter-fired');
+    },
+  });
+  const accessorRefusal = new NightOwnerPreSubmitRefused(accessor);
+  assert.equal(accessorRefusal.name, 'NightOwnerPreSubmitRefused');
+  assert.doesNotMatch(accessorRefusal.message, /getter-fired|private top level/);
+  const proxyRefusal = new NightOwnerPreSubmitRefused(
+    new Proxy(
+      {},
+      {
+        getOwnPropertyDescriptor: () => {
+          throw new Error('proxy-fired');
+        },
+      },
+    ),
+  );
+  assert.equal(proxyRefusal.name, 'NightOwnerPreSubmitRefused');
+  assert.doesNotMatch(proxyRefusal.message, /proxy-fired/);
+});
+
 test('connected NIGHT host resumes only the reviewed original deposit after a name repoint', async () => {
   await connectedJourney(network, false, undefined, true);
 });

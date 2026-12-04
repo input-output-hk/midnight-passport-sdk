@@ -343,6 +343,11 @@ without that proof remains blocked, and any fenced leg is reconciled by its
 original ID. A connected local Ledger 9 browser run finalized both original
 legs of one named payment and recovered the same IDs after reload. It used a
 local mock JubJub credential; real-provider qualification remains open.
+For a proven current-call pre-submit refusal, the page displays the device
+wallet's fixed fee-preparation stage and reservation-cleanup status when those
+diagnostics are available. It never projects the underlying wallet exception.
+A timeout or rejected worker call may have no stage. An older no-ID original
+remains fenced regardless of this later diagnostic.
 
 For the separate provisional `acc-s3r1.1-zkir036` candidate, the source-only
 page path requires the exact local manifest, standalone registry profile,

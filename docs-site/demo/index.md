@@ -111,6 +111,9 @@ timeout or disconnect may provide no stage at all. Check the wallet fee state
 before another payment. Only a refusal proven before the current owner call's
 durable submission callback releases that browser intent; an older no-ID
 original or any uncertain dispatch stays fenced for reconciliation.
+For a proven current-call refusal, the page displays the fixed fee stage and
+cleanup status when the worker supplied them. It never displays the wallet's
+underlying exception text.
 
 An optional [Preprod indexer proxy](https://github.com/input-output-hk/midnight-passport-sdk/blob/b40e6eec307f9a83c6ba226f17fb647759fc9095/examples/midnames-online/README.md)
 keeps a Blockfrost token on the host for read-only online profiles. It does not
