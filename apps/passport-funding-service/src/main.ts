@@ -21,7 +21,12 @@ import { deployedAddresses } from './deployments.ts';
 import { prepareLocalnetNight, type NightWallet } from './night-preparation.ts';
 import { submitMeasuredNightDeposit } from './measured-night-deposit.ts';
 import { valueCallRoute } from './value-call.ts';
-import { inventoryRoute, walletInventory, type InventoryWallet } from './inventory.ts';
+import {
+  inventoryRoute,
+  walletInventory,
+  type InventoryReadOutcome,
+  type InventoryWallet,
+} from './inventory.ts';
 import type { createMidnightWalletPorts } from '@input-output-hk/mn-passport-adapter-midnight-js';
 
 const config = loadFundingConfig(process.env);
@@ -81,8 +86,12 @@ const wallet = (await setup.setupWallet(config.walletSeed)) as {
     unshieldedKeystore: { signDataAsync(payload: Uint8Array): Promise<unknown> };
   };
 };
+const observeInventory = (outcome: InventoryReadOutcome) => {
+  if (outcome !== 'synced')
+    console.warn(JSON.stringify({ kind: 'funding-inventory-observation', outcome }));
+};
 const backend = createWalletFundingBackend({
-  inventory: () => walletInventory(wallet.walletCtx.wallet),
+  inventory: () => walletInventory(wallet.walletCtx.wallet, observeInventory),
   deployed: (address) => deployedAddresses(config.deploymentsFile, config.networkId).has(address),
   connect: (address): Promise<FundingAccount> =>
     candidateRead
@@ -154,7 +163,11 @@ const authorized = (header: string | undefined): boolean => {
   return candidate.length === token.length && timingSafeEqual(candidate, token);
 };
 const server = createServer(config, [
-  inventoryRoute(config, () => walletInventory(wallet.walletCtx.wallet), authorized),
+  inventoryRoute(
+    config,
+    () => walletInventory(wallet.walletCtx.wallet, observeInventory),
+    authorized,
+  ),
   async (request, response, url) => {
     if (request.method !== 'GET' || url.pathname !== '/healthz') return false;
     json(response, 200, {

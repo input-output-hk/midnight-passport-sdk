@@ -40,9 +40,9 @@ before declaring the demo ready. An early read or temporary backend outage
 returns a retryable `503` for an ACC funding read;
 **Refresh availability** can read again without submitting another deposit.
 After account opening or a confirmed deposit, the source demo keeps checking
-current wallet availability with bounded GET reads while the funding wallet
-catches up. It shows the confirmed ACC balance but leaves another deposit
-disabled until a synchronized inventory observation arrives. An explicit
+current wallet availability with GET reads for up to five minutes while the
+funding wallet catches up. It shows the confirmed ACC balance but leaves
+another deposit disabled until a synchronized inventory observation arrives. An explicit
 refresh or withdrawal read uses a shorter bound. These checks never resend
 the previous deposit or replace an uncertain request ID.
 In the current source preview, **Fund Passport account** saves one request ID

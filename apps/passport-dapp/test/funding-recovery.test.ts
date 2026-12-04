@@ -90,17 +90,50 @@ test('background account read outwaits a delayed wallet inventory without replay
   ]);
 });
 
-test('background inventory catch-up stops after eight read-only observations', async () => {
+test('background inventory catch-up can recover after a four-minute wallet lag', async () => {
+  const account = { address };
+  let elapsed = 0,
+    reads = 0,
+    lastState = '';
+  const read = createFundingBalanceReader({
+    current: () => account,
+    color: () => color,
+    url: new URL('http://local/v1/demo/funding'),
+    now: () => elapsed,
+    fetch: async () => {
+      reads++;
+      elapsed += 5000;
+      return response(elapsed < 240_000 ? 'unavailable' : 'available');
+    },
+    show: () => {},
+    unavailable: () => assert.fail('known balances remain readable'),
+    state: (state) => {
+      lastState = state;
+    },
+    pause: async (ms) => {
+      elapsed += ms;
+    },
+  });
+  assert.equal((await read(address, { waitForInventory: true }))?.night, '20');
+  assert.ok(reads > 8, 'recovery must outwait the old eight-read limit');
+  assert.ok(elapsed >= 240_000 && elapsed < 300_000);
+  assert.equal(lastState, 'ready');
+});
+
+test('background inventory catch-up stops after five minutes of read-only observations', async () => {
   const account = { address },
     waits: number[] = [];
   let reads = 0,
+    elapsed = 0,
     finalState = '';
   const read = createFundingBalanceReader({
     current: () => account,
     color: () => color,
     url: new URL('http://local/v1/demo/funding'),
+    now: () => elapsed,
     fetch: async () => {
       reads++;
+      elapsed += 5000;
       return response('unavailable');
     },
     show: () => {},
@@ -110,14 +143,16 @@ test('background inventory catch-up stops after eight read-only observations', a
     },
     pause: async (ms) => {
       waits.push(ms);
+      elapsed += ms;
     },
   });
   assert.deepEqual(await read(address, { waitForInventory: true }), {
     night: '20',
     fundedAsset: '0',
   });
-  assert.equal(reads, 8);
-  assert.deepEqual(waits, [1000, 2000, 3000, 4000, 5000, 6000, 7000]);
+  assert.ok(reads > 8 && reads < 60);
+  assert.equal(elapsed, 300_000);
+  assert.ok(waits.every((ms) => ms > 0 && ms <= 10_000));
   assert.equal(finalState, 'unavailable');
 });
 
@@ -303,7 +338,7 @@ test('HTTP and malformed-response failures refuse immediately without polling a 
         waits++;
       },
     });
-    await assert.rejects(read(address));
+    await assert.rejects(read(address, { waitForInventory: true }));
     assert.equal(failures, 1);
     assert.equal(reads, 1);
     assert.equal(waits, 0);

@@ -24,12 +24,34 @@ export interface InventoryWallet {
   };
 }
 
-export function walletInventory(wallet: InventoryWallet): Promise<FundingInventory> {
+export type InventoryReadOutcome =
+  | 'synced'
+  | 'sync-timeout'
+  | 'silent-timeout'
+  | 'stream-error'
+  | 'subscribe-error'
+  | 'progress-error'
+  | 'snapshot-regressed'
+  | 'teardown-error';
+
+/** Fixed, secret-free outcomes for host diagnostics; the public refusal stays generic. */
+export function walletInventory(
+  wallet: InventoryWallet,
+  observe?: (outcome: InventoryReadOutcome) => void,
+): Promise<FundingInventory> {
   return new Promise((resolve, reject) => {
     let subscription: { unsubscribe(): void } | undefined;
     let settled = false;
     let subscriptionFailed = false;
-    const finish = (state?: InventoryState) => {
+    let sawUnsynced = false;
+    const report = (outcome: InventoryReadOutcome) => {
+      try {
+        observe?.(outcome);
+      } catch {
+        // Diagnostics cannot change the wallet admission decision.
+      }
+    };
+    const finish = (state?: InventoryState, failure?: InventoryReadOutcome) => {
       if (settled) return;
       settled = true;
       clearTimeout(deadline);
@@ -37,17 +59,38 @@ export function walletInventory(wallet: InventoryWallet): Promise<FundingInvento
       queueMicrotask(() => {
         try {
           subscription?.unsubscribe();
-          if (!state || subscriptionFailed) throw new Error('No wallet snapshot');
-          resolve({
+        } catch {
+          report('teardown-error');
+          reject(new FundingPreflightError('FundingWalletUnavailable'));
+          return;
+        }
+        if (!state || subscriptionFailed) {
+          report(subscriptionFailed ? 'subscribe-error' : (failure ?? 'silent-timeout'));
+          reject(new FundingPreflightError('FundingWalletUnavailable'));
+          return;
+        }
+        try {
+          const result = {
             synced: state.unshielded.progress.isStrictlyComplete(),
             balances: { ...state.unshielded.balances },
-          });
+          };
+          if (!result.synced) {
+            report('snapshot-regressed');
+            reject(new FundingPreflightError('FundingWalletUnavailable'));
+            return;
+          }
+          report('synced');
+          resolve(result);
         } catch {
+          report('progress-error');
           reject(new FundingPreflightError('FundingWalletUnavailable'));
         }
       });
     };
-    const deadline = setTimeout(() => finish(), 5000);
+    const deadline = setTimeout(
+      () => finish(undefined, sawUnsynced ? 'sync-timeout' : 'silent-timeout'),
+      5000,
+    );
     try {
       subscription = wallet.state().subscribe({
         next(state) {
@@ -55,15 +98,16 @@ export function walletInventory(wallet: InventoryWallet): Promise<FundingInvento
             // A confirmed deposit can precede the wallet's next indexed state. Allow
             // bounded catch-up, without admitting stale balances or retrying a send.
             if (state.unshielded.progress.isStrictlyComplete()) finish(state);
+            else sawUnsynced = true;
           } catch {
-            finish();
+            finish(undefined, 'progress-error');
           }
         },
-        error: () => finish(),
+        error: () => finish(undefined, 'stream-error'),
       });
     } catch {
       subscriptionFailed = true;
-      finish();
+      finish(undefined, 'subscribe-error');
     }
   });
 }

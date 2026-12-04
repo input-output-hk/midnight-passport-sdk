@@ -38,7 +38,8 @@ enabling the external resolver and named NIGHT control. A fresh chain needs
 ACC creation, registry bootstrap, and name claim first; opening the page does
 not fund a new sender or submit a payment.
 After a confirmed demo deposit or account opening, the Deposit page waits for
-the funding wallet's next synchronized inventory observation using GET reads.
+up to five minutes for the funding wallet's next synchronized inventory
+observation using GET reads.
 It keeps the confirmed ACC balance visible and does not send another deposit
 while availability is unknown. Explicit refresh and withdrawal reads have a
 shorter bound.

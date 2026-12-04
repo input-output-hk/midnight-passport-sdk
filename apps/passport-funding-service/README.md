@@ -334,6 +334,12 @@ exception, missing transaction ID, unchanged balance or a current inventory snap
 
 Safe diagnostic logs record the request ID, last durable stage and fixed failure code.
 They intentionally exclude the raw wallet exception, proof data, token and seed.
+In the later source preview, `funding-inventory-observation` host logs distinguish
+`sync-timeout` (an unsynchronized wallet state was seen), `silent-timeout`,
+`stream-error`, `subscribe-error`, `progress-error`, `snapshot-regressed` and
+`teardown-error`. These fixed values contain no wallet balances or addresses; the
+client still receives the same generic unavailable response. A timeout category
+does not identify the upstream wallet cause by itself.
 The demo disables unavailable deposits while keeping configured assets visible for ACC balance
 reads and withdrawals. Allowlisting a custom color does not mint it: provision that exact asset
 in this funding wallet on this chain before offering it. Changing chains does not carry inventory
