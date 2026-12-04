@@ -3,18 +3,35 @@
 // One reviewed click creates one original; an interrupted run is read-only.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
-import { saveIsolationReceipt } from '../../../scripts/qualification/native-isolation-files.mjs';
+import {
+  claimIsolationLease,
+  releaseIsolationLease,
+  saveIsolationReceipt,
+} from '../../../scripts/qualification/native-isolation-files.mjs';
 
 assert.equal(process.env.PASSPORT_MIDNAMES_TWO_BROWSER_PAYMENT_NATIVE, '1');
 const output = resolve(process.argv[2] ?? '');
 assert.ok(process.argv[2] && output === process.argv[2], 'Pass an absolute private run directory.');
 const mode = process.argv[3];
 assert.ok(mode === '--send' || mode === '--verify', 'Choose --send or --verify.');
+const runId = process.argv[4];
+assert.match(runId ?? '', /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/);
+assert.notEqual(runId, 'native', 'The legacy receipt name is reserved.');
 assert.equal(statSync(output).mode & 0o077, 0, 'Run directory must be private.');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
@@ -34,12 +51,20 @@ assert.equal(registration.accounts.length, 2);
 assert.equal(registration.names.length, 2);
 for (const address of registration.accounts) assert.match(address, /^[a-f0-9]{64}$/);
 for (const name of registration.names) assert.match(name, /^e2e381[ab]-[0-9a-f]{10}\.night$/);
-const receiptPath = join(output, 'two-browser-payment-native.json');
+const receiptPath = join(output, 'two-browser-payment-' + runId + '.json');
+const lockPath = join(output, 'two-browser-payment-native.lock');
 assert.equal(
   existsSync(receiptPath),
   mode === '--verify',
   'A saved payment original must not be sent again or silently replaced.',
 );
+if (mode === '--send') {
+  for (const file of readdirSync(output)) {
+    if (!/^two-browser-payment-(?:native|[a-z0-9-]+)\.json$/.test(file)) continue;
+    const previous = JSON.parse(readFileSync(join(output, file), 'utf8'));
+    assert.equal(previous.phase, 'completed', 'An earlier payment run needs reconciliation.');
+  }
+}
 const receipt =
   mode === '--verify'
     ? JSON.parse(readFileSync(receiptPath, 'utf8'))
@@ -48,6 +73,7 @@ const receipt =
         phase: 'preflight',
         sourceHead: head,
         sourceTree: tree,
+        runId,
         networkId: 'undeployed',
         accounts: registration.accounts,
         names: registration.names,
@@ -56,11 +82,36 @@ const receipt =
       };
 assert.equal(receipt.sourceHead, head);
 assert.equal(receipt.sourceTree, tree);
+assert.equal(receipt.runId, runId);
 assert.deepEqual(receipt.accounts, registration.accounts);
 assert.deepEqual(receipt.names, registration.names);
 assert.equal(receipt.amount, '1');
 if (mode === '--verify') assert.equal(receipt.phase, 'completed');
-else saveIsolationReceipt(receiptPath, receipt);
+const lockOwner = {
+  runId,
+  pid: process.pid,
+  project: 'passport-two-browser-payment',
+  root: output,
+};
+let lockPin;
+if (mode === '--send') {
+  // This exclusive, retained claim closes the existsSync/rename race across
+  // processes and all run IDs. Never release it after an uncertain click.
+  claimIsolationLease(lockPath, lockOwner);
+  const stat = lstatSync(lockPath);
+  lockPin = {
+    dev: stat.dev,
+    ino: stat.ino,
+    sha256: createHash('sha256').update(readFileSync(lockPath)).digest('hex'),
+  };
+  const directory = openSync(output, 'r');
+  try {
+    fsyncSync(directory);
+  } finally {
+    closeSync(directory);
+  }
+  saveIsolationReceipt(receiptPath, receipt);
+}
 const origin = 'http://localhost:5173';
 const chrome =
   process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ??
@@ -147,14 +198,15 @@ async function journal(page) {
           request.onerror = () => fail(request.error);
         });
         result[store] = rows.map((row) => ({
-          requestId: row.intent?.requestId,
-          source: row.intent?.source,
-          target: row.intent?.target,
-          name: row.intent?.name,
-          amount: row.intent?.amount,
-          reason: row.reason,
-          withdrawal: row.withdrawal?.hash,
-          deposit: row.deposit?.hash,
+          requestId: row.intent?.requestId ?? null,
+          source: row.intent?.source ?? null,
+          target: row.intent?.target ?? null,
+          name: row.intent?.name ?? null,
+          amount: row.intent?.amount ?? null,
+          reason: row.reason ?? null,
+          ownerStartedAt: row.ownerStartedAt ?? null,
+          withdrawal: row.withdrawal?.hash ?? null,
+          deposit: row.deposit?.hash ?? null,
         }));
       }
       return result;
@@ -162,6 +214,10 @@ async function journal(page) {
       db.close();
     }
   });
+}
+
+function sortedActive(rows) {
+  return [...rows].sort((left, right) => left.requestId.localeCompare(right.requestId));
 }
 
 async function canonicalTransaction(hash) {
@@ -221,7 +277,7 @@ async function verify() {
       } else {
         const rows = await journal(page);
         assert.deepEqual(
-          rows.active.map((row) => row.requestId).sort(),
+          sortedActive(rows.active),
           receipt.recipientActiveBefore,
           'The recipient browser changed an unrelated original.',
         );
@@ -232,13 +288,20 @@ async function verify() {
   }
   assert.equal(BigInt(reopened[0]), BigInt(receipt.before[0]) - 1n);
   assert.equal(BigInt(reopened[1]), BigInt(receipt.before[1]) + 1n);
-  receipt.after = reopened;
-  receipt.blocks = {
+  const blocks = {
     withdrawal: await canonicalTransaction(receipt.payment.withdrawal),
     deposit: await canonicalTransaction(receipt.payment.deposit),
   };
-  receipt.verifiedAt = new Date().toISOString();
-  saveIsolationReceipt(receiptPath, receipt);
+  if (mode === '--send') {
+    receipt.after = reopened;
+    receipt.blocks = blocks;
+    receipt.phase = 'completed';
+    receipt.verifiedAt = new Date().toISOString();
+    saveIsolationReceipt(receiptPath, receipt);
+  } else {
+    assert.deepEqual(reopened, receipt.after);
+    assert.deepEqual(blocks, receipt.blocks);
+  }
   console.log(JSON.stringify({ result: 'PASS', head, before: receipt.before, after: reopened }));
 }
 
@@ -258,7 +321,7 @@ if (mode === '--send') {
           receipt.priorRequestIds = rows.history.map((row) => row.requestId);
         } else {
           const rows = await journal(page);
-          receipt.recipientActiveBefore = rows.active.map((row) => row.requestId).sort();
+          receipt.recipientActiveBefore = sortedActive(rows.active);
         }
       } finally {
         await context.close();
@@ -327,12 +390,21 @@ if (mode === '--send') {
         withdrawal: payment.withdrawal,
         deposit: payment.deposit,
       };
-      receipt.phase = 'completed';
+      receipt.phase = 'legs-finalized';
       saveIsolationReceipt(receiptPath, receipt);
     } finally {
       await context.close();
     }
     await verify();
+    assert.equal(
+      execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
+      head,
+    );
+    assert.equal(
+      execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }),
+      '',
+    );
+    releaseIsolationLease(lockPath, lockOwner, true, lockPin);
   } catch (error) {
     if (receipt.phase !== 'completed') receipt.phase = 'stopped-for-reconciliation';
     receipt.error = error instanceof Error ? error.message : String(error);

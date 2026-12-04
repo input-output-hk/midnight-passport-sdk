@@ -322,6 +322,33 @@ test('stable lease refuses overlap, stale ownership, symlinks and unresolved cle
     rmSync(root, { recursive: true, force: true });
   }
 });
+test('two processes cannot claim the same native payment run concurrently', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'passport-payment-claim-test-'));
+  const path = join(root, 'two-browser-payment-native.lock');
+  const moduleUrl = new URL('../scripts/qualification/native-isolation-files.mjs', import.meta.url);
+  const code =
+    'import { claimIsolationLease } from ' +
+    JSON.stringify(moduleUrl.href) +
+    ';process.stdout.write("ready\\n");process.stdin.once("data",()=>{' +
+    'try{claimIsolationLease(process.argv[1],{runId:process.argv[2],pid:process.pid,project:"payment",root:process.argv[3]});process.exitCode=0}' +
+    'catch(error){process.exitCode=error?.code==="EEXIST"?17:99}process.stdin.destroy()})';
+  const workers = ['first', 'second'].map((runId) =>
+    spawn(process.execPath, ['--input-type=module', '-e', code, path, runId, root], {
+      stdio: ['pipe', 'pipe', 'ignore'],
+    }),
+  );
+  try {
+    await Promise.all(workers.map((worker) => once(worker.stdout, 'data')));
+    const closed = workers.map((worker) => once(worker, 'close'));
+    for (const worker of workers) worker.stdin.end('go');
+    const codes = (await Promise.all(closed)).map(([code]) => code).sort((a, b) => a - b);
+    assert.deepEqual(codes, [0, 17]);
+    assert.ok(['first', 'second'].includes(JSON.parse(readFileSync(path, 'utf8')).runId));
+  } finally {
+    for (const worker of workers) if (worker.exitCode === null) worker.kill('SIGTERM');
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 test('late continuations cannot control Docker or spawn after finalization latches', async () => {
   const { fake, stack, abort } = setup();
   stack.create(fake.images);

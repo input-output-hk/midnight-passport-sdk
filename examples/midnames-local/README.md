@@ -505,7 +505,7 @@ in that sender profile. With both ACC balances readable and positive DUST, run:
 ```sh
 PASSPORT_MIDNAMES_TWO_BROWSER_PAYMENT_NATIVE=1 nix develop -c \
   pnpm --filter passport-dapp run test:two-browser-payment-native \
-  /absolute/private/existing-two-browser-receipt-directory --send
+  /absolute/private/existing-two-browser-receipt-directory --send run-20261204b
 ```
 
 The gate requires a clean committed source tree and an existing two-browser
@@ -513,11 +513,17 @@ registration receipt. It records source commit/tree, both starting balances and
 a conservative click intent before the browser action. It retains the original
 transaction IDs after finality and reopens each
 independent mock-passkey Chrome profile and checks the resulting balances,
-sender journal, and both transactions against the canonical finalized node.
+sender journal, the recipient's unchanged active originals, and both
+transactions against the canonical finalized node. An exclusive private run
+lock prevents another process or a different run ID from sending concurrently.
 It never funds an ACC, a browser wallet, or DUST automatically. If the run
-stops, keep the directory and inspect its original; do not invoke `--send`
-again. Only a completed receipt can use `--verify` for a read-only reopen.
-This local candidate gate does not qualify physical or online providers.
+stops, keep its lock and original; do not invoke `--send` again or choose a new
+run ID to bypass it. A completed receipt releases the run lock and permits
+`--verify run-20261204b` for a read-only reopen without rewriting that receipt.
+Choose a new run ID only for a separately reviewed payment after every earlier
+run is complete. An absent browser journal does not prove that earlier site
+data was never lost. This local candidate gate does not qualify physical or
+online providers.
 
 For a **new** account/name on the same chain, select a new, explicit
 `--claim-journal-id` when starting the demo. The launcher retains the earlier
