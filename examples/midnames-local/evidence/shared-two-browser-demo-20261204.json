@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "pageSourceHead": "e8c329257e1f8d9551f32c7446d61d10192233d7",
+  "walletFundingChanges": "reduced allocation and guarded pre-submit retry in the PR working tree",
+  "profile": "shared-ledger9-candidate-mock-passkey",
+  "networkId": "undeployed",
+  "indexer": "api/v4/graphql",
+  "genesisHash": "0x823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+  "browserAccounts": [
+    {
+      "accountAddress": "2d09ae20bd0949b71708972e1e9a304cf9adbe0697eacad6d50c5ea8d9b750c0",
+      "registeredName": "e2e381a-d531d67b37.night",
+      "fundingRequestId": "cf457d6d-d9de-4b58-8bb1-deb606b0defc",
+      "fundingStatus": "complete",
+      "nightBalance": "10"
+    },
+    {
+      "accountAddress": "4f38882c0d2d6edbadef35d0c3a8fa9252f674a26b0bbafbd360433a7bf5449d",
+      "registeredName": "e2e381b-121ce71b1c.night",
+      "fundingRequestId": "5e2fddaf-91fb-4612-9684-035dff52d89e",
+      "fundingStatus": "complete",
+      "nightBalance": "10"
+    }
+  ],
+  "claimDispatchCounts": [1, 1],
+  "injectedFault": "first claim dispatch response dropped; exact original reconciled without a second dispatch",
+  "fundedBrowserWallet": {
+    "address": "mn_addr_undeployed12qr782nh5aam6khyktaglmgrmx52049u6vwgfnthp5ss52awsmsqqg84rs",
+    "amounts": ["100000000", "100000000000"],
+    "firstAttempt": "pre-submit-refused: shared prover queue full",
+    "confirmedTransfer": "f83c9d7c4132c591eb1a9d14513e5de9be287f3cca8b7ce16ea8b8d82df87041",
+    "confirmedBlock": 201897,
+    "dustRegistration": "fc5960609cd7f07e53775eeb0b142072f7b0ac2010d993e7f09a8b7321ce3a1e",
+    "dustStatus": "canonical success; positive browser wallet balance"
+  },
+  "namedPayment": {
+    "requestId": "1184ce03-3276-42af-b743-9404f15f8551",
+    "source": "4f38882c0d2d6edbadef35d0c3a8fa9252f674a26b0bbafbd360433a7bf5449d",
+    "name": "e2e381a-d531d67b37.night",
+    "target": "2d09ae20bd0949b71708972e1e9a304cf9adbe0697eacad6d50c5ea8d9b750c0",
+    "amount": "1",
+    "status": "unresolved owner attempt before withdrawal ID",
+    "observedSourceBalance": "10",
+    "observedTargetBalance": "10",
+    "newPaymentSent": false,
+    "qualification": "failed; preserve browser original and inspect before a new attempt"
+  },
+  "limitations": [
+    "Synthetic software passkeys in two headless Chrome profiles; physical passkeys and hosted providers were not exercised.",
+    "The two-name registration and two-account funding path passed on one source head. The named NIGHT payment did not pass."
+  ]
+}

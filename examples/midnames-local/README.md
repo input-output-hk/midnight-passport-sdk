@@ -329,6 +329,17 @@ The creation, claim and post-fix readback used separate signed heads. The final
 head rejects an unowned prover listener and reopens the confirmed name, but a
 single-head combined journey and named NIGHT send in that profile remain open.
 
+A later [two-browser shared-chain run](evidence/shared-two-browser-demo-20261204.json)
+created two candidate ACCs with independent mock passkeys, registered two names
+through separate claim lanes, reconciled a deliberately dropped first dispatch
+response without a duplicate claim, and credited 10 NIGHT units to each ACC.
+It also funded one browser wallet and canonically registered its NIGHT output
+for DUST generation. The final named-payment attempt retained an owner-start
+original without a withdrawal ID; both ACC balances remained 10. Preserve that
+browser original. This run qualifies the two-user name and funding path, but
+does not qualify the full named NIGHT send. The private browser profiles and
+operator receipts remain outside the repository.
+
 An existing live profile supplies the standalone registry address and chain
 anchor; its previously registered name is not used as a candidate ACC pin.
 With a funded claim sponsor and prepared registry, `--setup --claim` opens
@@ -586,7 +597,8 @@ wallet:
 
 ```sh
 nix develop -c pnpm --filter passport-dapp exec node \
-  --experimental-import-meta-resolve --import tsx \
+  --experimental-import-meta-resolve --experimental-transform-types \
+  --experimental-loader ../../scripts/passport-source-loader.mjs \
   ../../scripts/midnames-browser-wallet-fund.mjs \
   "$HOME/.local/share/midnight-passport/local-demo" \
   /absolute/path/to/prepared/acc/contract \
@@ -596,12 +608,17 @@ nix develop -c pnpm --filter passport-dapp exec node \
 Replace the example address with the exact displayed synthetic wallet address.
 The command attaches to the existing Ledger 9 node, API v4 indexer and prover,
 checks the candidate registry's chain anchor and holds the shared genesis
-sponsor lease. It sends fixed outputs of `100000000` and `1000000000000` NIGHT
+sponsor lease. It sends fixed outputs of `100000000` and `100000000000` NIGHT
 smallest units to that one wallet, records the finalized transaction bytes and
 identifiers in private files, and waits for canonical success. One recipient
 address has one receipt name; even a completed transfer cannot be sent again by
 rerunning the command. An uncertain transfer retains its original receipt and
 lease for reconciliation. The script never starts or stops the shared stack.
+If proving fails before a transaction is prepared, the private receipt records
+`pre-submit-refused` and releases the sponsor lease. After checking that receipt
+and confirming there are no prepared bytes, rerun the same command with
+`--retry-pre-submit`; it requires the exact same recipient and amounts, retains
+the previous refusal, and still cannot retry a fenced or submitted transfer.
 
 Restart the same Passport demo, reconnect that wallet, choose **Enable DUST
 generation**, and wait for a positive DUST balance before sending by name.

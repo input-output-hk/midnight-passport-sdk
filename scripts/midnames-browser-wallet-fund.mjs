@@ -90,16 +90,30 @@ const receipt = {
   networkId: 'undeployed',
   recipient: plan.recipient,
   amounts: plan.amounts.map(String),
+  ...(plan.prior && {
+    attempts: [
+      ...(plan.prior.attempts ?? []),
+      { status: plan.prior.status, error: plan.prior.error },
+    ],
+  }),
 };
 /** @type {Awaited<ReturnType<typeof walletModule.createWallet>> | undefined} */
 let wallet;
 let leased = false;
 let fenced = false;
 let complete = false;
+let intentSaved = false;
 try {
   sharedSponsorLease('begin', plan.registry);
   leased = true;
+  if (plan.prior)
+    assert.deepEqual(
+      browserWalletFundingPlan(stateDir, reference, browserAddress, mode).prior,
+      plan.prior,
+      'Original receipt changed while acquiring the sponsor lease.',
+    );
   saveIsolationReceipt(plan.receiptPath, receipt);
+  intentSaved = true;
   wallet = await walletModule.createWallet('0'.repeat(63) + '1');
   await walletModule.syncWallet(wallet, 'shared local genesis for synthetic browser wallet');
   const providers = await walletModule.createProviders(wallet);
@@ -207,7 +221,7 @@ try {
   }
   if (!complete) throw new Error('Original browser-wallet funding is not canonically final.');
 } catch (error) {
-  if (leased && !fenced) {
+  if (leased && intentSaved && !fenced) {
     receipt.status = 'pre-submit-refused';
     receipt.error = error instanceof Error ? error.message : String(error);
     saveIsolationReceipt(plan.receiptPath, receipt);
