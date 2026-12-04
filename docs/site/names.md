@@ -491,10 +491,12 @@ demo remains on `standalone-0.35`.
 worker for `create_domain`. It serves only hash-pinned public circuit artifacts
 and a verified, cached public parameter file; the worker receives the private
 proof preimage from the page without posting it to the loopback prover. This
-source change has a bundle and public-artifact smoke check, but no exact-head
-browser claim or indexed native claim receipt yet. Earlier browser and chain
-receipts below used the loopback proof relay and cannot establish this newer
-on-device boundary. Online owner proving remains unqualified.
+source change has a [two-browser paid claim and node-finalized binding receipt](../../examples/midnames-local/evidence/shared-ledger9-browser-local-owner-proof-20261204.json)
+at signed `63c2615e`. A separate unsent browser proof probe at signed `40cdd9fd`
+observed only public artifact GETs and no private proof POST; the paid run did
+not retain an HTTP trace. Earlier browser and chain receipts below used the
+loopback proof relay and cannot establish this newer on-device boundary.
+Physical passkeys and online owner proving remain unqualified.
 
 A subsequent [isolated headless Chromium check](../../examples/midnames-local/evidence/compact0361-browser-owner-proof-20261123.json) used the pinned 0.36.1 browser
 client and a virtual PRF credential to prove a reviewed, **unsent** claim from

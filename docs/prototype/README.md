@@ -28,6 +28,10 @@ The opt-in Midnames source profile requires its two configured indexers to
 select the same node-finalized block before comparing a named ACC target; a
 lagging reader is unavailable, not a second vote for an older destination.
 Its configured known mapping pin and requested name share one block per lookup.
+The [local two-browser claim receipt](../../examples/midnames-local/evidence/shared-ledger9-browser-local-owner-proof-20261204.json)
+records paid registration with mock passkeys and browser-local owner proof on
+the shared Ledger 9 chain; physical providers and online names need separate
+qualification.
 
 For the current `acc-s3r1.1` setup, funding flow, audit status and operator handover, see the
 [engineering handover](../site/handover.md). The run evidence below is historical and names the

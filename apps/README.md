@@ -1079,6 +1079,10 @@ host; the naming PRF witness and serialized proof preimage stay in the browser.
 The host caches the public parameters after their first verified download.
 This changes the name-claim proof boundary only: ACC deployment and funding
 continue to use their configured prover and wallet processes.
+The [source-bound shared-chain receipt](../examples/midnames-local/evidence/shared-ledger9-browser-local-owner-proof-20261204.json)
+records two paid names registered to separate mock-passkey ACCs, followed by
+read-only original recovery and a node-finalized owner/target check. It does
+not qualify physical passkeys or online proving.
 On a macOS host where `tsx`/`esbuild` or Vite's native Rolldown loader stalls
 before the service or page listens, set `PASSPORT_NODE_SOURCE_LOADER=1` and
 `PASSPORT_VITE_WASI=1` for the local demo. The first flag runs the pinned Node
@@ -1096,7 +1100,7 @@ recorded container and the shared stack's volumes stay untouched.
 For two overlapping local registrations, the source preview accepts
 `--claim-lanes 2` after provisioning two separate candidate claim sponsors.
 The localhost router binds each account to one funded wallet, private journal
-and owner-proof host. Its HttpOnly browser cookie is required for subsequent
+and public owner-bundle host. Its HttpOnly browser cookie is required for subsequent
 claim and recovery requests; losing it does not select a new wallet. A lost
 first-quote response can release its lane after every quote expires, only if
 the private sponsor journal proves no preparation or dispatch began. A prepared

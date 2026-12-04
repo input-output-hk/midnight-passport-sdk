@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "scope": "shared-ledger9-browser-local-owner-proof-two-sponsor-native-overlap",
+  "testedSource": "63c2615ed4ad5a01638774aaab6645fb2d4b9819",
+  "networkId": "undeployed",
+  "genesisHash": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+  "registryAddress": "90e8734cc3ddc8aaf649b969ecfb61828f75d580725670a0718ed19a8f4a8fe0",
+  "indexerApi": "v4",
+  "browserProfile": "two fresh isolated headless Chrome profiles with mock PRF passkeys",
+  "selectedFinalizedBlock": {
+    "height": 208126,
+    "hash": "57feaf80afd9fc2e84c20e54a6847195b17660354c13f473e3b939a96f968f40"
+  },
+  "privateNativeReceiptSha256": "cc3508813016db90a441d1c5d5e49383194ef98b821881fe32b181e813d4924e",
+  "privateFinalityReceiptSha256": "830722688b6e3d2e8ce7885dada467082febe47a6f6a75ead23155c36cec980e",
+  "observations": [
+    "Two distinct ACCs activated on the attached shared chain with the complete candidate verifier roster.",
+    "Both browsers reviewed separate quotes; browser 2 waited for the registry turn while browser 1 prepared and registered its name.",
+    "Each browser prepared and dispatched exactly one paid original through its separate sponsor lane.",
+    "The same browser profiles reopened both completed originals and made no new dispatch.",
+    "A separate read-only node-finalized block check matched each name owner, target ACC, supported account and configured recovery result."
+  ],
+  "claims": [
+    {
+      "name": "e2e381a-aab35e34f9.night",
+      "accountAddress": "06ce30dfdbf69d9001f53493470171da8398a968b471c33533a9157ffa1ac781",
+      "transactionSha256": "3aa15e3171966f516897348bc7fa7536d33d0ab6c6998c0693983ee3fe4496ea",
+      "browserDispatchCount": 1,
+      "finalizedSuccess": true,
+      "ownerAndTargetMatched": true
+    },
+    {
+      "name": "e2e381b-87ad8bd395.night",
+      "accountAddress": "7dd9298cec4732c959c276f9549c51085468e1bc9b4056a99fc44ef31b825882",
+      "transactionSha256": "58d8d47e567391b865e038a4bc37c9ad0954d2e067b11874bb6cedf5f6ca15b6",
+      "browserDispatchCount": 1,
+      "finalizedSuccess": true,
+      "ownerAndTargetMatched": true
+    }
+  ],
+  "limits": [
+    "This qualifies the local two-sponsor router and browser worker source, not independent writers outside it.",
+    "The successful run did not retain an HTTP trace of public proof parameter requests; a separate unsent browser proof probe checked that network boundary at earlier signed source 40cdd9fd.",
+    "Mock credentials do not qualify physical passkey providers, online Midnames providers or a published release.",
+    "This run did not exercise a dropped native submission response or named NIGHT transfer."
+  ]
+}

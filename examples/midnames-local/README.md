@@ -489,6 +489,14 @@ records two indexed-success claims, one dispatch per browser, read-only status
 after reopening both profiles, and release of both turns against exact archived
 finality. It qualifies this local router and mock-passkey profile only. Other
 hosts and online deployments need a coordinator shared by all writers. The
+[current browser-local proof run](evidence/shared-ledger9-browser-local-owner-proof-20261204.json)
+again activated two separate ACCs and registered two paid names through the
+two-lane demo after removing the private owner-proof route. Reopening both
+profiles sent nothing, and a separate read-only node-finalized check matched
+both owner commitments and ACC targets. Its successful browser run did not
+retain an HTTP trace; the earlier unsent browser proof probe checked public
+artifact GETs and absence of a private proof POST. Physical credentials and
+online providers remain outside this local result. The
 [earlier native receipt](evidence/registry-turn-two-browser-native-20261203.json)
 remains retained with its original source pin.
 The [shared-chain named-payment receipt](evidence/shared-ledger9-two-browser-named-night-20261204.json)
@@ -1935,8 +1943,10 @@ The JSON contains `networkId` (`undeployed`), `registryAddress`,
 32-byte hex for the two addresses and two public keys. Bind the registry and
 future payment address to the issued quote; `walletKeys` are the owner wallet's
 public keys.
-Keep the owner relay and its proof server at `127.0.0.1:16320` under the account
-owner's control. The command checks the prepared hashes before serving.
+The owner host serves the browser bundle and pinned public proof artifacts;
+its browser worker proves `create_domain` locally. Keep the ACC and sponsor
+prover at `127.0.0.1:16320` under the local stack owner's control. The command
+checks the prepared hashes before serving.
 
 Copy the printed `PASSPORT_MIDNAMES_OWNER_PORT` to the demo environment and
 set `PASSPORT_MIDNAMES_SPONSOR_PORT` to the separate sponsor server's port.
@@ -1986,8 +1996,11 @@ sponsor's DUST address. A separate owner process launches a browser page on
 witness and constructs the call. Current source proves `create_domain` in a
 browser worker and checks the public circuit artifact hashes. Earlier linked
 native receipts used the loopback owner-proof relay; they do not qualify the
-new worker path. The current source still needs exact-head browser and native
-claim qualification before this privacy boundary is accepted.
+new worker path. The [shared-chain two-browser paid claim](evidence/shared-ledger9-browser-local-owner-proof-20261204.json)
+qualifies local browser preparation, dispatch and finalized binding at signed
+source `63c2615e`; its separate unsent browser proof probe observed only public
+artifact GETs and no private proof POST at signed `40cdd9fd`. Neither run
+qualifies a physical passkey or online owner proving.
 The private `worker.json` records the original NIGHT split and DUST registration
 transaction identifiers as `dustSetup`. If the sponsor's DUST inputs do not
 appear within three minutes, the failure reports its last sync state and input
