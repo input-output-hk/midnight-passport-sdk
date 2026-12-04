@@ -552,6 +552,28 @@ smallest NIGHT units with no observed mutation request. The accounts and names
 were retained from earlier registration. The provider cause, online behavior and physical
 passkeys remain outside this run.
 
+To repeat the two **Passport UI** deposits on an existing, completed two-browser
+name run, keep the same private directory and both saved Chrome profiles. The
+shared demo must have a funded, strictly synchronized NIGHT funding wallet.
+Run the opt-in gate with a fresh run ID and no other user of these profiles:
+
+```sh
+PASSPORT_MIDNAMES_TWO_BROWSER_FUNDING_NATIVE=1 nix develop -c \
+  pnpm --filter passport-dapp run test:two-browser-funding-native \
+  /absolute/private/existing-two-browser-receipt-directory --fund run-20261204c
+```
+
+The runner records each click before dispatch, captures one durable original
+request ID per browser, waits for its complete status and strict inventory
+recovery before moving to the second browser, and checks preparation and deposit
+transactions against the node-finalized API v4 chain. It checks the same funding
+service PID throughout. An interrupted or uncertain run retains its private
+receipt and lock: reconcile those exact originals before another funding run;
+never pick a new ID to bypass the lock. A completed run can be rechecked without
+another funding click by replacing `--fund` with `--verify` and keeping its run ID.
+The test uses mock passkeys and real local services. It does not fund the
+browser's separate sender wallet or qualify an online or physical provider.
+
 For a repeatable post-funding payment gate, first finish the two-browser name
 runner above and fund both ACCs through their separate browser profiles. Fund
 the sender's built-in wallet with the guarded local helper below while the
