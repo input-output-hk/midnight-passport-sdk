@@ -65,6 +65,14 @@ origins alone do not prove separate backend operators or cryptographic state
 inclusion. There is still no known Passport ACC contract target in this
 registry snapshot and no online name-to-ACC admission.
 
+A later source-preview online admission checker requires each configured
+indexer's **registry and deployed ACC state bytes** to match the separately
+configured node at one finalized block before it accepts an independently
+supplied known contract-call name mapping. It records both state hashes and
+refuses unpinned reads or a missing ACC check. This hardens the checker, but
+there is no positive online Passport ACC mapping or live checker receipt yet;
+the operator, ownership, and cryptographic inclusion limits still apply.
+
 A later [independent local indexer read](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/independent-indexer-local-provenance-20261122.json)
 at signed `aa0d436d` used a second self-hosted Indexer API v4 instance with
 separate storage and credentials. Both indexers returned identical serialized

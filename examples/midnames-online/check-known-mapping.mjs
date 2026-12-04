@@ -1,5 +1,6 @@
 // Read-only online admission check. The operator supplies an independently
 // observed name/ACC pair; this script does not make that observation independent.
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolvePassportName } from '../../packages/account/src/names.ts';
@@ -11,6 +12,7 @@ import { createMidnamesNameService } from '../../apps/passport-dapp/src/midnames
 import { waitForFinalizedIndexerBlock } from '../midnames-local/finalized-indexer.mjs';
 
 const address = /^[a-f0-9]{64}$/;
+const MAX_STATE_BYTES = 2 * 1024 * 1024;
 const name = /^(?:[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?\.)+night$/;
 const chainName = Object.freeze({
   preview: 'Midnight Preview',
@@ -110,6 +112,37 @@ export function nodeProjectId(profile, env = process.env) {
   return projectId;
 }
 
+/** Refuse an indexer state that differs from the node at the selected block. */
+function nodeCheckedProvider(provider, block, profile, rpc) {
+  const hashes = new Map();
+  const permitted = new Set([profile.registryAddress, profile.knownAcc]);
+  return {
+    hash: (contract) => hashes.get(contract),
+    source: {
+      ...provider,
+      async queryContractState(contract, offset) {
+        if (
+          !permitted.has(contract) ||
+          offset?.type !== 'blockHash' ||
+          offset.blockHash !== block.hash
+        )
+          throw new Error('The online reader requested an unpinned contract state.');
+        const observed = await provider.queryContractState(contract, offset);
+        if (!observed) return undefined;
+        const bytes = observed.contractState?.serialize();
+        if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_STATE_BYTES)
+          throw new Error('The online reader returned an invalid contract state.');
+        const hex = Buffer.from(bytes).toString('hex');
+        const canonical = await rpc('midnight_contractState', [contract, `0x${block.hash}`]);
+        if (canonical !== hex)
+          throw new Error('The online indexer state differs from the finalized node.');
+        hashes.set(contract, createHash('sha256').update(bytes).digest('hex'));
+        return observed;
+      },
+    },
+  };
+}
+
 /**
  * Require one canonical finalized node block and two indexers at exactly that
  * block before decoding the known name and deployed ACC on each path.
@@ -130,8 +163,13 @@ export async function checkKnownMapping(profile, { rpc, primary, witness, readAt
   const blockHash = finalized.slice(2);
   const firstBlock = await waitForFinalizedIndexerBlock(primary, blockHash, height);
   const secondBlock = await waitForFinalizedIndexerBlock(witness, blockHash, height);
-  const first = await readAt(primary, firstBlock, profile);
-  const second = await readAt(witness, secondBlock, profile);
+  const firstSource = nodeCheckedProvider(primary, firstBlock, profile, rpc);
+  const secondSource = nodeCheckedProvider(witness, secondBlock, profile, rpc);
+  const first = await readAt(firstSource.source, firstBlock, profile);
+  const second = await readAt(secondSource.source, secondBlock, profile);
+  for (const contract of [profile.registryAddress, profile.knownAcc])
+    if (!firstSource.hash(contract) || firstSource.hash(contract) !== secondSource.hash(contract))
+      throw new Error('Both online readers must match the node registry and ACC states.');
   if (first !== profile.knownAcc || second !== profile.knownAcc)
     throw new Error('The known name does not resolve to the pinned ACC on both readers.');
   if ((await rpc('chain_getBlockHash', [height])) !== finalized)
@@ -146,16 +184,20 @@ export async function checkKnownMapping(profile, { rpc, primary, witness, readAt
     accountAddress: profile.knownAcc,
     operatorObservationDate: profile.observationDate,
     finalizedBlock: { hash: blockHash, height },
+    nodeStateSha256: {
+      registry: firstSource.hash(profile.registryAddress),
+      acc: firstSource.hash(profile.knownAcc),
+    },
     indexerOrigins: [profile.primary.origin, profile.witness.origin],
     limits: [
-      'Distinct origins do not prove independent backend owners or authenticated contract state.',
+      'Matching node bytes do not prove independent backend owners or cryptographic state inclusion.',
       'This one read does not qualify ongoing online resolution, claims, deposits or NIGHT sends.',
     ],
   });
 }
 
-async function nodeRpc(profile, projectId, method, params) {
-  const response = await fetch(profile.nodeRpcUrl, {
+export async function nodeRpc(profile, projectId, method, params, fetcher = fetch) {
+  const response = await fetcher(profile.nodeRpcUrl, {
     method: 'POST',
     redirect: 'error',
     headers: {
@@ -165,8 +207,25 @@ async function nodeRpc(profile, projectId, method, params) {
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
     signal: AbortSignal.timeout(8_000),
   });
-  if (!response.ok) throw new Error('Node RPC read failed.');
-  const payload = await response.json();
+  if (!response.ok || !response.body) throw new Error('Node RPC read failed.');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let bytes = 0;
+  let text = '';
+  try {
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      bytes += next.value.byteLength;
+      if (bytes > MAX_STATE_BYTES * 2 + 1024) throw new Error('Node RPC response is too large.');
+      text += decoder.decode(next.value, { stream: true });
+    }
+    text += decoder.decode();
+  } finally {
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  const payload = JSON.parse(text);
   if (payload?.error || !Object.hasOwn(payload ?? {}, 'result'))
     throw new Error('Node RPC refused the read.');
   return payload.result;
@@ -193,9 +252,17 @@ async function readKnownAt(provider, block, profile) {
     },
     reads,
   );
-  return (
-    await resolvePassportName(service, { name: profile.knownName, networkId: profile.networkId })
-  )?.accountAddress;
+  const resolved = await resolvePassportName(service, {
+    name: profile.knownName,
+    networkId: profile.networkId,
+    operation: 'contract-call',
+  });
+  if (
+    resolved &&
+    (resolved.addressClass !== 'contract' || resolved.resolvedOperation !== 'contract-call')
+  )
+    throw new Error('The known name did not resolve for an ACC contract call.');
+  return resolved?.accountAddress;
 }
 
 async function main() {

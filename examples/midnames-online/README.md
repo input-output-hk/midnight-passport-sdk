@@ -176,15 +176,20 @@ nix develop -c pnpm --filter passport-dapp exec node --import tsx \
 ```
 
 The script verifies the node's chain ID and finalized block, waits for both
-indexers to expose that exact block hash and height, and decodes the registry
-and activated ACC at that block through each reader. It refuses a missing,
-moved or unsupported contract target, a wrong chain, lagging or disagreeing
-indexer, and a block no longer canonical on the node. The receipt is created
-once with private file permissions and contains public pins, origins and
-limits, never the project ID. The witness URL must use a separate backend:
+indexers to expose that exact block hash and height, and compares each reader's
+serialized registry **and activated ACC** state with the node's
+`midnight_contractState` bytes at that block before admitting the known mapping.
+It refuses a missing, moved or unsupported contract target, a wrong chain,
+lagging or disagreeing indexer, mismatched contract bytes, and a block no
+longer canonical on the node. The receipt records the two verified state
+hashes; it is created once with private file permissions and contains public
+pins, origins and limits, never the project ID. The witness URL must use a
+separate backend:
 two origins that proxy the same provider are not independent.
 
-This checks one operator-supplied known mapping. It cannot prove that the
-mapping was independently observed, that the readers are separately operated,
-or that future online lookups remain fresh. Keep the browser online profile
-disabled until those provider and ownership gates are evidenced separately.
+This checks one operator-supplied known mapping against a configured node.
+Matching bytes are not a cryptographic state-inclusion proof. The check cannot
+prove that the mapping was independently observed, that the readers are
+separately operated, or that future online lookups remain fresh. Keep the
+browser online profile disabled until those provider and ownership gates are
+evidenced separately.
