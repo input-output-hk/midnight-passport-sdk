@@ -1226,6 +1226,17 @@ through the browser UI, and sampled recovery does not prove the provider cause.
 This remains a local mock-passkey result, not an online or physical-provider
 qualification.
 
+The [next exact-head local receipt](../../examples/midnames-local/evidence/shared-ledger9-two-browser-ui-funding-named-night-20261204.json)
+shows one funding UI click in **each** retained mock-passkey Chrome profile,
+using the same running sponsor. Both original credits and all four funding
+transactions finalized; the ACC balances moved 17/23 → 27/33 smallest NIGHT
+units. After strict inventory recovered, one reviewed named NIGHT payment
+finalized both legs.
+Node-checked same-block states and read-only browser reopening agreed on 26/34
+smallest NIGHT units with no observed mutation request. This closes the
+two-browser UI coverage gap for the local synthetic profile, while the provider cause and online and
+physical-provider policies remain open.
+
 An [isolated virtual-PRF browser receipt](../../examples/midnames-local/evidence/candidate-virtual-prf-funded-named-night-20261124.json)
 at signed `1a54b95a` adds one continuous fresh-account-to-payment run on the
 retained Ledger 9 chain. A JubJub-first candidate ACC received 10 NIGHT by one

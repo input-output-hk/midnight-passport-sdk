@@ -539,6 +539,19 @@ reopen agreed on balances 17/23. The first funding action was a direct service
 request, not a Chrome 1 UI click. Recovery times are first observed samples;
 the provider cause, online behavior and physical-passkey behavior remain open.
 
+A [fresh exact-head two-browser UI funding and named-payment receipt](evidence/shared-ledger9-two-browser-ui-funding-named-night-20261204.json)
+closes that local UI coverage gap at signed `c2ee4e24`. Both retained Chrome
+profiles independently clicked Fund once: their ACC balances moved 17/23 to
+27/33 smallest NIGHT units while the same funding service stayed running.
+Each original completed, both preparation and deposit transactions finalized,
+and strict inventory
+recovered after temporary unavailability. Chrome 1 then reviewed one 1-unit
+NIGHT send to Chrome 2's `.night` name. Both payment legs finalized; a
+node-checked same-block ACC read and read-only browser reopen agreed on 26/34
+smallest NIGHT units with no observed mutation request. The accounts and names
+were retained from earlier registration. The provider cause, online behavior and physical
+passkeys remain outside this run.
+
 For a repeatable post-funding payment gate, first finish the two-browser name
 runner above and fund both ACCs through their separate browser profiles. Fund
 the sender's built-in wallet with the guarded local helper below while the

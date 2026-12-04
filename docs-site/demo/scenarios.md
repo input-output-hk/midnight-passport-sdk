@@ -63,4 +63,14 @@ one finalized block, and read-only browser reopen displayed 17/23 smallest
 NIGHT units. The measured recovery times are first observed samples, not a
 provider root-cause diagnosis or an online or physical-passkey qualification.
 
+A [further exact-head local run](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-two-browser-ui-funding-named-night-20261204.json)
+used one funding UI click from each retained mock-passkey Chrome profile on
+the same running sponsor. Their ACC balances moved 17/23 to 27/33 smallest
+NIGHT units; all four funding transactions finalized and inventory recovered
+without a restart.
+One reviewed named NIGHT payment finalized both legs. A node-checked same-block
+read and read-only browser reopen agreed on 26/34 smallest NIGHT units, with no
+observed mutation request. The provider cause and online or physical-provider behavior remain
+open.
+
 Some scenarios require real provider capability, complete rosters, sufficient funding, and a compatible localnet. A synthetic browser test or source check does not establish all of these. [Testing and qualification](/operations/quality) identifies the evidence tier and remaining limits.

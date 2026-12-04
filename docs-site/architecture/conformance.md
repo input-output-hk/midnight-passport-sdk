@@ -203,6 +203,16 @@ NIGHT units. Inventory recovered after temporary unavailability, but this
 does not prove the provider cause or expand P2/P8 to public `passport.night`,
 independent online writers, physical passkeys, or a released binding.
 
+A [later local two-browser UI run](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-two-browser-ui-funding-named-night-20261204.json)
+at signed source `c2ee4e24` funded both retained mock-passkey ACCs through
+their separate Chrome UIs on the same running sponsor. All four funding
+transactions finalized and strict inventory recovered after each credit.
+One reviewed named NIGHT send finalized both legs, and node-checked ACC state
+and read-only browser reopening agreed on 26/34 smallest NIGHT units. This
+closes the local two-browser UI coverage gap; it does not establish a provider root cause,
+online `passport.night` or P2/P8 behavior, physical passkeys, or a released
+binding.
+
 The later [isolated 0.36.1 routing-refusal evidence](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/compact0361-native-routing-refusals-20261123.json)
 tests MIP-0007's address-class distinction for this local subset. A name with
 the bytes of a supported ACC but an `UnshieldedAddr` target was refused before

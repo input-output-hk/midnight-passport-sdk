@@ -65,6 +65,14 @@ profiles agreed on balances 17/23. Inventory recovered after temporary
 unavailability, but this does not prove the provider's underlying cause or
 qualify physical passkeys, online naming, or a released SDK.
 
+The [later exact-head two-browser UI receipt](../../examples/midnames-local/evidence/shared-ledger9-two-browser-ui-funding-named-night-20261204.json)
+adds one funding click from each retained mock-passkey Chrome profile on the
+same running sponsor, followed by one reviewed named NIGHT send. Both credits
+and payment legs finalized; node-checked ACC states and read-only reopening
+agreed on 26/34 smallest NIGHT units. Inventory recovered without a service
+restart. This is local synthetic coverage only; provider cause, physical credentials, online routing,
+and released package behavior remain unqualified.
+
 The [standalone recipe](https://github.com/input-output-hk/midnight-passport-sdk/tree/passport-acc-prototype/examples/midnames-local)
 covers the source-only NIGHT route. Shielded ACC-to-ACC sending remains outside
 this qualification.
