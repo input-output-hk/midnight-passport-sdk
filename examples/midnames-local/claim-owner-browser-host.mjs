@@ -39,15 +39,36 @@ function verifiedParams(bytes) {
 async function loadParams(path) {
   if (path && existsSync(path)) {
     const stat = lstatSync(path);
-    assert.ok(stat.isFile() && !stat.isSymbolicLink() && stat.nlink === 1);
+    assert.ok(
+      stat.isFile() &&
+        !stat.isSymbolicLink() &&
+        stat.nlink === 1 &&
+        stat.size === ownerParams.bytes,
+    );
     return verifiedParams(readFileSync(path));
   }
   const answer = await fetch(ownerParams.source, {
     redirect: 'error',
     signal: AbortSignal.timeout(60_000),
   });
-  assert.equal(answer.status, 200, 'Public owner proof parameters are unavailable.');
-  const bytes = verifiedParams(Buffer.from(await answer.arrayBuffer()));
+  if (answer.status !== 200 || !answer.body) {
+    await answer.body?.cancel();
+    throw new Error('Public owner proof parameters are unavailable.');
+  }
+  const declared = answer.headers.get('content-length');
+  if (declared !== null && Number(declared) !== ownerParams.bytes) {
+    await answer.body.cancel();
+    throw new Error('Public proof parameter size changed.');
+  }
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of answer.body) {
+    length += chunk.byteLength;
+    assert.ok(length <= ownerParams.bytes, 'Public proof parameters exceeded their pin.');
+    chunks.push(chunk);
+  }
+  assert.equal(length, ownerParams.bytes, 'Public proof parameters were truncated.');
+  const bytes = verifiedParams(Buffer.concat(chunks, length));
   if (path) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     const temporary = `${path}.${randomBytes(8).toString('hex')}.tmp`;
