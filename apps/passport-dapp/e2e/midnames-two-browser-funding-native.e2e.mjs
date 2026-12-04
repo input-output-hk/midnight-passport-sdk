@@ -349,6 +349,29 @@ if (mode === '--fund') {
   for (const file of readdirSync(output)) {
     if (!/^two-browser-funding-[a-z0-9-]+\.json$/.test(file)) continue;
     const previous = JSON.parse(readFileSync(join(output, file), 'utf8'));
+    if (previous.phase === 'reconciled-pre-click') {
+      const failedBytes = readFileSync(join(output, `${file}.failed`));
+      const failed = JSON.parse(failedBytes);
+      assert.equal(failed.phase, 'stopped-for-reconciliation');
+      assert.equal(previous.reconciliation?.kind, 'no-funding-click');
+      assert.equal(previous.reconciliation?.lockReleased, true);
+      assert.equal(
+        previous.reconciliation?.failedReceiptSha256,
+        createHash('sha256').update(failedBytes).digest('hex'),
+      );
+      assert.equal(previous.runId, failed.runId);
+      assert.equal(previous.sourceHead, failed.sourceHead);
+      for (const recorded of [failed, previous]) {
+        assert.ok(Array.isArray(recorded.lanes) && recorded.lanes.length <= 2);
+        for (const lane of recorded.lanes) {
+          assert.equal(lane.fundClicks, 0);
+          assert.deepEqual(lane.requests, []);
+          assert.equal(lane.result, undefined);
+          assert.equal(lane.after, undefined);
+        }
+      }
+      continue;
+    }
     assert.equal(previous.phase, 'complete', 'An earlier funding original needs reconciliation.');
   }
   assert.equal(existsSync(lockPath), false, 'Another funding run owns the private profiles.');

@@ -571,6 +571,11 @@ service PID throughout. An interrupted or uncertain run retains its private
 receipt and lock: reconcile those exact originals before another funding run;
 never pick a new ID to bypass the lock. A completed run can be rechecked without
 another funding click by replacing `--fund` with `--verify` and keeping its run ID.
+If the page stops **before every funding click**, retain the failed receipt,
+confirm zero captured POSTs and unchanged ACC balances, and release only its
+exact owned lock through a recorded reconciliation. A later run accepts that
+explicit `reconciled-pre-click` receipt only with its preserved failed bytes and
+zero-click evidence. A clicked or uncertain original never takes this path.
 The test uses mock passkeys and real local services. It does not fund the
 browser's separate sender wallet or qualify an online or physical provider.
 
