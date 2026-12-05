@@ -94,6 +94,21 @@ export async function createDevWallet(
         throw walletBackgroundError(error, 'deposit');
       }
     },
+    async releaseUnfencedDeposit(original, reviewId) {
+      try {
+        const result = await client.request('releaseUnfencedNightDeposit', { original, reviewId });
+        if (
+          !result ||
+          typeof result !== 'object' ||
+          !('released' in result) ||
+          typeof result.released !== 'boolean'
+        )
+          throw new Error('Invalid NIGHT deposit release reply.');
+        return result.released;
+      } catch (error) {
+        throw walletBackgroundError(error, 'deposit-release');
+      }
+    },
     async balanceWithdrawalFee(request) {
       try {
         const result = await client.request('balanceNightWithdrawalFee', request);
@@ -210,7 +225,12 @@ function checkedNightLegReply(value: unknown) {
 /** Preserve the connector error contract without exposing worker/provider exception text. */
 export function walletBackgroundError(
   error: unknown,
-  operation: 'read' | 'deposit' | 'registration-prepare' | 'registration-submit' = 'read',
+  operation:
+    | 'read'
+    | 'deposit'
+    | 'deposit-release'
+    | 'registration-prepare'
+    | 'registration-submit' = 'read',
 ) {
   const disconnected =
     error instanceof BackgroundError && ['Closed', 'Unavailable'].includes(error.code);
@@ -218,13 +238,15 @@ export function walletBackgroundError(
     disconnected ? 'Disconnected' : 'InternalError',
     operation === 'deposit'
       ? 'The NIGHT deposit outcome is unknown. Reconcile the fenced original before another payment.'
-      : operation === 'registration-prepare'
-        ? 'DUST registration was not submitted. The wallet may need more NIGHT to generate its registration fee, or more time to sync.'
-        : operation === 'registration-submit'
-          ? 'The DUST registration outcome is unknown. Reconcile its saved original ID before another attempt.'
-          : disconnected
-            ? 'The wallet worker disconnected. Reconnect the built-in wallet.'
-            : 'The wallet background read failed. Refresh to retry.',
+      : operation === 'deposit-release'
+        ? 'The unused NIGHT deposit reservation could not be released. Reopen the account and wallet session, then reconcile saved original IDs before preparing again.'
+        : operation === 'registration-prepare'
+          ? 'DUST registration was not submitted. The wallet may need more NIGHT to generate its registration fee, or more time to sync.'
+          : operation === 'registration-submit'
+            ? 'The DUST registration outcome is unknown. Reconcile its saved original ID before another attempt.'
+            : disconnected
+              ? 'The wallet worker disconnected. Reconnect the built-in wallet.'
+              : 'The wallet background read failed. Refresh to retry.',
   );
 }
 

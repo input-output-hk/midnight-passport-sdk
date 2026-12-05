@@ -21,3 +21,7 @@ nix shell --inputs-from . nixpkgs#python3 -c python3 scripts/docs/check-rendered
 ```
 
 The browser example is maintained in `docs/examples/browser-first-integration.ts` and compiled by `nix develop -c pnpm test:docs`. Diagrams use Mermaid and have nearby prose explanations. The site uses VitePress built-in local search, contextual sidebars, page outline, and previous/next navigation. The approach was inspected against [Midnight DID's Apache-2.0 documentation site](https://github.com/midnightntwrk/midnight-did/tree/main/docs-site); the Passport theme and content are written for this repository.
+
+Documentation pull requests run the Pages-path build and rendered-link check
+without deployment. Pages deployment runs only from `passport-acc-prototype`;
+manual dispatch on another branch builds for inspection without publishing it.

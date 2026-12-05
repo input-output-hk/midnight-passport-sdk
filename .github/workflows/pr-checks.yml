@@ -158,6 +158,11 @@ jobs:
           cp packages/contract/generated/acc-s3r1.1/index.js "$asset_dir/contract/index.js"
           PASSPORT_NIGHT_PAGE_CANDIDATE=1 PASSPORT_ARTEFACT_DIR="$asset_dir" \
             pnpm --filter passport-dapp test:midnames-night-page
+      - name: Stable named NIGHT page and journal race
+        if: matrix.arm == 'p256' && matrix.group == 'presentation'
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
+        run: pnpm --filter passport-dapp test:midnames-night-page
       - name: Browser worker and IndexedDB contracts
         if: matrix.arm == 'p256' && matrix.group == 'presentation'
         env:

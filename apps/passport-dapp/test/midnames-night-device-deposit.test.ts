@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ContractCall } from '@midnightntwrk/ledger-v9';
-import { WalletFacade } from '@midnightntwrk/wallet-sdk-facade';
+import type { WalletFacade } from '@midnightntwrk/wallet-sdk-facade';
 import { IDBFactory } from 'fake-indexeddb';
 import { openBrowserNightSendJournal } from '../src/midnames/night-send-journal.js';
 import { NIGHT_SEND_OPERATIONS } from '../src/midnames/night-send.js';
@@ -55,6 +55,10 @@ test('the worker input parser owns the proof bytes and rejects a changed output'
   assert.throws(() => checkedDeviceNightDepositRequest({ ...request, target: 'wrong' }), /Invalid/);
   assert.throws(
     () => checkedDeviceNightDepositRequest({ ...request, output: { ...output, value: 0n } }),
+    /Invalid/,
+  );
+  assert.throws(
+    () => checkedDeviceNightDepositRequest({ ...request, repairReviewId: 'stale' }),
     /Invalid/,
   );
   assert.deepEqual(checkedDeviceNightLeg(original), original);
@@ -123,7 +127,7 @@ test('the signer retains only one checked original and dispatches it once', asyn
   const steps: string[] = [];
   let durable = false;
   const finalized = { serialize: () => Uint8Array.of(7) };
-  const facade = Object.assign(Object.create(WalletFacade.prototype) as WalletFacade, {
+  const facade = Object.assign(Object.create(null) as WalletFacade, {
     adoptTransaction: () => (steps.push('adopt'), {}),
     validateTransaction: async () => {
       steps.push('validate');
@@ -169,7 +173,7 @@ test('concurrent worker requests cannot both cross an asynchronous journal fence
     releaseFence = resolve;
   });
   let dispatches = 0;
-  const facade = Object.assign(Object.create(WalletFacade.prototype) as WalletFacade, {
+  const facade = Object.assign(Object.create(null) as WalletFacade, {
     adoptTransaction: () => ({}),
     validateTransaction: async () => {},
     balanceUnboundTransaction: async () => ({}),
@@ -195,9 +199,11 @@ test('concurrent worker requests cannot both cross an asynchronous journal fence
     () => transaction,
     (owner) => String(owner),
   );
-  await deposit.prepare(request);
+  const reviewId = '12345678-1234-1234-1234-123456789abc';
+  await deposit.prepare({ ...request, repairReviewId: reviewId });
   const first = deposit.submit(original);
   await assert.rejects(() => deposit.submit(original), /fenced original/);
+  await assert.rejects(() => deposit.releaseUnfenced(original, reviewId), /unattempted/);
   releaseFence(true);
   assert.equal(await first, identifier);
   assert.equal(dispatches, 1);
@@ -205,7 +211,7 @@ test('concurrent worker requests cannot both cross an asynchronous journal fence
 
 test('a balanced different destination is reverted before an original is returned', async () => {
   let reverted = 0;
-  const facade = Object.assign(Object.create(WalletFacade.prototype) as WalletFacade, {
+  const facade = Object.assign(Object.create(null) as WalletFacade, {
     adoptTransaction: () => ({}),
     validateTransaction: async () => {},
     balanceUnboundTransaction: async () => ({}),
@@ -240,7 +246,7 @@ test('a balanced different destination is reverted before an original is returne
 
 test('a lost submission answer never permits a second wallet dispatch', async () => {
   let dispatches = 0;
-  const facade = Object.assign(Object.create(WalletFacade.prototype) as WalletFacade, {
+  const facade = Object.assign(Object.create(null) as WalletFacade, {
     adoptTransaction: () => ({}),
     validateTransaction: async () => {},
     balanceUnboundTransaction: async () => ({}),
@@ -266,8 +272,131 @@ test('a lost submission answer never permits a second wallet dispatch', async ()
     () => transaction,
     (owner) => String(owner),
   );
-  await deposit.prepare(request);
+  const reviewId = '12345678-1234-1234-1234-123456789abc';
+  await deposit.prepare({ ...request, repairReviewId: reviewId });
   await assert.rejects(() => deposit.submit(original), /reply was lost/);
   await assert.rejects(() => deposit.submit(original), /fenced original/);
+  await assert.rejects(() => deposit.releaseUnfenced(original, reviewId), /unattempted/);
   assert.equal(dispatches, 1);
+});
+
+test('superseded unattempted repair reverts its exact reservation and prepares again in one worker', async () => {
+  const reviewA = '12345678-1234-1234-1234-123456789abc';
+  const reviewB = '22345678-1234-1234-1234-123456789abc';
+  const replacementHash = '6'.repeat(64);
+  let nextHash = depositHash;
+  let allowRelease = false;
+  let failRevert = true;
+  let reverts = 0;
+  let dispatches = 0;
+  const facade = Object.assign(Object.create(null) as WalletFacade, {
+    adoptTransaction: () => ({}),
+    balanceUnboundTransaction: async () => ({}),
+    signRecipe: async () => ({}),
+    finalizeRecipe: async () => ({ serialize: () => Uint8Array.of(7) }),
+    submitTransaction: async () => {
+      dispatches++;
+      return identifier;
+    },
+    revert: async () => {
+      reverts++;
+      if (failRevert) throw new Error('wallet reservation revert failed');
+    },
+  });
+  const makeWorker = () =>
+    deviceNightDeposit(
+      facade,
+      async () => {
+        throw new Error('No real signature');
+      },
+      async () => [coin],
+      bridge,
+      'undeployed',
+      true,
+      async () => output,
+      async () => true,
+      () => ({ ...transaction, transactionHash: () => nextHash }),
+      (owner) => String(owner),
+      undefined,
+      async (retainedScope, retained, retainedOutput, retainedTarget, retainedReview) => {
+        assert.deepEqual(retainedScope, scope);
+        assert.equal(retained.hash, depositHash);
+        assert.deepEqual(retainedOutput, output);
+        assert.equal(retainedTarget, target);
+        assert.equal(retainedReview, reviewA);
+        return allowRelease;
+      },
+    );
+  const worker = makeWorker();
+  assert.deepEqual(await worker.prepare({ ...request, repairReviewId: reviewA }), original);
+  await assert.rejects(() => worker.releaseUnfenced(original, reviewB), /exact unattempted/);
+  assert.equal(await worker.releaseUnfenced(original, reviewA), false);
+  assert.equal(reverts, 0);
+  allowRelease = true;
+  await assert.rejects(
+    () => worker.releaseUnfenced(original, reviewA),
+    /wallet reservation revert failed/,
+  );
+  await assert.rejects(() => worker.prepare({ ...request, repairReviewId: reviewB }), /Reconcile/);
+  failRevert = false;
+  assert.equal(await worker.releaseUnfenced(original, reviewA), true);
+  assert.equal(reverts, 2);
+  await assert.rejects(() => worker.submit(original), /fenced original/);
+  nextHash = replacementHash;
+  const next = await worker.prepare({ ...request, repairReviewId: reviewB });
+  assert.equal(next.hash, replacementHash);
+  await worker.submit(next);
+  assert.equal(dispatches, 1);
+  await assert.rejects(() => worker.releaseUnfenced(next, reviewB), /unattempted/);
+  const restarted = makeWorker();
+  await assert.rejects(() => restarted.releaseUnfenced(original, reviewA), /unattempted/);
+});
+
+test('attempted worker original is released only after the failed-leg repair guard checks its ID', async () => {
+  let allowRepair = false;
+  const reviewId = '12345678-1234-1234-1234-123456789abc';
+  let nextHash = depositHash;
+  let dispatches = 0;
+  const replacementHash = '6'.repeat(64);
+  const facade = Object.assign(Object.create(null) as WalletFacade, {
+    adoptTransaction: () => ({}),
+    balanceUnboundTransaction: async () => ({}),
+    signRecipe: async () => ({}),
+    finalizeRecipe: async () => ({ serialize: () => Uint8Array.of(7) }),
+    submitTransaction: async () => {
+      dispatches++;
+      if (dispatches === 1) throw new Error('lost original reply');
+      return identifier;
+    },
+    revert: async () => {},
+  });
+  const deposit = deviceNightDeposit(
+    facade,
+    async () => {
+      throw new Error('No real signature');
+    },
+    async () => [coin],
+    bridge,
+    'undeployed',
+    true,
+    async (_scope, _target, _output, prior, approval) => {
+      if (prior && (!allowRepair || prior.hash !== depositHash || approval !== reviewId))
+        throw new Error('Previous failed deposit is not approved.');
+      return output;
+    },
+    async (_scope, leg) => leg.hash === nextHash,
+    () => ({ ...transaction, transactionHash: () => nextHash }),
+    (owner) => String(owner),
+  );
+  assert.deepEqual(await deposit.prepare(request), original);
+  await assert.rejects(deposit.submit(original), /lost original reply/);
+  await assert.rejects(deposit.prepare(request), /not approved/);
+  assert.equal(dispatches, 1);
+  allowRepair = true;
+  nextHash = replacementHash;
+  const replacementLeg = await deposit.prepare({ ...request, repairReviewId: reviewId });
+  assert.equal(replacementLeg.hash, replacementHash);
+  await assert.rejects(deposit.submit(original), /fenced original/);
+  await deposit.submit(replacementLeg);
+  assert.equal(dispatches, 2);
 });

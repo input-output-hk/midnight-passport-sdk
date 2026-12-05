@@ -291,14 +291,15 @@ shared release prover on port 6300 by default, selects separate deployment and c
 journals, and pins the candidate in both service and browser. The ordinary
 `acc-s3r1.1` demo and online binding policy remain unchanged. Use a dedicated
 browser profile for candidate accounts and their retained claim receipts.
-The candidate ACC and prepared standalone registry's name claims use the shared
-release prover on port 6300 by default. When its proof queue is occupied, add
+The candidate ACC and claim sponsor wallet use the shared release prover on
+port 6300 by default. The name owner's `create_domain` proof runs in its browser
+worker. When the shared proof queue is occupied, add
 `--dedicated-release-prover` to start one digest-pinned, Passport-owned release
 prover on loopback port 16321 behind a Passport-owned proof queue on 16320.
 That queue forwards at most two concurrent `/prove` or `/check` requests from
-the ACC wallet, service and browser without storing proof witnesses. The node
-and API v4 indexer remain attached to the shared stack. The claim sponsor and
-browser owner-proof relay check the selected pinned URL at startup. The ACC
+the ACC wallet, service and sponsor wallet without storing proof witnesses. The
+node and API v4 indexer remain attached to the shared stack. The claim sponsor
+checks the selected pinned URL at startup. The ACC
 sponsor also checks that its internal
 proof URL matches the advertised sidecar URL before accepting an account.
 The queue answers browser proof preflights only for the local Vite origin and
@@ -320,9 +321,13 @@ and private receipts. Use this flag only with `up --candidate-assets --claim`;
 check that port 16320 is free before starting. Candidate mode never starts or
 reconciles the stable demo's owned compatibility prover. Its recorded container,
 the shared stack and their volumes remain untouched.
-The local owner-proof bundle runs in a separate process with the pinned Rolldown
-WASI binding. The sponsor keeps its native wallet and private journal in its own
-process; a bundle startup failure stops both processes without sending a claim.
+The local owner bundle runs in a separate process with the pinned Rolldown WASI
+binding. Its browser worker proves `create_domain` locally, fetching only pinned
+public circuit bytes and parameters from the owner host. The host verifies and
+caches the public parameter download; a first run needs access to the pinned
+parameter source. The sponsor keeps its native wallet and private journal in
+its own process; a bundle startup failure stops both processes without sending
+a claim.
 The candidate launcher requires `--claim` and a verified standalone registry profile.
 
 The [synthetic shared-chain receipt](evidence/candidate-acc-combined-local-claim-20261122.json)
@@ -447,7 +452,10 @@ PASSPORT_MIDNAMES_TWO_BROWSER_NATIVE=1 nix develop -c \
   /absolute/private/new-two-browser-receipt-directory --overlap
 ```
 
-It uses two separate headless Chrome profiles with mock passkeys, activates two
+It defaults to two separate headless Chrome profiles with mock passkeys. Set
+`PASSPORT_MIDNAMES_SECOND_BROWSER=webkit` on a **fresh** run to use Playwright
+WebKit for browser 2; the engine choice is saved with the profiles and checked
+on resume, funding and payment. The gate activates two
 real local ACCs in sequence. Both browsers review a quote while the first holds
 the registry turn; the second waits before owner proof and payment. Each then
 prepares and dispatches its distinct paid name through its own live sponsor.
@@ -479,11 +487,38 @@ new claim by appending `--verify-completed`. It reopens both mock-credential
 profiles, checks their exact original status through the lane router, and
 asserts that neither browser dispatches again. It also checks completed status
 after the sponsor lanes have been assigned to later accounts.
+The [saved-credential continuity receipt](evidence/shared-ledger9-saved-name-owner-continuity-20261204.json)
+adds a separate read-only check at signed `5c568e4`: two fresh Chrome processes
+reopened the retained ACCs and rederived their original public naming
+commitments from each saved mock passkey without exporting the PRF witness.
+Indexer API v4 and the node agreed on the current registry state at finalized
+block 211120, with both names still bound to their original owner commitments
+and ACC contract targets. This verifies continuity with the same available
+credential after process restart. It does not provide a replacement credential
+or recover a name after that credential is lost.
+After a controlled demo shutdown and relaunch against the same shared stack,
+both retained profiles reopened again and checked their completed originals
+without another claim dispatch; the receipt records the private log hash.
 The [native overlap receipt after review fixes](evidence/registry-turn-two-browser-native-20261203-e37b9f8.json)
 records two indexed-success claims, one dispatch per browser, read-only status
 after reopening both profiles, and release of both turns against exact archived
 finality. It qualifies this local router and mock-passkey profile only. Other
 hosts and online deployments need a coordinator shared by all writers. The
+[current browser-local proof run](evidence/shared-ledger9-browser-local-owner-proof-20261204.json)
+again activated two separate ACCs and registered two paid names through the
+two-lane demo after removing the private owner-proof route. Reopening both
+profiles sent nothing, and a separate read-only node-finalized check matched
+both owner commitments and ACC targets. Its successful browser run did not
+retain an HTTP trace; the earlier unsent browser proof probe checked public
+artifact GETs and absence of a private proof POST. Physical credentials and
+online providers remain outside this local result. The
+[later native lost-response run](evidence/shared-ledger9-browser-local-owner-proof-lostack-20261204.json)
+retained the paid browsers' HTTP trace: each fetched public proof parameters
+once by GET, neither called the retired private proof route, browser 2 waited
+for its registry turn, and both claims finalized after browser 1 lost its
+dispatch response. Each original was dispatched once; a read-only reopen
+after lane turnover sent neither again. The local scope and credential limits
+are the same. The
 [earlier native receipt](evidence/registry-turn-two-browser-native-20261203.json)
 remains retained with its original source pin.
 The [shared-chain named-payment receipt](evidence/shared-ledger9-two-browser-named-night-20261204.json)
@@ -495,6 +530,86 @@ attempts that failed before the durable submission callback were archived as
 pre-submit refusals. An older no-ID original in the recipient browser remains
 preserved for separate reconciliation. This run covers the shared local Ledger 9
 candidate with development mock passkeys, not physical or online providers.
+A [fresh combined two-browser run](evidence/shared-ledger9-two-browser-complete-journey-20261204.json)
+started with two newly activated ACCs and paid names in the same isolated
+Chrome profiles. Registration ran at signed `220b6290`; funding and payment
+ran at signed `6996f641` after a docs-and-evidence-only commit. After the
+first claim's lost browser response was reconciled, each ACC received one
+deposit of 10 smallest units of NIGHT. The sender's separate wallet was
+funded and registered for DUST, then one automated payment of 1 smallest unit
+of NIGHT to the other browser's name finalized both legs. Read-only reopen and
+node-finalized checks found ACC balances 10/10 → 9/11 in the same smallest
+units and unchanged name-to-ACC bindings. This qualifies one local mock-passkey
+chain, not online or physical providers.
+
+A later [exact-head sequential funding and named-payment receipt](evidence/shared-ledger9-sequential-funding-named-night-20261204.json)
+reused those two Chrome profiles on the same attached Ledger 9 chain. One
+fenced service request funded the first browser's ACC from 8 to 18 smallest
+NIGHT units; the second browser made one UI funding request, moving its ACC
+from 12 to 22. The funding service stayed on the same process while its
+inventory became temporarily unavailable after each credit and then recovered.
+Chrome 1 reviewed and sent 1 unit to Chrome 2's `.night` name. Both payment
+legs finalized, and a node-checked same-block ACC read and read-only browser
+reopen agreed on balances 17/23. The first funding action was a direct service
+request, not a Chrome 1 UI click. Recovery times are first observed samples;
+the provider cause, online behavior and physical-passkey behavior remain open.
+
+A [fresh exact-head two-browser UI funding and named-payment receipt](evidence/shared-ledger9-two-browser-ui-funding-named-night-20261204.json)
+closes that local UI coverage gap at signed `c2ee4e24`. Both retained Chrome
+profiles independently clicked Fund once: their ACC balances moved 17/23 to
+27/33 smallest NIGHT units while the same funding service stayed running.
+Each original completed, both preparation and deposit transactions finalized,
+and strict inventory
+recovered after temporary unavailability. Chrome 1 then reviewed one 1-unit
+NIGHT send to Chrome 2's `.night` name. Both payment legs finalized; a
+node-checked same-block ACC read and read-only browser reopen agreed on 26/34
+smallest NIGHT units with no observed mutation request. The accounts and names
+were retained from earlier registration. The provider cause, online behavior and physical
+passkeys remain outside this run.
+
+To repeat the two **Passport UI** deposits on an existing, completed two-browser
+name run, keep the same private directory and both saved browser profiles. The
+shared demo must have a funded, strictly synchronized NIGHT funding wallet.
+Run the opt-in gate with a fresh run ID and no other user of these profiles:
+
+```sh
+PASSPORT_MIDNAMES_TWO_BROWSER_FUNDING_NATIVE=1 nix develop -c \
+  pnpm --filter passport-dapp run test:two-browser-funding-native \
+  /absolute/private/existing-two-browser-receipt-directory --fund run-20261204c
+```
+
+The runner records each click before dispatch, captures one durable original
+request ID per browser, waits for its complete status and strict inventory
+recovery before moving to the second browser, and checks preparation and deposit
+transactions against the node-finalized API v4 chain. It checks the same funding
+service PID throughout. An interrupted or uncertain run retains its private
+receipt and lock: reconcile those exact originals before another funding run;
+never pick a new ID to bypass the lock. A completed run can be rechecked without
+another funding click by replacing `--fund` with `--verify` and keeping its run ID.
+If the page stops **before every funding click**, retain the failed receipt,
+confirm zero captured POSTs and unchanged ACC balances, and release only its
+exact owned lock through a recorded reconciliation. A later run accepts that
+explicit `reconciled-pre-click` receipt only with its preserved failed bytes and
+zero-click evidence. A clicked or uncertain original never takes this path.
+The test uses mock passkeys and real local services. It does not fund the
+browser's separate sender wallet or qualify an online or physical provider.
+The [repeatable native receipt](evidence/shared-ledger9-repeatable-two-browser-funding-payment-20261204.json)
+records one UI funding click in each retained Chrome profile at signed source
+`f655faab`: the ACC balances moved 26/34 → 36/44 smallest NIGHT units, all four
+funding transactions finalized, and strict inventory recovered on the same
+sponsor. The existing named-payment gate then finalized one reviewed 1-unit
+NIGHT send to browser 2's `.night` name, leaving 35/45; a separate node-state
+read checked both ACCs at the same finalized block. The receipt also preserves
+the runner's initial zero-click locator failure and exact lock reconciliation.
+
+A later [Chromium/WebKit native journey](evidence/shared-ledger9-chromium-webkit-named-night-20261205.json)
+used fresh persistent mock-passkey profiles for two ACC activations, overlapping
+claims, separate UI deposits and a reviewed named send of one smallest NIGHT
+unit. The reopened balances were 10/10 → 9/11 smallest NIGHT units. Its sender wallet needed a separate
+local genesis transfer and DUST registration before payment; the first payment
+attempt stopped with zero clicks, then its exact lock and receipt were
+reconciled before the successful run. This does not qualify physical Safari
+passkeys or an online Midnames provider.
 
 For a repeatable post-funding payment gate, first finish the two-browser name
 runner above and fund both ACCs through their separate browser profiles. Fund
@@ -512,16 +627,20 @@ The gate requires a clean committed source tree and an existing two-browser
 registration receipt. It records source commit/tree, both starting balances and
 a conservative click intent before the browser action. It retains the original
 transaction IDs after finality and reopens each
-independent mock-passkey Chrome profile and checks the resulting balances,
+independent mock-passkey browser profile and checks the resulting balances,
 sender journal, the recipient's unchanged active originals, and both
 transactions against the canonical finalized node. An exclusive private run
 lock prevents another process or a different run ID from sending concurrently.
 It never funds an ACC, a browser wallet, or DUST automatically. If the run
 stops, keep its lock and original; do not invoke `--send` again or choose a new
-run ID to bypass it. A completed receipt releases the run lock and permits
+run ID to bypass it. If **zero send clicks** occurred, an exact archived failed
+receipt and recorded release of that run's lock permit a new ID; the runner
+checks the preserved bytes, hash, accounts, browser engines and zero-click
+state. Any clicked or uncertain original remains fenced. A completed receipt
+releases the run lock and permits
 `--verify run-20261204b` for a read-only reopen without rewriting that receipt.
-Choose a new run ID only for a separately reviewed payment after every earlier
-run is complete. An absent browser journal does not prove that earlier site
+Choose a new run ID only after every earlier run is complete or has the exact
+zero-click reconciliation above. An absent browser journal does not prove that earlier site
 data was never lost. This local candidate gate does not qualify physical or
 online providers.
 
@@ -536,6 +655,175 @@ transaction IDs and balances after recovery. If interception, finality, or
 recovery cannot be proved, it retains the run lock and original receipt for
 manual reconciliation; do not start another send under a new run ID. A
 completed recovery run supports the same read-only `--verify <run-id>` command.
+
+A [shared Ledger 9 between-leg recovery](evidence/shared-ledger9-two-browser-deposit-interruption-20261204.json)
+passed at signed `11ee0360` using the same two mock-passkey Chrome profiles as
+the combined journey. From ACC balances 9/11, one reviewed payment of 1
+smallest unit of NIGHT finalized its withdrawal. The harness blocked three
+subsequent browser deposit-proof POSTs before a deposit original was fenced;
+the recipient still held 11. A fresh sender browser process reopened the
+saved original and one resume click finalized only its deposit. The saved
+withdrawal transaction ID was unchanged, both legs were checked against the
+canonical finalized node, and fresh ACC balances became 8/12 smallest units.
+A separate read-only `--verify` pass reopened the same archived original
+without sending again. The local synthetic profile and interruption point are
+recorded in the redacted receipt; online and physical-provider recovery remain
+unqualified.
+
+A later [guarded two-browser run](evidence/shared-ledger9-guarded-two-browser-payment-20261204.json)
+at signed source `2509226a` required the automated browser confirmation to
+match the exact reviewed name, registry, source and recipient ACCs, binding,
+amount, fresh balance and withdrawal-to-deposit operations. Any different
+browser dialog was dismissed. One ordinary payment finalized both legs and
+moved the retained ACC balances 35/45 → 34/46 smallest NIGHT units. A second
+payment deliberately blocked three deposit-proof requests after its original
+withdrawal finalized; a fresh sender process matched the saved request to the
+original review and resumed only that withdrawal's deposit, moving balances
+34/46 → 33/47. Separate post-completion reads compared registry and both ACC
+state bytes with the canonical node at finalized blocks 212274 and 212310.
+The two browser receipts and node receipts are preserved privately with hashes
+in the redacted receipt. This is automated local mock-passkey acceptance, not
+human or physical-provider approval, an online name, or a released package.
+
+For a no-submit check on the two retained local browser profiles, use a fresh
+private receipt path. The test reopens both mock-passkey ACCs, attempts an absent
+recipient, the sender's own registered name, and an amount above the live sender
+balance. All three must refuse before owner review, proof, or transaction
+submission. It compares the complete browser payment journal before and after
+each refusal, then reopens
+the recipient to check both displayed balances. It never approves or sends a
+payment. Keep both Chrome profiles closed in other processes while it runs:
+
+```sh
+PASSPORT_MIDNAMES_TWO_BROWSER_REFUSALS_NATIVE=1 nix develop -c \
+  pnpm --filter passport-dapp run test:two-browser-refusals-native \
+  /absolute/private/existing-two-browser-receipt-directory \
+  /absolute/private/new-refusal-receipt.json
+```
+
+This verifies the connected local UI and retained journal for those three
+preflight cases. Unsupported asset and non-contract target classes, on-chain
+name repoint, physical passkeys, and online providers require separate
+qualification.
+
+A [shared-chain Chromium/WebKit receipt](evidence/shared-ledger9-two-browser-self-recipient-refusal-20261205.json)
+records all three no-submit refusals at signed `b95688e2`. The payment journal
+and 9/11 smallest-unit NIGHT balances stayed unchanged, with zero owner dialogs,
+proof requests or mutation requests. A later same-block node/indexer read
+confirmed the registry and both ACC state bytes and the two original mappings;
+it was not a same-instant pin of the earlier browser balances.
+
+A later [node-pinned value-read receipt](evidence/shared-ledger9-node-pinned-value-refusals-20261205.json)
+at signed source `2743e72a` records a normal-origin two-Chromium mock-passkey
+check. An absent name and an unaffordable named route refused before owner
+review. A separate injected sender ACC node-state mismatch also refused as
+`Unavailable`; one node state read was tampered. The payment journal and browser
+balances of 33/47 smallest NIGHT units stayed unchanged, with zero owner dialogs
+or proof requests. This qualifies local pre-review refusal, not a successful
+payment, physical-passkey consent or online provider behavior.
+
+A subsequent [current-head named payment receipt](evidence/shared-ledger9-node-pinned-value-payment-20261205.json)
+records one automated confirm and one browser send click at signed source
+`0d9f8320`. The private runner checked the name, source and recipient ACCs,
+amount, network and request-ID shape, but not the entire displayed review.
+The browser and service read 33/47 smallest NIGHT units before the send. The
+withdrawal and ACC deposit each indexed `SUCCESS`; a later same-block
+node/indexer check matched the registry and both ACC state bytes and decoded
+32/48 smallest NIGHT units. The original journal retained
+distinct leg IDs. This is one local synthetic payment, not an exact review-guard
+qualification. Physical passkeys, independent online authority and a released
+binding remain unqualified. [#397](https://github.com/input-output-hk/midnight-passport-sdk/issues/397)
+tracks the private runner's complete-dialog and duplicate-prompt guard before reuse.
+
+For a future native payment run, the source-controlled
+[`native-named-payment-review.mjs`](../../scripts/qualification/native-named-payment-review.mjs)
+guard requires a frozen route snapshot **before** the send click: both ACCs and
+bindings, canonical name, registry, bridge and its encoded wallet address,
+network, amount, fresh source balance, exact withdrawal/deposit operations,
+and planned request and consent-flow IDs. Obtain the name target, bindings and
+balance from fresh finalized node-pinned reads; a prior receipt is not a fresh
+snapshot. `planNativeNamedPaymentIds` installs
+those two IDs in a fresh test page just before the click. Attach `guard.dialog`
+as the browser dialog listener and call `guard.arm()` immediately before the
+click. It accepts only one byte-for-byte matching review after the caller's
+`persist` callback resolves. The native runner must fsync its private receipt
+before that callback resolves; a no-op callback does **not** make a payment
+run durable. Every other or repeated dialog is dismissed. Pass any
+visible payment ceremony to `guard.handleVisibleCeremony`, which checks its
+complete displayed details and route metadata against the pre-click snapshot
+and clicks **Cancel** for an unknown or repeated step. Call
+`guard.assertHealthy()` during the run and `guard.assertComplete()` before
+claiming review acceptance. Use a distinct durable request ID, check for an
+unresolved original before the click, and preserve the original journal and IDs if any
+later proof, dispatch or finality result is uncertain. The fake-dialog suite
+can be run without moving value:
+
+```sh
+nix develop -c node --test tests/native-named-payment-review.test.mjs
+```
+
+The guard and its fake fixture do not retroactively qualify the preceding
+payment. A later [exact-guard native receipt](evidence/shared-ledger9-exact-review-guard-payment-20261205.json)
+records one fresh request at signed source `1acf00a6`, one browser click, one
+byte-matched review and one matching credential ceremony. The runner fsynced
+each observation before approval. Its pre-click node-pinned source balance was
+32 smallest NIGHT units at finalized block 215141; both original transaction
+legs reached canonical `SUCCESS` at blocks 215146 and 215158. A separate
+same-block node/indexer check at finalized block 215165 matched the registry
+and both ACC state bytes, with balances 31/49. One wrong-label guard refusal
+and one deliberate cancel-only diagnostic were archived with no leg IDs and
+unchanged node-checked balances;
+neither was retried as an original. This is local automated mock-passkey
+qualification for [#397](https://github.com/input-output-hk/midnight-passport-sdk/issues/397),
+not human consent, physical-provider or online name-authority acceptance.
+
+## Compare a local name through the node and indexer
+
+The read-only `check-independent-node-mapping.mjs` attaches to the existing
+shared Ledger 9 stack through `scripts/midnight-attach.sh`. It does not start a
+stack, use a wallet or dispatch a transaction. It selects one indexer block that
+the node confirms is canonical and finalized, fetches the registry and two ACC
+states from both sources at that exact block, and requires byte agreement. It
+then runs the same pinned Midnames contract-call decoder independently over
+each source's bytes. Both names must resolve to their expected activated ACCs.
+Keep the input and fresh receipt in a private directory:
+
+```json
+{
+  "schemaVersion": 1,
+  "networkId": "undeployed",
+  "genesisHash": "<0x plus 64 lowercase hex characters from midnight-attach.sh>",
+  "registryProfile": "standalone-0.36.1",
+  "registryAddress": "<deployed local registry address>",
+  "bindingId": "acc-s3r1.1-zkir036",
+  "mappings": [
+    { "name": "<first>.night", "accountAddress": "<first activated ACC>" },
+    { "name": "<second>.night", "accountAddress": "<second activated ACC>" }
+  ]
+}
+```
+
+```sh
+nix develop -c pnpm --filter passport-dapp exec node --import tsx \
+  ../../examples/midnames-local/check-independent-node-mapping.mjs \
+  /private/local-mapping-profile.json /private/fresh-local-mapping-read.json
+```
+
+The result proves a replaceable local read path for the same selected chain
+state. The node and indexer may still share an operator; this is not online
+provider independence, cryptographic inclusion, physical-passkey acceptance or
+public `passport.night` admission.
+The [redacted shared-chain receipt](evidence/shared-ledger9-independent-node-mapping-20261205.json)
+records an exact signed-head comparison of two activated named ACCs at finalized
+block 213678, plus a swapped expected-target refusal that wrote no receipt.
+
+The [repeatable shared-chain receipt](evidence/shared-ledger9-two-browser-refusals-repeatable-20261204.json)
+records an exact-head pass on two retained mock-passkey profiles: no owner
+dialog, proof POST, or mutation request in either case; identical browser
+payment journal hashes before and after; browser ACC balances of 35/45 before
+and after; and a later same-block node-canonical read of both ACCs and the
+registry at block 211888. The post-refusal node read is not a same-instant
+pin for the earlier browser display.
 
 For a **new** account/name on the same chain, select a new, explicit
 `--claim-journal-id` when starting the demo. The launcher retains the earlier
@@ -1930,8 +2218,10 @@ The JSON contains `networkId` (`undeployed`), `registryAddress`,
 32-byte hex for the two addresses and two public keys. Bind the registry and
 future payment address to the issued quote; `walletKeys` are the owner wallet's
 public keys.
-Keep the owner relay and its proof server at `127.0.0.1:16320` under the account
-owner's control. The command checks the prepared hashes before serving.
+The owner host serves the browser bundle and pinned public proof artifacts;
+its browser worker proves `create_domain` locally. Keep the ACC and sponsor
+prover at `127.0.0.1:16320` under the local stack owner's control. The command
+checks the prepared hashes before serving.
 
 Copy the printed `PASSPORT_MIDNAMES_OWNER_PORT` to the demo environment and
 set `PASSPORT_MIDNAMES_SPONSOR_PORT` to the separate sponsor server's port.
@@ -1978,16 +2268,25 @@ To exercise the actual loopback route on an isolated chain, run the same
 Chromium profile. The fixture delegates two synthetic NIGHT outputs to the
 sponsor's DUST address. A separate owner process launches a browser page on
 `localhost`. Chromium uses a virtual WebAuthn credential to derive the naming
-witness, constructs the call, and sends proving requests through the owner
-process to the fixed loopback prover. The browser checks the compiled
-`create_domain` artifact hashes. Both HTTP hops refuse redirects.
+witness and constructs the call. Current source proves `create_domain` in a
+browser worker and checks the public circuit artifact hashes. Earlier linked
+native receipts used the loopback owner-proof relay; they do not qualify the
+new worker path. The [shared-chain two-browser paid claim](evidence/shared-ledger9-browser-local-owner-proof-20261204.json)
+qualifies local browser preparation, dispatch and finalized binding at signed
+source `63c2615e`; its separate unsent browser proof probe observed only public
+artifact GETs and no private proof POST at signed `40cdd9fd`. Neither run
+qualifies a physical passkey or online owner proving. A later
+[paid lost-response trace](evidence/shared-ledger9-browser-local-owner-proof-lostack-20261204.json)
+at signed `220b6290` observed public parameter GETs and no private proof
+request in both browsers, with one dispatch and a finalized claim per browser.
 The private `worker.json` records the original NIGHT split and DUST registration
 transaction identifiers as `dustSetup`. If the sponsor's DUST inputs do not
 appear within three minutes, the failure reports its last sync state and input
 count. Preserve that run and reconcile its original registration before any
 retry; a fresh isolated run has a different chain and transaction history.
-The relay and loopback prover receive sensitive proof payloads and run within
-the owner trust boundary. Use a prover the owner controls.
+The earlier relay and loopback prover received sensitive proof payloads and
+ran within the owner trust boundary. Do not treat those receipts as proof that
+the naming witness stayed on device.
 The owner process returns the proved transaction and public commitment to
 the sponsor after checking that the same credential yields the same commitment
 after a reload. The sponsor rechecks the registry price, payee, name

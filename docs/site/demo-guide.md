@@ -73,6 +73,10 @@ the named control is enabled. The launcher does not fund a new sender account.
 The candidate page hides the ordinary wallet-address withdrawal, which its
 dedicated funding backend refuses. Its opt-in named NIGHT form uses a separate
 reviewed withdrawal and deposit route.
+If the withdrawal finalizes but deposit preparation stops before a deposit ID
+is saved, the page identifies the saved withdrawal and offers **Resume original
+NIGHT payment**. It does not repeat the owner withdrawal. A saved deposit ID
+remains an uncertain result until that exact transaction is reconciled.
 
 The same source launcher can opt into **Register a .night name** after ACC
 activation and **Deposit** with two separately funded local wallets. Follow its
@@ -152,7 +156,12 @@ preparation, a 503 acknowledgement after fake dispatch processing, status,
 reload and proxy restart against fake sponsors. No claim is sent on chain by
 that test. A lost first quote response can release its lane after quote expiry
 only if the sponsor journal has no original; prepared or uncertain work remains
-reserved. Its funded two-browser native issuance gate remains open under #381.
+reserved. A [shared Ledger 9 native receipt](../../examples/midnames-local/evidence/shared-ledger9-browser-local-owner-proof-lostack-20261204.json)
+now covers two paid, browser-local owner proofs and claims, including one lost
+dispatch response, one dispatch per browser, read-only recovery after lane
+turnover, and node-finalized bindings to separate ACCs. This is a local
+mock-passkey result; physical passkeys and independent online writers remain
+open.
 
 Four workspace groups remain: **Passport account**, **Midnight wallet**, **Audit** and
 **Settings**. The header's **Midnight Passport home** link returns to login before an
@@ -315,12 +324,14 @@ until a successful refresh, preserving the asset list and withdrawal choices.
 
 ### Repeat a deposit without reloading
 
-After confirmation or account opening, the source demo makes up to eight GET
-observations when wallet availability is temporarily unknown, with pauses of
-one to seven seconds. This allows the funding wallet's next indexer cycle to
-complete while keeping the confirmed ACC balance visible. An explicit refresh
-or withdrawal read makes at most three observations. Each read has a 45-second
-deadline including decoding. None of these reads retries the deposit.
+After confirmation or account opening, the source demo observes temporarily
+unknown wallet availability for a five-minute background window, using only
+GET requests and pauses capped at ten seconds. A hard limit of 60 observations
+also bounds the work if a clock stalls. This covers the multi-minute inventory
+lag seen after a confirmed local deposit while keeping that ACC balance visible.
+An explicit refresh or withdrawal read makes at most three observations. Each
+read has a 45-second deadline including decoding; one already-started read may
+finish after the background window. None of these reads retries the deposit.
 Known insufficient stock is not polled; failed or malformed reads disable funding.
 
 Use **Deposit → Refresh availability** to check again after the bounded checks end

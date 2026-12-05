@@ -655,6 +655,14 @@ test('installed Midnames v2.1 reads its generated registry over the Ledger 9 ind
     blocked.isSupportedAccountAt(target, 'undeployed', { hash: blockHash, height: 100 }),
     /node finality unavailable/,
   );
+  await assert.rejects(
+    blocked.readSupportedAccountBindingAt(target, 'undeployed', { hash: blockHash, height: 100 }),
+    /node finality unavailable/,
+  );
+  await assert.rejects(
+    blocked.readSupportedNightBalanceAt(target, 'undeployed', { hash: blockHash, height: 100 }),
+    /node finality unavailable/,
+  );
   assert.deepEqual(offsets, [], 'Do not read registry or ACC bytes before the node block check.');
   const atomic = createMidnamesLedgerReads(pinnedProvider, 'undeployed', 'acc-s3r1.1');
   assert.deepEqual(await atomic.readFinalizedBlock(), { hash: blockHash, height: 100 });
@@ -711,6 +719,27 @@ test('installed Midnames v2.1 reads its generated registry over the Ledger 9 ind
   assert.deepEqual(checked, [profile.registryAddress, target]);
   checked.length = 0;
   offsets.length = 0;
+  assert.equal(
+    await authenticated.readSupportedAccountBindingAt(target, 'undeployed', {
+      hash: blockHash,
+      height: 100,
+    }),
+    undefined,
+  );
+  assert.equal(
+    await authenticated.readSupportedNightBalanceAt(target, 'undeployed', {
+      hash: blockHash,
+      height: 100,
+    }),
+    undefined,
+  );
+  assert.deepEqual(checked, [target, target]);
+  assert.deepEqual(offsets, [
+    { address: target, offset: { type: 'blockHash', blockHash } },
+    { address: target, offset: { type: 'blockHash', blockHash } },
+  ]);
+  checked.length = 0;
+  offsets.length = 0;
   const rejected = createMidnamesLedgerReads(
     pinnedProvider,
     'undeployed',
@@ -748,6 +777,15 @@ test('installed Midnames v2.1 reads its generated registry over the Ledger 9 ind
     code: 'Unavailable',
   });
   assert.deepEqual(checked, [profile.registryAddress, target]);
+  checked.length = 0;
+  await assert.rejects(
+    rejectedAccount.readSupportedNightBalanceAt(target, 'undeployed', {
+      hash: blockHash,
+      height: 100,
+    }),
+    { code: 'Unavailable' },
+  );
+  assert.deepEqual(checked, [target]);
   accountObserved = false;
   offsets.length = 0;
   await assert.rejects(

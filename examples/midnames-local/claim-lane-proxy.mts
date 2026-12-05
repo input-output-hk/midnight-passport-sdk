@@ -18,9 +18,8 @@ import {
 import { claimDispatchPath } from '../../apps/passport-dapp/src/midnames/claim-dispatch.ts';
 
 const origin = 'http://localhost:5173';
-const ownerProofLimit = 64 * 1024 * 1024;
 const claimPath = /^\/v1\/midnames\/claim\/[a-z-]+$/;
-const ownerPath = /^\/(?:owner-claim|owner-artifact|owner-proof)\/[a-zA-Z0-9/._-]+$/;
+const ownerPath = /^\/(?:owner-claim|owner-artifact)\/[a-zA-Z0-9/._-]+$/;
 
 async function body(request: IncomingMessage, limit: number): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -99,10 +98,7 @@ export function createClaimLaneProxy(
         return;
       }
       const isClaim = incoming.method === 'POST' && claimPath.test(path);
-      const isOwner =
-        ownerPath.test(path) &&
-        (incoming.method === 'GET' ||
-          (incoming.method === 'POST' && path.startsWith('/owner-proof/')));
+      const isOwner = incoming.method === 'GET' && ownerPath.test(path);
       if (!isClaim && !isOwner) {
         send(outgoing, 404);
         return;
@@ -143,16 +139,8 @@ export function createClaimLaneProxy(
             }
           }
         } else {
-          if (incoming.method === 'POST') {
-            const length = Number(incoming.headers['content-length']);
-            if (!Number.isSafeInteger(length) || length < 1 || length > ownerProofLimit)
-              throw new Error('Invalid owner proof length.');
-            payload = await body(incoming, ownerProofLimit);
-            if (payload.length !== length) throw new Error('Owner proof length changed.');
-          }
           routed = { lane: routing.owner(incoming.headers.cookie) };
-          if (path === '/owner-claim/context' || path === '/owner-proof/prove')
-            registryTurn.assertOwner(routed.lane);
+          if (path === '/owner-claim/context') registryTurn.assertOwner(routed.lane);
         }
       } catch (error) {
         if (

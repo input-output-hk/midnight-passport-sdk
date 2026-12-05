@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { chromium, webkit } from 'playwright-core';
 import { createServer } from 'vite';
 import { reveal } from './journeys/ui.js';
+import { assertNightRepairRace } from './night-repair-race.js';
 
 const candidate = process.env.PASSPORT_NIGHT_PAGE_CANDIDATE === '1';
 const engine = process.env.PASSPORT_NIGHT_PAGE_BROWSER ?? 'chromium';
@@ -53,6 +54,15 @@ const naming = `
     };
   }
 `;
+// The finality parser has its own exact-transaction tests. This page fixture
+// exercises a saved deposit's read-only failure observation after reopening.
+const finality = `
+  export async function readFinalizedNightFailure(_indexer, _node, original) {
+    return window.__fixtureFailedNightHash === original.hash ? { transaction: {}, blockHash: 'bb'.repeat(32), blockHeight: 2 } : undefined;
+  }
+  export async function readFinalizedNightLeg() { return undefined; }
+  export async function readFinalizedDustRegistration() { return undefined; }
+`;
 
 process.env.PASSPORT_MANIFEST_SHA256 = manifest;
 process.env.PASSPORT_BINDING_ID = binding;
@@ -69,6 +79,9 @@ if (registryProfile === 'standalone-0.36.1') {
 }
 process.env.VITE_MIDNAMES_INDEXER_URL = 'http://127.0.0.1:6300';
 process.env.VITE_MIDNAMES_INDEXER_WS_URL = 'ws://127.0.0.1:6300';
+process.env.VITE_MIDNAMES_NODE_URL = 'http://127.0.0.1:9944';
+process.env.VITE_MIDNAMES_CHAIN_ANCHOR_HEIGHT = '1';
+process.env.VITE_MIDNAMES_CHAIN_ANCHOR_HASH = 'aa'.repeat(32);
 const server = await createServer({
   root: process.cwd(),
   configFile: 'vite.config.ts',
@@ -78,10 +91,32 @@ const server = await createServer({
     {
       name: 'named-night-page-fixtures',
       enforce: 'pre',
+      configureServer(vite) {
+        vite.middlewares.use('/v1/config', (request, response) => {
+          const base = `http://${request.headers.host}`;
+          response.setHeader('content-type', 'application/json');
+          response.end(
+            JSON.stringify({
+              networkId: 'undeployed',
+              bindingId: binding,
+              manifestSha256: manifest,
+              apiVersions: ['1.0.0-pre.0'],
+              indexerUri: 'http://127.0.0.1:6300',
+              indexerWsUri: 'ws://127.0.0.1:6300',
+              nodeUri: 'http://127.0.0.1:9944',
+              proofServerUri: 'http://127.0.0.1:16300',
+              zkBaseUrl: `${base}/v1/zk/${binding}`,
+              coinPublicKey: '80'.repeat(32),
+              encryptionPublicKey: '90'.repeat(32),
+            }),
+          );
+        });
+      },
       load(id) {
         const path = id.split('?')[0];
         if (path === `${process.cwd()}/src/connector.ts`) return connector;
         if (path === `${process.cwd()}/src/midnames/config.ts`) return naming;
+        if (path === `${process.cwd()}/src/midnames/night-finality.ts`) return finality;
       },
     },
   ],
@@ -102,7 +137,8 @@ try {
             '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
           headless: true,
         });
-  const page = await browser.newPage();
+  const context = await browser.newContext();
+  const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const openAccount = async () => {
@@ -132,7 +168,7 @@ try {
   assert.equal(await page.locator('#sendNamedNight').isEnabled(), true);
 
   if (candidate) {
-    const fencePage = await browser.newPage();
+    const fencePage = await context.newPage();
     try {
       await fencePage.goto(origin);
       const fenced = await fencePage.evaluate(
@@ -218,6 +254,34 @@ try {
     } finally {
       await fencePage.close();
     }
+    await assertNightRepairRace(context, origin, binding, manifest, registry);
+    await openAccount();
+    await page
+      .locator('#named-night-status')
+      .filter({ hasText: /Reconcile those originals/ })
+      .waitFor();
+    const savedDeposit = await page.locator('#named-night-status').innerText();
+    assert.match(savedDeposit, new RegExp(`Withdrawal ${'ab'.repeat(32)}`));
+    assert.match(savedDeposit, new RegExp(`deposit ${'ef'.repeat(32)}`));
+    assert.match(savedDeposit, /Reconcile those originals/);
+    assert.doesNotMatch(savedDeposit, /No deposit transaction was submitted/);
+    assert.equal(
+      await page.locator('#sendNamedNight').textContent(),
+      'Resume original NIGHT payment',
+    );
+    await page.addInitScript((hash) => {
+      (window as Window & { __fixtureFailedNightHash?: string }).__fixtureFailedNightHash = hash;
+    }, 'ef'.repeat(32));
+    await openAccount();
+    await page
+      .locator('#named-night-status')
+      .filter({ hasText: /original NIGHT deposit/ })
+      .waitFor();
+    assert.match(await page.locator('#named-night-status').innerText(), /indexed as FAILURE/);
+    assert.equal(
+      await page.locator('#sendNamedNight').textContent(),
+      'Review failed NIGHT deposit repair',
+    );
   }
 
   await page.evaluate(

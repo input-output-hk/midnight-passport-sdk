@@ -317,7 +317,10 @@ try {
     ) &&
     localNightEndpoint(SERVICE_URL, 'http') &&
     localNightEndpoint(import.meta.env.VITE_MIDNAMES_INDEXER_URL, 'http') &&
-    localNightEndpoint(import.meta.env.VITE_MIDNAMES_INDEXER_WS_URL, 'ws')
+    localNightEndpoint(import.meta.env.VITE_MIDNAMES_INDEXER_WS_URL, 'ws') &&
+    localNightEndpoint(import.meta.env.VITE_MIDNAMES_NODE_URL, 'http') &&
+    Boolean(import.meta.env.VITE_MIDNAMES_CHAIN_ANCHOR_HEIGHT) &&
+    Boolean(import.meta.env.VITE_MIDNAMES_CHAIN_ANCHOR_HASH)
   ) {
     namesForNight = naming;
     workspace.enableNamedNightSend(true);

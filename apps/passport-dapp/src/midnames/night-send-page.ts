@@ -10,6 +10,16 @@ import { tracedFetch, traceOperation } from '../operation-trace.js';
 import { byId } from '../ui-dom.js';
 import type { DevWallet } from '../wallet/contracts.js';
 import { createMidnamesIndexer, createMidnamesLedgerReads } from './ledger-reader.js';
+import { createMidnamesNodeFinality, createMidnamesNodeStateVerifier } from './chain-finality.js';
+import { readFinalizedNightFailure } from './night-finality.js';
+import {
+  checkedActiveNightRecord,
+  confirmPriorNightPayment,
+  ensureNamedNightFee,
+  reviewFailedDepositPage,
+  selectedNamedNightRequest,
+  submitNamedNight,
+} from './night-send-failed-review.js';
 import { localCandidateAccount } from './candidate-account.js';
 import { createConnectedNightSend, NightOwnerPreSubmitRefused } from './night-send-host.js';
 import { localNightBinding } from './local-binding.js';
@@ -28,7 +38,7 @@ import {
 } from './night-send.js';
 import {
   namedNightStatus,
-  newNamedNightRequest,
+  unsubmittedNamedNightDepositStatus,
   requiresNewNightLegFee,
   sameLocalNightIndexer,
   localNightService,
@@ -59,6 +69,22 @@ function selectedScope(account: PassportAccount | undefined): BrowserNightSendSc
     credentialId: hex(account.credentialId),
     ...(candidate && { bindingId: BINDING_ID, manifestSha256: MANIFEST_SHA256 }),
   };
+}
+
+/** Bind the page's extra balance/binding reads to the same configured node as name resolution. */
+function localSendNodePin(nodeUri: string) {
+  const nodeUrl = import.meta.env.VITE_MIDNAMES_NODE_URL;
+  const height = import.meta.env.VITE_MIDNAMES_CHAIN_ANCHOR_HEIGHT;
+  const anchorHash = import.meta.env.VITE_MIDNAMES_CHAIN_ANCHOR_HASH;
+  if (
+    !nodeUrl ||
+    !height ||
+    !/^[1-9][0-9]*$/.test(height) ||
+    !anchorHash ||
+    new URL(nodeUrl).href !== new URL(nodeUri).href
+  )
+    throw new Error('Named NIGHT payment requires the exact pinned local node.');
+  return { nodeUrl, anchorHeight: Number(height), anchorHash };
 }
 
 async function readActive(
@@ -146,6 +172,7 @@ async function connectedPageSend(
   scope: BrowserNightSendScope,
   checkScope: () => void,
   active: BrowserNightSendRecord | undefined,
+  repairDeposit = false,
 ) {
   const candidate = localCandidateAccount(
     BINDING_ID,
@@ -172,6 +199,9 @@ async function connectedPageSend(
     )
   )
     throw new Error('Named NIGHT payment requires one matching local Midnames and ACC indexer.');
+  const nodePin = localSendNodePin(config.nodeUri);
+  const verifyFinalizedBlock = createMidnamesNodeFinality(nodePin);
+  const verifyContractState = createMidnamesNodeStateVerifier(nodePin);
   checkScope();
   const network = {
     networkId: scope.networkId,
@@ -189,32 +219,29 @@ async function connectedPageSend(
     BINDING_ID,
     registryProfile(import.meta.env.VITE_MIDNAMES_REGISTRY_PROFILE, scope.networkId),
     candidate,
-    undefined,
-    undefined,
+    verifyFinalizedBlock,
+    verifyContractState,
     candidate && import.meta.env.VITE_MIDNAMES_NIGHT_MIXED_RECIPIENT === '1'
       ? 'acc-s3r1.1'
       : undefined,
   );
   const oldRecipient = await checkedOldRecipientPageRoute(network, !!candidate);
-  if (requiresNewNightLegFee(active)) {
-    const feeWallet = await wallet.descriptor.connect(scope.networkId);
-    const dust = await feeWallet.getDustBalance();
-    checkScope();
-    if (dust.balance <= 0n)
-      throw new Error(
-        'Fund the built-in wallet and wait for its DUST balance before sending NIGHT.',
-      );
+  if (repairDeposit || requiresNewNightLegFee(active)) {
+    await ensureNamedNightFee(wallet, scope.networkId, checkScope);
   }
   return createConnectedNightSend({
     account,
     scope,
     wallet,
     names: resolver,
-    isSupportedRecipient: async (address, networkId) =>
-      (await reader.readSupportedAccountBinding(address, networkId)) ?? false,
+    isSupportedRecipient: async (address, networkId) => {
+      const selected = await reader.readFinalizedBlock();
+      return (await reader.readSupportedAccountBindingAt(address, networkId, selected)) ?? false;
+    },
     readSourceBalance: async (address) => {
       checkScope();
-      const balance = await reader.readSupportedNightBalance(address, scope.networkId);
+      const selected = await reader.readFinalizedBlock();
+      const balance = await reader.readSupportedNightBalanceAt(address, scope.networkId, selected);
       checkScope();
       return balance;
     },
@@ -258,6 +285,9 @@ async function connectedPageSend(
       );
       return approved;
     },
+    async reviewFailedDeposit(original, withdrawal, failed, current) {
+      return reviewFailedDepositPage(host, checkScope, original, withdrawal, failed, current);
+    },
     checkScope,
     checkApproved(intent) {
       host.stage('withdraw');
@@ -280,6 +310,134 @@ async function connectedPageSend(
 type ConnectedNightResult = Awaited<
   ReturnType<Awaited<ReturnType<typeof connectedPageSend>>['send']>
 >;
+
+type FailedOriginal = { readonly leg: 'withdrawal' | 'deposit'; readonly hash: string };
+
+function failedNamedNightStatus({ leg, hash }: FailedOriginal): string {
+  return `The original NIGHT ${leg} ${hash} is indexed as FAILURE in a node-canonical finalized block. Keep the original IDs and inspect the saved payment. Do not retry or start another payment automatically.`;
+}
+
+async function readFailedNamedNightOriginal(
+  scope: BrowserNightSendScope,
+  record: BrowserNightSendRecord,
+): Promise<FailedOriginal | undefined> {
+  if (!record.withdrawal) return undefined;
+  const config = await fetchCheckedV1Config(
+    SERVICE_URL,
+    {
+      networkId: scope.networkId,
+      bindingId: BINDING_ID,
+      manifestSha256: MANIFEST_SHA256,
+      artefactUrl: ARTEFACT_URL,
+    },
+    { fetch: tracedFetch },
+  );
+  if (
+    !sameLocalNightIndexer(
+      config,
+      import.meta.env.VITE_MIDNAMES_INDEXER_URL,
+      import.meta.env.VITE_MIDNAMES_INDEXER_WS_URL,
+    )
+  )
+    return undefined;
+  localSendNodePin(config.nodeUri);
+  if (await readFinalizedNightFailure(config.indexerUri, config.nodeUri, record.withdrawal))
+    return { leg: 'withdrawal', hash: record.withdrawal.hash };
+  if (
+    record.deposit &&
+    (await readFinalizedNightFailure(config.indexerUri, config.nodeUri, record.deposit))
+  )
+    return { leg: 'deposit', hash: record.deposit.hash };
+  return undefined;
+}
+
+function restoreFailedOriginalStatus(
+  scope: BrowserNightSendScope,
+  active: BrowserNightSendRecord,
+  isCurrent: () => boolean,
+  status: HTMLElement,
+  button: HTMLButtonElement,
+) {
+  if (!active.withdrawal) return;
+  void readFailedNamedNightOriginal(scope, active)
+    .then((failed) => {
+      if (!failed || !isCurrent()) return;
+      status.textContent = failedNamedNightStatus(failed);
+      button.textContent =
+        failed.leg === 'deposit'
+          ? 'Review failed NIGHT deposit repair'
+          : 'Inspect failed original NIGHT payment';
+    })
+    .catch(() => {});
+}
+
+function renderNamedNightRecord(
+  active: BrowserNightSendRecord | undefined,
+  panel: HTMLElement,
+  status: HTMLElement,
+  button: HTMLButtonElement,
+  recipient: HTMLInputElement,
+  amount: HTMLInputElement,
+) {
+  panel.dataset.blocked = String(!!active && !active.withdrawal);
+  status.textContent = namedNightStatus(active);
+  button.textContent = active ? 'Resume original NIGHT payment' : 'Review named NIGHT payment';
+  if (active) {
+    recipient.value = active.intent.name;
+    amount.value = active.intent.amount;
+  }
+}
+
+function renderUnsupportedNamedNight(panel: HTMLElement, status: HTMLElement): undefined {
+  panel.dataset.blocked = 'true';
+  status.textContent = 'Open a supported JubJub Passport ACC to inspect its original payment.';
+  return undefined;
+}
+
+function createNamedNightInspector(
+  host: DemoActionHost,
+  panel: HTMLElement,
+  status: HTMLElement,
+  button: HTMLButtonElement,
+  recipient: HTMLInputElement,
+  amount: HTMLInputElement,
+) {
+  let inspectSequence = 0;
+  return async () => {
+    const sequence = ++inspectSequence;
+    const account = host.state.account;
+    const scope = selectedScope(account);
+    if (!scope) return renderUnsupportedNamedNight(panel, status);
+    const active = await readActive(scope);
+    if (host.state.account !== account || sequence !== inspectSequence) return;
+    renderNamedNightRecord(active, panel, status, button, recipient, amount);
+    if (active)
+      restoreFailedOriginalStatus(
+        scope,
+        active,
+        () => host.state.account === account && sequence === inspectSequence,
+        status,
+        button,
+      );
+    return active;
+  };
+}
+
+function settledNamedNightStatus(result: ConnectedNightResult, repaired = false): string {
+  if (result.phase === 'completed')
+    return repaired
+      ? 'The saved withdrawal and replacement NIGHT deposit finalized. The failed deposit ID remains in the audit history. Refresh the originally reviewed recipient ACC to check its balance.'
+      : 'Both original NIGHT payment legs finalized. Refresh the originally reviewed recipient ACC to check its balance.';
+  if (result.phase === 'withdrawal-failed' || result.phase === 'deposit-failed') {
+    const leg = result.phase === 'withdrawal-failed' ? result.withdrawal : result.deposit;
+    if (!leg) throw new Error('The failed original NIGHT leg is missing its transaction ID.');
+    return failedNamedNightStatus({
+      leg: result.phase === 'withdrawal-failed' ? 'withdrawal' : 'deposit',
+      hash: leg.hash,
+    });
+  }
+  return 'The original NIGHT payment remains pending. Keep its IDs and resume only those legs.';
+}
 
 async function settleSubmittedDeposit(
   initial: ConnectedNightResult,
@@ -319,25 +477,7 @@ export function createNamedNightPage(
   const button = byId<HTMLButtonElement>('sendNamedNight');
   const status = byId('named-night-status');
   const panel = byId('account-named-night');
-  const inspect = async () => {
-    const account = host.state.account;
-    const scope = selectedScope(account);
-    if (!scope) {
-      panel.dataset.blocked = 'true';
-      status.textContent = 'Open a supported JubJub Passport ACC to inspect its original payment.';
-      return;
-    }
-    const active = await readActive(scope);
-    if (host.state.account !== account) return;
-    panel.dataset.blocked = String(!!active && !active.withdrawal);
-    status.textContent = namedNightStatus(active);
-    button.textContent = active ? 'Resume original NIGHT payment' : 'Review named NIGHT payment';
-    if (active) {
-      recipient.value = active.intent.name;
-      amount.value = active.intent.amount;
-    }
-    return active;
-  };
+  const inspect = createNamedNightInspector(host, panel, status, button, recipient, amount);
   const send = async () => {
     const account = host.state.account;
     const wallet = host.state.devWallet;
@@ -364,27 +504,19 @@ export function createNamedNightPage(
     host.stage('resolve');
     const active = await readActive(scope);
     checkScope();
-    if (active && !active.withdrawal)
-      throw new Error(
-        'The original owner attempt has no transaction ID. Inspect it before another payment.',
-      );
-    if (
-      active &&
-      !window.confirm(`${namedNightStatus(active)}\n\nCheck only these original legs now?`)
-    )
-      return;
+    checkedActiveNightRecord(active);
+    const failed = active ? await readFailedNamedNightOriginal(scope, active) : undefined;
+    checkScope();
+    if (!confirmPriorNightPayment(active, failed?.leg === 'deposit')) return;
     const bridge = await wallet.nightBridge.getAddress();
     checkScope();
-    const request =
-      active?.intent ??
-      newNamedNightRequest({
-        requestId: crypto.randomUUID(),
-        name: recipient.value,
-        amount: amount.value,
-        networkId: account.networkId,
-        source: account.address,
-        bridge,
-      });
+    const request = selectedNamedNightRequest(
+      active,
+      account,
+      bridge,
+      recipient.value,
+      amount.value,
+    );
     const connected = await connectedPageSend(
       host,
       account,
@@ -393,33 +525,38 @@ export function createNamedNightPage(
       scope,
       checkScope,
       active,
+      failed?.leg === 'deposit',
     );
     try {
-      const submitted = await connected.send(request);
+      const submitted = await submitNamedNight(connected, request, failed?.leg === 'deposit');
       host.stage('reconcile');
       if (submitted.phase === 'deposit-pending')
-        host.status('Both original NIGHT payment IDs are saved. Checking their finality.');
+        host.status(
+          failed?.leg === 'deposit'
+            ? 'The saved withdrawal and replacement deposit IDs are recorded. Checking finality.'
+            : 'Both original NIGHT payment IDs are saved. Checking their finality.',
+        );
       const result = await settleSubmittedDeposit(submitted, request, connected, checkScope);
       host.record('namedNightPayment', {
         requestId: request.requestId,
         phase: result.phase,
         withdrawal: result.withdrawal.hash,
         ...(result.deposit && { deposit: result.deposit.hash }),
+        ...(failed?.leg === 'deposit' && { repairedFrom: failed.hash }),
       });
       traceOperation('namedNight.phase', {
         requestId: request.requestId,
         phase: result.phase,
         withdrawal: result.withdrawal.hash,
         ...(result.deposit && { deposit: result.deposit.hash }),
+        ...(failed?.leg === 'deposit' && { repairedFrom: failed.hash }),
       });
-      if (result.phase !== 'completed')
+      if (result.phase.endsWith('-pending'))
         traceOperation('namedNight.pending', { requestId: request.requestId });
       await inspect();
-      host.status(
-        result.phase === 'completed'
-          ? 'Both original NIGHT payment legs finalized. Refresh the originally reviewed recipient ACC to check its balance.'
-          : 'The original NIGHT payment remains pending. Keep its IDs and resume only those legs.',
-      );
+      const detail = settledNamedNightStatus(result, failed?.leg === 'deposit');
+      if (result.phase.endsWith('-failed')) status.textContent = detail;
+      host.status(detail);
     } catch (error) {
       if (error instanceof NightOwnerPreSubmitRefused)
         traceOperation('namedNight.preSubmitRefused', { requestId: request.requestId });
@@ -429,14 +566,31 @@ export function createNamedNightPage(
           withdrawal: error.withdrawal.hash,
         });
       }
+      let interruptedStatus: string | undefined;
       try {
         const retained = await readActive(scope);
         if (retained && !retained.withdrawal)
           traceOperation('namedNight.pending', { requestId: retained.intent.requestId });
-        await inspect();
+        const inspected = await inspect();
+        if (error instanceof NightDepositInterrupted) {
+          interruptedStatus = unsubmittedNamedNightDepositStatus(
+            inspected,
+            request,
+            error.withdrawal,
+          );
+        }
       } catch {
         status.textContent =
           'The original NIGHT payment journal needs inspection. Do not start another payment.';
+      }
+      if (error instanceof NightDepositInterrupted && interruptedStatus) {
+        host.record('namedNightPayment', {
+          requestId: request.requestId,
+          phase: 'deposit-not-submitted',
+          withdrawal: error.withdrawal.hash,
+        });
+        host.status(interruptedStatus);
+        return;
       }
       throw error;
     }

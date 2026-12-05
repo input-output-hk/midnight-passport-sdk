@@ -15,7 +15,9 @@
     "test:midnames-handoff": "node --import tsx e2e/midnames-handoff.e2e.ts",
     "test:claim-lanes-browser": "node --import tsx e2e/claim-lanes-browser.e2e.mjs",
     "test:two-browser-native": "node --import tsx e2e/midnames-two-browser-native.e2e.mjs",
+    "test:two-browser-funding-native": "node e2e/midnames-two-browser-funding-native.e2e.mjs",
     "test:two-browser-payment-native": "node e2e/midnames-two-browser-payment-native.e2e.mjs",
+    "test:two-browser-refusals-native": "node e2e/midnames-two-browser-refusals-native.e2e.mjs",
     "test:midnames-night-page": "node --import tsx e2e/midnames-night-page.e2e.ts",
     "test:background": "node --import tsx e2e/background-quality.e2e.ts"
   },
@@ -38,6 +40,7 @@
     "@midnightntwrk/wallet-sdk-hd": "3.1.0-rc.0",
     "@midnightntwrk/wallet-sdk-shielded": "4.0.0-rc.0",
     "@midnightntwrk/wallet-sdk-unshielded-wallet": "4.0.0-rc.0",
+    "@midnightntwrk/zkir-v3": "3.2.1",
     "buffer": "6.0.3",
     "rxjs": "7.8.2"
   },

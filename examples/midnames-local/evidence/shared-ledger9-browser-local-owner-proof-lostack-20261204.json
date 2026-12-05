@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "scope": "shared-ledger9-browser-local-owner-proof-two-sponsor-native-lost-dispatch-response",
+  "testedSource": "220b62909eac23df0b95c1d1585b3fb1a7b0b3a8",
+  "networkId": "undeployed",
+  "registryAddress": "90e8734cc3ddc8aaf649b969ecfb61828f75d580725670a0718ed19a8f4a8fe0",
+  "indexerApi": "v4",
+  "browserProfile": "two fresh isolated headless Chrome profiles with mock PRF passkeys",
+  "selectedFinalizedBlock": {
+    "height": 208503,
+    "hash": "64b76f31818f0654749726cdb1464201d299570b09fb44d123a05adfe2c1c88b"
+  },
+  "privateNativeReceiptSha256": "9c0c9b2d4f95f2becc7c9a5053c9d5e8a023c3437059dad59c5c7ccac105e070",
+  "privateFinalityReceiptSha256": "caf49103404b684f70e8d38bb8a9150cb4346de6a2f5c3c9cf8e346cc5205c73",
+  "proofNetwork": [
+    {
+      "publicParameters": 1,
+      "nonGetPublicParameters": 0,
+      "privateProofRequests": 0
+    },
+    {
+      "publicParameters": 1,
+      "nonGetPublicParameters": 0,
+      "privateProofRequests": 0
+    }
+  ],
+  "droppedFirstDispatchResponse": true,
+  "readOnlyReopen": "PASS; zero new dispatches after both sponsor lanes turned over",
+  "claims": [
+    {
+      "name": "e2e381a-cedeb27b1d.night",
+      "accountAddress": "2a6100ba6b594c53a36de4c2a6279a271ed3a20d0e7d524eb859e32c35e235b9",
+      "transactionSha256": "825c61b73f3c9b45063fe3a5f0d0117a0fcae59e707e552bae8a77e29b5f8705",
+      "browserDispatchCount": 1,
+      "finalizedSuccess": true,
+      "ownerAndTargetMatched": true
+    },
+    {
+      "name": "e2e381b-6e2814ee0f.night",
+      "accountAddress": "a3a8f20970edd395f37ae631c306b5e1c28bc2a24b56af51a4d88070ac54ba76",
+      "transactionSha256": "52e25fac21bfd3ce00c9b6cf894510815e1144e38c6f32ccacddc19540d6741e",
+      "browserDispatchCount": 1,
+      "finalizedSuccess": true,
+      "ownerAndTargetMatched": true
+    }
+  ],
+  "limits": [
+    "The drop was the browser-facing response after sponsor dispatch acceptance; it does not exercise a connection lost before the sponsor received the request.",
+    "This qualifies this local two-sponsor router and mock-passkey browser worker against one shared Ledger 9 node and Indexer API v4. Independent writers, physical passkeys, online Midnames providers and a published release remain unqualified.",
+    "This run did not exercise a named NIGHT transfer."
+  ]
+}

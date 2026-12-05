@@ -120,8 +120,8 @@ remains the supported local ACC-to-ACC route. The demo launcher starts the
 owned stack before its dedicated funding wallet and waits for both before
 declaring readiness. Early and transient funding
 reads can be retried without creating another deposit. After a confirmed
-deposit or account opening, the page waits through additional read-only
-inventory observations for a delayed funding-wallet indexer cycle; the
+deposit or account opening, the page waits through up to five minutes of
+read-only inventory observations for a delayed funding-wallet indexer cycle; the
 confirmed ACC balance remains visible and the deposit stays disabled until
 current wallet availability is observed.
 The fast named NIGHT browser check uses two separate Chromium processes with
@@ -129,8 +129,13 @@ independent mock passkeys and saved originals to catch cross-profile recovery
 leaks. A separate shared Ledger 9 run with two headless Chrome profiles and
 mock passkeys completed two ACC activations, two paid name claims, funding and
 a three-unit named NIGHT transfer. The sending and receiving ACC balances moved
-from 10/10 to 7/13, and both transfer legs finalized. This is a local native
-result; isolated Chromium/WebKit and physical-passkey acceptance remain open.
+from 10/10 to 7/13, and both transfer legs finalized. A later
+[Chromium/WebKit local journey](../../examples/midnames-local/evidence/shared-ledger9-chromium-webkit-named-night-20261205.json)
+used persistent Playwright profiles and mock passkeys for two activations,
+overlapping claims, separate UI deposits and a reviewed named send of one
+smallest NIGHT unit. Its reopened balances were 10/10 → 9/11 smallest NIGHT
+units. Physical Safari passkeys and online
+provider acceptance remain open.
 The live claim gate prepares registry proofs in sequence after a parallel
 attempt exposed a fee-success/claim-failure race. See
 [#389](https://github.com/input-output-hk/midnight-passport-sdk/issues/389).
@@ -311,6 +316,16 @@ the journal retained one archived payment with no active intent. This covers
 one between-leg recovery path on the isolated 0.36.1 chain; real passkeys and
 online naming remain separate acceptance work.
 
+For this known between-leg state, the page distinguishes a finalized withdrawal
+with no deposit ID from an uncertain deposit outcome. It shows the saved
+original and offers a deposit-only resume. A missing withdrawal ID or saved
+deposit ID continues to require exact original-ID inspection.
+The [shared Ledger 9 fault-injection replay](../../examples/midnames-local/evidence/shared-ledger9-exact-review-partial-recovery-20261205.json)
+observed that message in Chrome, then reopened the saved synthetic profile and
+completed only the original deposit. Its two canonical transactions moved the
+sender/recipient balances 30/50 → 29/50 → 29/51 smallest NIGHT units; both
+final ACC balances matched a node-pinned read at one finalized block.
+
 The [candidate-to-old connected browser run](../../examples/midnames-local/evidence/candidate-to-old-connected-browser-night-20261123.json)
 then exercised the explicit mixed-recipient route on the shared Ledger 9
 stack. A retained, previously funded candidate sender paid the old-binding
@@ -454,6 +469,15 @@ shown as unsent; after expiry, the sponsor can verify and archive it before a
 fresh quote. A fenced or uncertain original stays pending. The older native dispatch fixture injects its
 quote after proof, so that run does not qualify pre-proof user review. See
 [the recovery flow](../site/names.md#recover-the-sponsors-original-claim-in-the-demo).
+The named NIGHT control requires a complete local node pin. Its recipient
+binding and source balance must match node state at finalized blocks before
+owner review; unavailable or divergent reads refuse the payment.
+For a saved named NIGHT payment, an indexer-reported `FAILURE` in a node-canonical finalized block now shows
+the exact failed leg and keeps every saved original ID for inspection. It does not
+offer an automatic replacement; partial success or unavailable finality stays
+unresolved until a separately reviewed repair path is qualified. A read-only
+reopen check restores the failed-leg label when local chain readers respond;
+otherwise the panel asks for an original-finality check before any deposit.
 The separate native `claim-preproof` fixture displays a fixture-issued quote
 in owner Chromium and requires an automated approve click before naming PRF
 and proof. Its signed `e456638` fresh run passed with one sponsored claim and

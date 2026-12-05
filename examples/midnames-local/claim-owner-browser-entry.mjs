@@ -5,12 +5,7 @@ import { indexerPublicDataProvider } from '@midnight-ntwrk/midnight-js-indexer-p
 import { setNetworkId } from '@midnight-ntwrk/midnight-js-network-id';
 import * as ledgerV9 from '@midnight-ntwrk/midnight-js-protocol/ledger';
 import * as midnightTypes from '@midnight-ntwrk/midnight-js-types';
-import {
-  CostModel,
-  createCheckPayload,
-  createProvingPayload,
-  parseCheckResult,
-} from '@midnight-ntwrk/midnight-js-protocol/ledger';
+import { CostModel } from '@midnight-ntwrk/midnight-js-protocol/ledger';
 import {
   ZKConfigProvider,
   ZKConfigRegistry,
@@ -66,23 +61,78 @@ class ClaimArtifacts extends ZKConfigProvider {
   }
 }
 
-function localProver(artifacts) {
+function localProver(artifacts, registryAddress) {
   const registry = new ZKConfigRegistry([artifacts]);
   const lookupKey = async (location) => {
     const config = await registry.resolveKeyLocation(location);
     return config && zkConfigToProvingKeyMaterial(config);
   };
+  const worker = new Worker(new URL('./claim-owner-proof-worker.mjs', import.meta.url), {
+    type: 'module',
+  });
+  const pending = new Map();
+  let nextId = 0;
+  let closed = false;
+  let readyResolve;
+  let readyReject;
+  const ready = new Promise((resolve, reject) => {
+    readyResolve = resolve;
+    readyReject = reject;
+  });
+  void ready.catch(() => {});
+  const readyTimer = setTimeout(() => fail('Local owner proof worker did not start.'), 30_000);
+  const fail = (message = 'Local owner proof failed.') => {
+    if (closed) return;
+    closed = true;
+    clearTimeout(readyTimer);
+    readyReject(new Error(message));
+    for (const request of pending.values()) {
+      clearTimeout(request.timer);
+      request.reject(new Error(message));
+    }
+    pending.clear();
+    worker.terminate();
+  };
+  worker.addEventListener('error', () => fail());
+  worker.addEventListener('messageerror', () => fail());
+  worker.addEventListener('message', ({ data }) => {
+    if (data.type === 'ready') {
+      clearTimeout(readyTimer);
+      readyResolve();
+      return;
+    }
+    const request = pending.get(data.id);
+    if (!request) return;
+    pending.delete(data.id);
+    clearTimeout(request.timer);
+    if (data.type === 'result') request.resolve(data.value);
+    else request.reject(new Error('Local owner proof failed.'));
+  });
+  const run = (op, preimage, location, binding) =>
+    new Promise((resolve, reject) => {
+      if (closed) {
+        reject(new Error('Local owner proof is closed.'));
+        return;
+      }
+      const id = ++nextId;
+      const timer = setTimeout(() => {
+        fail('Local owner proof timed out.');
+      }, 240_000);
+      pending.set(id, { resolve, reject, timer });
+      void ready
+        .then(() => {
+          if (!closed) worker.postMessage({ id, op, preimage, location, binding, registryAddress });
+        })
+        .catch(() => {
+          if (!closed) fail();
+        });
+    });
   return {
     lookupKey,
-    async check(preimage, location) {
-      const key = await lookupKey(location);
-      return parseCheckResult(
-        await binary('/owner-proof/check', createCheckPayload(preimage, key?.ir)),
-      );
-    },
-    async prove(preimage, location, binding) {
-      const key = await lookupKey(location);
-      return binary('/owner-proof/prove', createProvingPayload(preimage, binding, key));
+    check: (preimage, location) => run('check', preimage, location),
+    prove: (preimage, location, binding) => run('prove', preimage, location, binding),
+    close: () => {
+      fail();
     },
   };
 }
@@ -208,10 +258,10 @@ export async function prove(input, id, check = () => {}) {
         input.registryAddress,
       );
       check();
-      const tx = await unprovenTx.prove(
-        localProver(zkConfigProvider),
-        CostModel.initialCostModel(),
-      );
+      const prover = localProver(zkConfigProvider, input.registryAddress);
+      const tx = await unprovenTx
+        .prove(prover, CostModel.initialCostModel())
+        .finally(() => prover.close());
       return { ownerCommitment, bytes: tx.serialize() };
     },
     check,

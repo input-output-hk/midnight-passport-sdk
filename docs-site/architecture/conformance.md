@@ -65,6 +65,14 @@ origins alone do not prove separate backend operators or cryptographic state
 inclusion. There is still no known Passport ACC contract target in this
 registry snapshot and no online name-to-ACC admission.
 
+A later source-preview online admission checker requires each configured
+indexer's **registry and deployed ACC state bytes** to match the separately
+configured node at one finalized block before it accepts an independently
+supplied known contract-call name mapping. It records both state hashes and
+refuses unpinned reads or a missing ACC check. This hardens the checker, but
+there is no positive online Passport ACC mapping or live checker receipt yet;
+the operator, ownership, and cryptographic inclusion limits still apply.
+
 A later [independent local indexer read](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/independent-indexer-local-provenance-20261122.json)
 at signed `aa0d436d` used a second self-hosted Indexer API v4 instance with
 separate storage and credentials. Both indexers returned identical serialized
@@ -73,6 +81,16 @@ same `paidfix.night` contract target through the configured two-provider
 resolver. They shared one node. This demonstrates local provider
 replaceability, not independent node consensus, authenticated contract-state
 bytes, an online mapping, or full P2/P8 conformance.
+
+A [5 December local node/indexer comparison](https://github.com/input-output-hk/midnight-passport-sdk/blob/1818b386bf0b29fcf0eaff54a1330ddb925366a7/examples/midnames-local/evidence/shared-ledger9-independent-node-mapping-20261205.json)
+at signed source `1a861e24` read the registry and two activated ACCs from the
+canonical finalized Ledger 9 node and Indexer API v4 at the same block.
+All three serialized states matched byte for byte. The pinned Midnames reader
+independently decoded both sources to the same two contract-call name→ACC
+targets; swapped expected targets were refused without a success receipt.
+This adds a direct node data path to the local P2/P8 evidence. It does not
+establish independent online operators, cryptographic inclusion, physical
+passkeys, or public `passport.night` authority.
 
 The [Compact 0.36 read-only registry probe](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/compact036-readonly-20261119.json)
 reproduced all 13 pinned circuit and key bytes and decoded an existing local
@@ -154,6 +172,16 @@ review. This advances local P2 onboarding but does not establish public
 `passport.night`, real-provider consent, total-loss name continuity, an online
 provider, or a released candidate ACC binding.
 
+**Saved-credential continuity, 4 December 2026:** At signed source
+`5c568e4`, two fresh Chrome processes reopened distinct retained mock-passkey
+ACCs and rederived their original public name-owner commitments in browser
+memory. A separate [local receipt](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-saved-name-owner-continuity-20261204.json)
+compares both current `.night` owner commitments and ACC contract targets with
+node-finalized registry state at block 211120. This supports reopening with
+the **same available credential** after process restart. A replacement
+credential, physical provider, total credential loss, public
+`passport.night` and online provider remain unqualified.
+
 | Architecture surface | SDK status and evidence | Difference or limit against the target |
 | --- | --- | --- |
 | ACC custody and account lifecycle · C1, C4, P1 | **Implemented subset.** The pinned [`acc-s3r1.1` binding](https://github.com/input-output-hk/midnight-passport-sdk/blob/8117a10f9938093d21d656f8c504398957c58ac9/packages/contract/src/capabilities.generated.ts), [account flows](/guides/account-lifecycle), and [asset guide](/guides/assets) cover deployment, activation, reads, deposits, and supported withdrawals. | This is one binding and supported circuit set, not all future ACC versions. Deployment, credential access, proof, sponsorship, and settlement still require host ports. [Upstream reference limits](https://github.com/midnightntwrk/passport/blob/99062671d939641cb9ed9274d3d18fce764d539a/contract/README.md) are separate from this SDK's qualification. |
@@ -177,6 +205,23 @@ device wallet and local mock JubJub credential. It does not qualify real
 provider consent, online naming, or an independent inclusion proof beyond the
 configured indexer and node checks.
 
+The opt-in local named NIGHT page requires a complete node and chain anchor pin.
+Before owner review, it checks the recipient binding and sender balance against
+indexer state selected at finalized blocks and compares those ACC state bytes
+with the configured node. A missing or divergent node read refuses the route.
+Each read selects a fresh block; this is not an atomic snapshot across the name,
+recipient and balance, and the route is rechecked before payment dispatch.
+A [shared-chain headless refusal receipt](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-node-pinned-value-refusals-20261205.json)
+records unchanged browser balances and journal after an injected sender ACC
+node-state mismatch. It is local synthetic evidence, not an online qualification.
+A subsequent [current-head local named payment](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-node-pinned-value-payment-20261205.json)
+finalized one automated synthetic NIGHT withdrawal and ACC deposit. Its runner
+checked the main route fields, but not the complete displayed review. The
+pre-send browser/service read showed 33/47 smallest NIGHT units. A later
+finalized block matched registry and both ACC state bytes to the node and
+decoded 32/48 smallest NIGHT units. The automated mock-passkey review does not
+qualify physical consent or independent online routing.
+
 A later [candidate-to-old connected browser run](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/candidate-to-old-connected-browser-night-20261123.json)
 qualified one local mixed-version name route and one fresh-process recovery
 after an interrupted recipient proof. The host pinned the old recipient's full
@@ -191,6 +236,53 @@ chain. Node and Indexer API v4 confirmed both payment legs, with balances
 10/6 → 9/7. An earlier ambiguous funding original remains pending. Long-proof
 recovery, physical consent, online provenance and a released candidate binding
 are still unqualified.
+
+A [shared-chain two-account follow-up](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-sequential-funding-named-night-20261204.json)
+at signed source `c0cd6f4f` verified sequential credits to two distinct
+mock-passkey ACCs on one continuously running funding service, then one
+reviewed browser payment to the second account's `.night` contract target.
+The first credit used a direct fenced service request and the second used
+Chrome's funding UI. Withdrawal and deposit both finalized, and a
+node-compared same-block read matched both browser balances at 17/23 smallest
+NIGHT units. Inventory recovered after temporary unavailability, but this
+does not prove the provider cause or expand P2/P8 to public `passport.night`,
+independent online writers, physical passkeys, or a released binding.
+
+A [later local two-browser UI run](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-two-browser-ui-funding-named-night-20261204.json)
+at signed source `c2ee4e24` funded both retained mock-passkey ACCs through
+their separate Chrome UIs on the same running sponsor. All four funding
+transactions finalized and strict inventory recovered after each credit.
+One reviewed named NIGHT send finalized both legs, and node-checked ACC state
+and read-only browser reopening agreed on 26/34 smallest NIGHT units. This
+closes the local two-browser UI coverage gap; it does not establish a provider root cause,
+online `passport.night` or P2/P8 behavior, physical passkeys, or a released
+binding.
+
+A later [guarded local payment receipt](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-guarded-two-browser-payment-20261204.json)
+at signed source `2509226a` adds two current-head mock-passkey sends between
+the retained named ACCs. The browser runner accepted only the exact payment
+review; both ordinary legs finalized, and a second run recovered the same
+withdrawal after intentionally blocking deposit proving. Separate reads
+matched registry and ACC state bytes to the node at finalized blocks 212274
+and 212310. This strengthens the local two-leg and original-intent subset of
+#318; it does not resolve P2's public namespace, real-provider consent, or
+P8's independent online operator requirements.
+
+A later [Chromium/WebKit local receipt](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-chromium-webkit-named-night-20261205.json)
+records separate persistent Playwright mock-passkey profiles completing two
+ACC activations, overlapping registrations, UI deposits and one reviewed named
+NIGHT send of one smallest unit. Reopened balances moved 10/10 → 9/11 smallest NIGHT units. WebKit engine coverage does
+not establish physical Safari passkey custody or online name authority.
+
+At signed source `1acf00a6`, a later [local exact-review-guard payment](https://github.com/input-output-hk/midnight-passport-sdk/blob/0472245e13e49129e0d4a48dcf2138530bd82773/examples/midnames-local/evidence/shared-ledger9-exact-review-guard-payment-20261205.json)
+bound one full displayed route and one credential ceremony to fresh
+node-pinned name, ACC, binding and balance reads and a verified local wallet
+bridge. One saved request produced distinct finalized withdrawal and deposit
+IDs. A separate same-block node/indexer check matched the registry and both
+ACC states at 31/49 smallest NIGHT units. Two earlier pre-submit diagnostics
+had no leg IDs and left balances unchanged. This strengthens the local
+P2/P8 named-payment subset; public namespace authority, human consent,
+physical providers and wider partial-leg recovery remain open.
 
 The later [isolated 0.36.1 routing-refusal evidence](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/compact0361-native-routing-refusals-20261123.json)
 tests MIP-0007's address-class distinction for this local subset. A name with

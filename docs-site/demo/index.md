@@ -40,9 +40,9 @@ before declaring the demo ready. An early read or temporary backend outage
 returns a retryable `503` for an ACC funding read;
 **Refresh availability** can read again without submitting another deposit.
 After account opening or a confirmed deposit, the source demo keeps checking
-current wallet availability with bounded GET reads while the funding wallet
-catches up. It shows the confirmed ACC balance but leaves another deposit
-disabled until a synchronized inventory observation arrives. An explicit
+current wallet availability with GET reads for up to five minutes while the
+funding wallet catches up. It shows the confirmed ACC balance but leaves
+another deposit disabled until a synchronized inventory observation arrives. An explicit
 refresh or withdrawal read uses a shorter bound. These checks never resend
 the previous deposit or replace an uncertain request ID.
 In the current source preview, **Fund Passport account** saves one request ID
@@ -85,8 +85,18 @@ one lane; reload, preparation, dispatch, and recovery stay on that lane. A lost
 first response releases the lane only after all quotes expire and the sponsor
 journal confirms no original began. This has synthetic process and two-Chrome
 cookie/restart tests. A funded
-two-browser native issuance and restart
-check are still required before presenting simultaneous claims as qualified.
+two-browser native run now registered two paid names to separate ACCs with
+one dispatch each after one browser lost its dispatch response. A fresh
+read-only reopen and node-finalized binding check passed; the
+[redacted receipt](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-browser-local-owner-proof-lostack-20261204.json)
+records the local mock-passkey scope. Independent online writers and physical
+passkeys remain unqualified.
+A [combined local journey](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-two-browser-complete-journey-20261204.json)
+continued those same profiles: each ACC received 10 smallest units of NIGHT,
+the sender wallet registered DUST, and a payment of 1 smallest unit of NIGHT
+by the recipient's name finalized both legs. Fresh browser reads showed ACC
+balances 10/10 → 9/11 in the same smallest units; node-finalized checks
+matched all six funding and payment transactions and both name bindings.
 Do not clear either browser's site data or the sponsor journal.
 An expired quote with no prepared transaction or send fence can be retired by
 the local sponsor when you choose **Continue registration**. The sponsor archives

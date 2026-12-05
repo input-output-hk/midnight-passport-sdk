@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "scope": "repeatable two-browser no-submit named NIGHT refusals on shared Ledger 9",
+  "sourceHead": "0221c88e09b499e1979ccff1edb4bcb6716be409",
+  "networkId": "undeployed",
+  "indexerApi": "v4",
+  "credentialProfile": "two retained independent development mock-passkey Chrome profiles",
+  "registryAddress": "90e8734cc3ddc8aaf649b969ecfb61828f75d580725670a0718ed19a8f4a8fe0",
+  "cases": [
+    {
+      "kind": "absent-name",
+      "result": "NightNameUnavailable",
+      "ownerDialogs": 0,
+      "proofPosts": 0,
+      "mutationPosts": 0,
+      "paymentJournalUnchanged": true
+    },
+    {
+      "kind": "insufficient-balance",
+      "result": "NightInsufficientBalance",
+      "ownerDialogs": 0,
+      "proofPosts": 0,
+      "mutationPosts": 0,
+      "paymentJournalUnchanged": true
+    }
+  ],
+  "journalSha256Before": "1f8b5be64229c5aef4d788291231fdce7a057f7630e7e901c2ad97c1544bfbc1",
+  "journalSha256After": "1f8b5be64229c5aef4d788291231fdce7a057f7630e7e901c2ad97c1544bfbc1",
+  "browserBalancesBefore": ["35", "45"],
+  "browserBalancesAfter": ["35", "45"],
+  "nodeFinalizedBlockAfter": {
+    "height": 211888,
+    "hash": "ea7536594b6454407a494c03511a7a95c238d639515ccfc8f2651d30cc89b440",
+    "protocolVersion": 2001100
+  },
+  "nodeCheckedAccBalancesAfter": ["35", "45"],
+  "registryStateComparedToNode": true,
+  "accStatesComparedToNode": true,
+  "unit": "smallest unit of NIGHT",
+  "privateBrowserReceiptSha256": "c6de11c6780488bef9562302d27f25c121d9c235bc2ab5dcfa636c035c1979f3",
+  "privateNodeReceiptSha256": "300e7f1a70b7e45a167cc46e1ffc3233d2bb4a31d96288c41f51c15d6aa30137",
+  "limits": [
+    "The post-refusal node read was not the same instant as the browser balance display.",
+    "These two preflight cases do not qualify unsupported assets or targets, on-chain name repoint, physical passkeys, or online providers.",
+    "No new payment, claim, proof, or owner authorization was requested by this check."
+  ]
+}

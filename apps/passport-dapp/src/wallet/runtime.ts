@@ -30,7 +30,11 @@ import { walletSyncReady } from './sync.js';
 import { deviceNightDeposit } from './night-deposit.js';
 import { deviceNightWithdrawalFee } from './night-withdrawal-fee.js';
 import { deviceDustRegistration } from './dust-registration.js';
-import { exactFencedNightDeposit, journaledNightBridgeOutput } from './night-deposit-fence.js';
+import {
+  exactFencedNightDeposit,
+  journaledNightBridgeOutput,
+  supersededUnfencedNightDeposit,
+} from './night-deposit-fence.js';
 
 import type { DevWallet, DevWalletConfig, DevWalletConnectedApi } from './contracts.js';
 const SYNC_TIMEOUT_MS = 120_000;
@@ -158,12 +162,24 @@ export async function createWalletRuntime(
     rawBridge,
     config.networkId,
     true,
-    (scope, target, output) =>
-      journaledNightBridgeOutput(scope, target, output, config.indexerUri, config.nodeUri),
+    (scope, target, output, prior, repairReviewId) =>
+      journaledNightBridgeOutput(
+        scope,
+        target,
+        output,
+        config.indexerUri,
+        config.nodeUri,
+        undefined,
+        undefined,
+        undefined,
+        prior,
+        repairReviewId,
+      ),
     exactFencedNightDeposit,
     undefined,
     undefined,
     encodedBridge,
+    supersededUnfencedNightDeposit,
   );
   const withdrawalFee = deviceNightWithdrawalFee(
     facade,
@@ -200,6 +216,7 @@ export async function createWalletRuntime(
     },
     prepareDeposit: (request) => deposit.prepare(request),
     submitDeposit: (original) => deposit.submit(original),
+    releaseUnfencedDeposit: (original, reviewId) => deposit.releaseUnfenced(original, reviewId),
     balanceWithdrawalFee: (request) => withdrawalFee(request),
     prepareDustRegistration: () => dustRegistration.prepare(),
     submitDustRegistration: (original) => dustRegistration.submit(original),

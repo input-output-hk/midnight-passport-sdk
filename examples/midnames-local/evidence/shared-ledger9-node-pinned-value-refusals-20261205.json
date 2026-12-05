@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "kind": "shared-ledger9-node-pinned-named-night-value-refusals",
+  "observedAt": "2026-12-05",
+  "sourceHead": "2743e72a640721f0219ff9fcbdd671698d3a82b6",
+  "sourceTree": "f664f3cb86a37ea39f2411955621a7c39fe7d2f3",
+  "networkId": "undeployed",
+  "indexerApi": "v4",
+  "browserProfile": "two retained independent headless Chromium mock PRF profiles",
+  "checks": [
+    {
+      "kind": "absent-name",
+      "resultCode": "NightNameUnavailable",
+      "journalUnchanged": true,
+      "ownerDialogs": 0,
+      "proofPosts": 0
+    },
+    {
+      "kind": "insufficient-balance-with-node-matched-reads",
+      "resultCode": "NightInsufficientBalance",
+      "journalUnchanged": true,
+      "ownerDialogs": 0,
+      "proofPosts": 0
+    },
+    {
+      "kind": "sender-state-node-divergence",
+      "injection": "One sender ACC midnight_contractState response was replaced with a one-byte result during preflight.",
+      "tamperedSenderStateReads": 1,
+      "resultCode": "Unavailable",
+      "journalUnchanged": true,
+      "ownerDialogs": 0,
+      "proofPosts": 0
+    }
+  ],
+  "browserAccBalancesBeforeAndAfterSmallestNightUnits": ["33", "47"],
+  "privateReceiptSha256": {
+    "baseline": "4890f839f313b90edc63808ea899f9bda3ec2b8ef2fc46f91d4570965e4430cd",
+    "divergence": "cec32611d60259fd162f1f0377ff755997bad219e5ad919309feb2b8b91bf4c0"
+  },
+  "limits": [
+    "The browser balances were read before and after the no-submit checks; this run did not make a separate same-block canonical balance assertion.",
+    "No named NIGHT payment was submitted. This qualifies the local pre-review refusal and node-state comparison, not a successful value transfer at this source head.",
+    "Synthetic browser credentials, retained local accounts and the shared chain do not qualify physical passkeys, online providers or a released SDK."
+  ]
+}

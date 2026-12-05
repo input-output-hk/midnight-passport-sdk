@@ -8,7 +8,7 @@ export function fundingReadMessage(state: FundingReadState): string {
   return state === 'checking'
     ? 'Checking deposit availability…'
     : state === 'waiting'
-      ? 'Checking the funding wallet again…'
+      ? 'Waiting for the funding wallet to catch up; this may take a few minutes…'
       : state === 'unavailable'
         ? 'Availability could not be confirmed. Refresh to check again.'
         : '';
@@ -20,6 +20,10 @@ interface FundingBalanceView {
   readonly night: string;
   readonly fundedAsset: string;
   readonly assets: readonly DemoFundingAsset[];
+}
+
+function inventoryBudgetRemaining(background: boolean, now: () => number, startedAt: number) {
+  return background ? 300_000 - (now() - startedAt) : Number.POSITIVE_INFINITY;
 }
 
 /** Reference-app read orchestration. All UI projections, including errors, share one fence. */
@@ -36,6 +40,7 @@ export function createFundingBalanceReader(options: {
   readonly state?: (state: FundingReadState) => void;
   readonly pause?: (ms: number, signal: AbortSignal) => Promise<void>;
   readonly timeoutMs?: number;
+  readonly now?: () => number;
 }) {
   const begin = fundingReadGuard(options.current);
   const endpoint = options.url.toString();
@@ -55,11 +60,18 @@ export function createFundingBalanceReader(options: {
       if (!isCurrent()) return;
       const url = new URL(endpoint);
       url.searchParams.set('accountAddress', address);
-      // The funding wallet can take another indexer cycle after a confirmed deposit.
-      // Background reads on open/confirmation wait longer; explicit action reads stay short.
-      // Only repeat this GET observation, never the transfer or its request ID.
-      const attempts = optionsForRead.waitForInventory ? 8 : 3;
+      // The funding wallet may need several minutes to catch up after a confirmed
+      // deposit. Only repeat this GET observation, never the transfer or its ID.
+      const background = optionsForRead.waitForInventory === true;
+      const now = options.now ?? (() => performance.now());
+      const startedAt = now();
+      const attempts = background ? 60 : 3;
+      let lastBalances: { night: string; fundedAsset: string } | undefined;
       for (let attempt = 0; attempt < attempts; attempt++) {
+        if (attempt > 0 && inventoryBudgetRemaining(background, now, startedAt) <= 0) {
+          options.state?.('unavailable');
+          return lastBalances;
+        }
         options.state?.('checking');
         const body = (await fundingObservation(
           options.fetch,
@@ -86,13 +98,22 @@ export function createFundingBalanceReader(options: {
           night: balances.night,
           fundedAsset: balances.fundedAsset,
         });
+        lastBalances = { night: balances.night, fundedAsset: balances.fundedAsset };
         const waiting = discovery.assets.some((asset) => asset.availability === 'unavailable');
         if (!waiting || attempt === attempts - 1) {
           options.state?.(waiting ? 'unavailable' : 'ready');
-          return { night: balances.night, fundedAsset: balances.fundedAsset };
+          return lastBalances;
         }
         options.state?.('waiting');
-        await (options.pause ?? fundingPause)((attempt + 1) * 1000, controller.signal);
+        const remaining = inventoryBudgetRemaining(background, now, startedAt);
+        if (remaining <= 0) {
+          options.state?.('unavailable');
+          return lastBalances;
+        }
+        await (options.pause ?? fundingPause)(
+          Math.min((attempt + 1) * 1000, 10_000, remaining),
+          controller.signal,
+        );
         if (!isCurrent()) return;
       }
     } catch (error) {
