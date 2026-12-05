@@ -735,6 +735,37 @@ qualification. Physical passkeys, independent online authority and a released
 binding remain unqualified. [#397](https://github.com/input-output-hk/midnight-passport-sdk/issues/397)
 tracks the private runner's complete-dialog and duplicate-prompt guard before reuse.
 
+For a future native payment run, the source-controlled
+[`native-named-payment-review.mjs`](../../scripts/qualification/native-named-payment-review.mjs)
+guard requires a frozen route snapshot **before** the send click: both ACCs and
+bindings, canonical name, registry, bridge and its encoded wallet address,
+network, amount, fresh source balance, exact withdrawal/deposit operations,
+and planned request and consent-flow IDs. Obtain the name target, bindings and
+balance from fresh finalized node-pinned reads; a prior receipt is not a fresh
+snapshot. `planNativeNamedPaymentIds` installs
+those two IDs in a fresh test page just before the click. Attach `guard.dialog`
+as the browser dialog listener and call `guard.arm()` immediately before the
+click. It accepts only one byte-for-byte matching review after the caller's
+`persist` callback resolves. The native runner must fsync its private receipt
+before that callback resolves; a no-op callback does **not** make a payment
+run durable. Every other or repeated dialog is dismissed. Pass any
+visible payment ceremony to `guard.handleVisibleCeremony`, which checks its
+complete displayed details and route metadata against the pre-click snapshot
+and clicks **Cancel** for an unknown or repeated step. Call
+`guard.assertHealthy()` during the run and `guard.assertComplete()` before
+claiming review acceptance. Use a distinct durable request ID, check for an
+unresolved original before the click, and preserve the original journal and IDs if any
+later proof, dispatch or finality result is uncertain. The fake-dialog suite
+can be run without moving value:
+
+```sh
+nix develop -c node --test tests/native-named-payment-review.test.mjs
+```
+
+The guard and its fake fixture do not retroactively qualify the preceding
+payment. A new exact-head native run using the guard, canonical leg checks and
+a separate same-block ACC comparison remains #397's release gate.
+
 ## Compare a local name through the node and indexer
 
 The read-only `check-independent-node-mapping.mjs` attaches to the existing
