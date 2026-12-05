@@ -246,6 +246,12 @@ try {
         expected: /This name has no supported Passport ACC contract target/,
       },
       {
+        kind: 'self-recipient',
+        name: registration.names[0],
+        amount: '1',
+        expected: /This name resolves to the open Passport ACC/,
+      },
+      {
         kind: 'insufficient-balance',
         name: registration.names[1],
         amount: String(BigInt(receipt.senderBefore) + 1n),

@@ -687,8 +687,9 @@ human or physical-provider approval, an online name, or a released package.
 
 For a no-submit check on the two retained local browser profiles, use a fresh
 private receipt path. The test reopens both mock-passkey ACCs, attempts an absent
-recipient and an amount above the live sender balance, and requires both to
-refuse before owner review, proof, or transaction submission. It compares the
+recipient, the sender's own registered name, and an amount above the live sender
+balance. All three must refuse before owner review, proof, or transaction submission.
+It compares the
 complete browser payment journal before and after each refusal, then reopens
 the recipient to check both displayed balances. It never approves or sends a
 payment. Keep both Chrome profiles closed in other processes while it runs:
@@ -700,9 +701,10 @@ PASSPORT_MIDNAMES_TWO_BROWSER_REFUSALS_NATIVE=1 nix develop -c \
   /absolute/private/new-refusal-receipt.json
 ```
 
-This verifies the connected local UI and retained journal for those two
-preflight cases. Unsupported asset and target classes, on-chain name repoint,
-physical passkeys, and online providers require their separate qualification.
+This verifies the connected local UI and retained journal for those three
+preflight cases. Unsupported asset and non-contract target classes, on-chain
+name repoint, physical passkeys, and online providers require separate
+qualification.
 
 ## Compare a local name through the node and indexer
 
