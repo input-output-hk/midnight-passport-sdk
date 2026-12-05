@@ -1118,6 +1118,14 @@ original request and withdrawal before saying that this app did not submit a
 deposit, then offers **Resume original NIGHT payment**. A deposit with a saved
 ID stays in original-only finality reconciliation; an absent withdrawal ID
 still blocks automatic retry.
+The source reader also distinguishes an exact indexer-reported `FAILURE` only after
+checking its ordered identifiers, decoded transaction and node-canonical
+finalized block. A failed withdrawal or deposit remains fenced under the
+original request and is displayed as failed instead of pending. The node checks
+the block's canonical finality, while the result status still comes from the
+configured indexer. The app does
+not create a replacement transaction from that observation; a reviewed repair
+of a failed deposit and its bridge output still needs qualification.
 The [shared Ledger 9 recovery receipt](../../examples/midnames-local/evidence/shared-ledger9-exact-review-partial-recovery-20261205.json)
 qualifies that message and deposit-only resume with a mock PRF passkey, an
 intercepted pre-service proof request and two fresh Chrome processes. It

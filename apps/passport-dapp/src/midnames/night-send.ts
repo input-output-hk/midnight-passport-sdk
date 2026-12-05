@@ -141,6 +141,8 @@ interface NightSendCorePorts {
   prepareDeposit(intent: NightSendIntent, withdrawal: NightSendLeg): Promise<PreparedLeg>;
   /** Require canonical successful finality for the exact prepared transaction. */
   finalized(original: NightSendLeg): Promise<boolean>;
+  /** An exact finalized failure observation keeps the original fenced for manual repair. */
+  failed?(original: NightSendLeg): Promise<boolean>;
 }
 
 type NightSendPorts = NightSendCorePorts &
@@ -548,7 +550,14 @@ export async function sendNightByName(input: NightSendRequest, ports: NightSendP
     );
   }
   const finalized = (original: NightSendLeg) => ports.finalized(original).catch(() => false);
-  if (!(await finalized(withdrawal))) return { phase: 'withdrawal-pending' as const, withdrawal };
+  const failed = (original: NightSendLeg) => ports.failed?.(original).catch(() => false);
+  if (!(await finalized(withdrawal)))
+    return {
+      phase: (await failed(withdrawal))
+        ? ('withdrawal-failed' as const)
+        : ('withdrawal-pending' as const),
+      withdrawal,
+    };
 
   if (!deposit) {
     try {
@@ -557,8 +566,13 @@ export async function sendNightByName(input: NightSendRequest, ports: NightSendP
       throw new NightDepositInterrupted(withdrawal, cause);
     }
   }
+  const completed = await finalized(deposit);
   return {
-    phase: (await finalized(deposit)) ? ('completed' as const) : ('deposit-pending' as const),
+    phase: completed
+      ? ('completed' as const)
+      : (await failed(deposit))
+        ? ('deposit-failed' as const)
+        : ('deposit-pending' as const),
     withdrawal,
     deposit,
   };

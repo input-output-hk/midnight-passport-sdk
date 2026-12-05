@@ -1173,6 +1173,11 @@ ordered watch IDs, successful Ledger 9 result, decoded raw transaction and the
 node's canonical finalized block before a host may advance either payment leg.
 It returns unknown on malformed or unavailable evidence. The opt-in local
 named NIGHT page uses this reader for both original legs.
+For an indexer-reported `FAILURE` in a node-canonical finalized block, the page identifies the failed original
+leg and keeps the saved intent and IDs. It neither labels that leg pending nor
+automatically dispatches a replacement. Repair of a failed deposit remains a
+separate reviewed flow to qualify; `PARTIAL_SUCCESS` and unavailable evidence
+still stay unresolved.
 
 The source-only named NIGHT orchestrator can now accept an owner adapter that
 passes the account API's `beforeSubmit` callback through. Immediately before the

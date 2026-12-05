@@ -165,9 +165,11 @@ async function connectedJourney(
   recoverUnavailable = false,
   mixedRecipient = false,
   preSubmitFailure = false,
+  terminal?: 'withdrawal' | 'deposit',
 ) {
   const factory = new IDBFactory();
   const finalized = new Set<string>();
+  const failed = new Set<string>();
   const calls: string[] = [];
   let address = bridgeAddress;
   let indexerUri = network.indexerUrl;
@@ -376,6 +378,18 @@ async function connectedJourney(
           finalized.has(original.hash)
             ? { transaction: originalTransaction, blockHash: '4'.repeat(64), blockHeight: 7 }
             : undefined,
+        failed: async (_indexer, _node, original) =>
+          failed.has(original.hash)
+            ? {
+                transaction: {
+                  transactionHash: () => original.hash,
+                  identifiers: () => [...original.identifiers],
+                  intents: new Map(),
+                },
+                blockHash: '4'.repeat(64),
+                blockHeight: 7,
+              }
+            : undefined,
         prove: async (value) => {
           assert.equal(value.target, target);
           assert.equal(value.amount, 4n);
@@ -436,6 +450,14 @@ async function connectedJourney(
   assert.deepEqual((await host.readActive())?.withdrawal, withdrawal);
   host = await openHost();
   assert.deepEqual((await host.readActive())?.withdrawal, withdrawal);
+  if (terminal === 'withdrawal') {
+    failed.add(withdrawal.hash);
+    assert.equal((await host.send(request)).phase, 'withdrawal-failed');
+    assert.deepEqual((await host.readActive())?.withdrawal, withdrawal);
+    assert.equal((await host.readActive())?.deposit, undefined);
+    assert.deepEqual(calls, ['review', 'owner', 'approved']);
+    return;
+  }
   finalized.add(withdrawal.hash);
   await assert.rejects(
     () => host.send(request),
@@ -471,6 +493,13 @@ async function connectedJourney(
   assert.deepEqual((await host.readActive())?.deposit, deposit);
   host = await openHost();
   assert.deepEqual((await host.readActive())?.deposit, deposit);
+  if (terminal === 'deposit') {
+    failed.add(deposit.hash);
+    assert.equal((await host.send(request)).phase, 'deposit-failed');
+    assert.deepEqual((await host.readActive())?.deposit, deposit);
+    assert.equal(calls.filter((call) => call === 'submit-deposit').length, 1);
+    return;
+  }
   loseDepositReply = false;
   finalized.add(deposit.hash);
   assert.equal((await host.send(request)).phase, 'completed');
@@ -588,6 +617,11 @@ async function connectedJourney(
 
 test('connected NIGHT host reopens the original journal through withdrawal, deposit and archive', async () => {
   await connectedJourney(network);
+});
+
+test('connected NIGHT host retains either indexed failed original without resubmission', async () => {
+  for (const leg of ['withdrawal', 'deposit'] as const)
+    await connectedJourney(network, false, undefined, false, false, false, false, leg);
 });
 
 test('pre-submit refusal shows only the fixed fee stage and cleanup through nested causes', () => {

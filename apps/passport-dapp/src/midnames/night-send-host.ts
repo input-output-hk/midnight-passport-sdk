@@ -10,7 +10,7 @@ import {
 import { exactNightBridgeOutput } from './night-bridge-output.js';
 import { localNightBinding } from './local-binding.js';
 import { validNightCredentialBytes } from './night-send-credential.js';
-import { readFinalizedNightLeg } from './night-finality.js';
+import { readFinalizedNightFailure, readFinalizedNightLeg } from './night-finality.js';
 import {
   sendNightByName,
   type NightSendIntent,
@@ -67,12 +67,14 @@ interface ConnectedNightSendOptions {
 interface ConnectedNightSendDeps {
   readonly journal: typeof openBrowserNightSendJournal;
   readonly finalized: typeof readFinalizedNightLeg;
+  readonly failed?: typeof readFinalizedNightFailure;
   readonly prove: typeof proveUnboundNightDeposit;
 }
 
 const live: ConnectedNightSendDeps = {
   journal: openBrowserNightSendJournal,
   finalized: readFinalizedNightLeg,
+  failed: readFinalizedNightFailure,
   prove: proveUnboundNightDeposit,
 };
 const ADDRESS = /^[a-f0-9]{64}$/;
@@ -407,6 +409,8 @@ export async function createConnectedNightSend(
             }
           },
           finalized: async (original) => !!(await finalized(original)),
+          failed: async (original) =>
+            !!(await deps.failed?.(network.indexerUrl, network.nodeUrl, original)),
           prepareDeposit,
         });
         if (result.phase === 'completed' && result.deposit) {

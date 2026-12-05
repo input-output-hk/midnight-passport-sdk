@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFinalizedNightLeg } from '../src/midnames/night-finality.js';
+import {
+  readFinalizedNightFailure,
+  readFinalizedNightLeg,
+} from '../src/midnames/night-finality.js';
 import type { NightBridgeTransaction } from '../src/midnames/night-bridge-output.js';
 
 const hash = 'a'.repeat(64);
@@ -91,6 +94,60 @@ test('the current Ledger 9 protocol version accepts the same exact original chec
     decoder,
   );
   assert.equal(result?.transaction.transactionHash(), hash);
+});
+
+test('only an exact indexed FAILURE at a node-canonical block identifies a terminal original', async () => {
+  const failure = {
+    data: {
+      transactions: [{ ...indexer.data.transactions[0], transactionResult: { status: 'FAILURE' } }],
+    },
+  };
+  const { request } = network(failure);
+  assert.equal(
+    (await readFinalizedNightFailure('http://indexer', 'http://node', original, request, decoder))
+      ?.blockHeight,
+    42,
+  );
+  assert.equal(
+    await readFinalizedNightLeg('http://indexer', 'http://node', original, request, decoder),
+    undefined,
+  );
+  for (const [row, height, canonical] of [
+    [failure, '0x29', '0x' + blockHash],
+    [failure, '0x2a', '0x' + 'f'.repeat(64)],
+    [
+      {
+        data: {
+          transactions: [{ ...failure.data.transactions[0], identifiers: [...ids].reverse() }],
+        },
+      },
+      '0x2a',
+      '0x' + blockHash,
+    ],
+    [
+      {
+        data: {
+          transactions: [
+            { ...failure.data.transactions[0], transactionResult: { status: 'PARTIAL_SUCCESS' } },
+          ],
+        },
+      },
+      '0x2a',
+      '0x' + blockHash,
+    ],
+  ] as const) {
+    const changed = network(row, height, canonical);
+    assert.equal(
+      await readFinalizedNightFailure(
+        'http://indexer',
+        'http://node',
+        original,
+        changed.request,
+        decoder,
+      ),
+      undefined,
+    );
+  }
 });
 
 test('an included transaction is not final at a shorter or different canonical chain', async () => {

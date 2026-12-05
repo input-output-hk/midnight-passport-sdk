@@ -472,6 +472,10 @@ quote after proof, so that run does not qualify pre-proof user review. See
 The named NIGHT control requires a complete local node pin. Its recipient
 binding and source balance must match node state at finalized blocks before
 owner review; unavailable or divergent reads refuse the payment.
+For a saved named NIGHT payment, an indexer-reported `FAILURE` in a node-canonical finalized block now shows
+the exact failed leg and keeps both original IDs for inspection. It does not
+offer an automatic replacement; partial success or unavailable finality stays
+unresolved until a separately reviewed repair path is qualified.
 The separate native `claim-preproof` fixture displays a fixture-issued quote
 in owner Chromium and requires an automated approve click before naming PRF
 and proof. Its signed `e456638` fresh run passed with one sponsored claim and

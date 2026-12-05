@@ -305,6 +305,17 @@ type ConnectedNightResult = Awaited<
   ReturnType<Awaited<ReturnType<typeof connectedPageSend>>['send']>
 >;
 
+function settledNamedNightStatus(result: ConnectedNightResult): string {
+  if (result.phase === 'completed')
+    return 'Both original NIGHT payment legs finalized. Refresh the originally reviewed recipient ACC to check its balance.';
+  if (result.phase === 'withdrawal-failed' || result.phase === 'deposit-failed') {
+    const leg = result.phase === 'withdrawal-failed' ? result.withdrawal : result.deposit;
+    if (!leg) throw new Error('The failed original NIGHT leg is missing its transaction ID.');
+    return `The original NIGHT ${result.phase === 'withdrawal-failed' ? 'withdrawal' : 'deposit'} ${leg.hash} is indexed as FAILURE in a node-canonical finalized block. Keep the original IDs and inspect the saved payment. Do not retry or start another payment automatically.`;
+  }
+  return 'The original NIGHT payment remains pending. Keep its IDs and resume only those legs.';
+}
+
 async function settleSubmittedDeposit(
   initial: ConnectedNightResult,
   request: NightSendRequest,
@@ -436,14 +447,12 @@ export function createNamedNightPage(
         withdrawal: result.withdrawal.hash,
         ...(result.deposit && { deposit: result.deposit.hash }),
       });
-      if (result.phase !== 'completed')
+      if (result.phase.endsWith('-pending'))
         traceOperation('namedNight.pending', { requestId: request.requestId });
       await inspect();
-      host.status(
-        result.phase === 'completed'
-          ? 'Both original NIGHT payment legs finalized. Refresh the originally reviewed recipient ACC to check its balance.'
-          : 'The original NIGHT payment remains pending. Keep its IDs and resume only those legs.',
-      );
+      const detail = settledNamedNightStatus(result);
+      if (result.phase.endsWith('-failed')) status.textContent = detail;
+      host.status(detail);
     } catch (error) {
       if (error instanceof NightOwnerPreSubmitRefused)
         traceOperation('namedNight.preSubmitRefused', { requestId: request.requestId });
