@@ -740,6 +740,9 @@ The result proves a replaceable local read path for the same selected chain
 state. The node and indexer may still share an operator; this is not online
 provider independence, cryptographic inclusion, physical-passkey acceptance or
 public `passport.night` admission.
+The [redacted shared-chain receipt](evidence/shared-ledger9-independent-node-mapping-20261205.json)
+records an exact signed-head comparison of two activated named ACCs at finalized
+block 213678, plus a swapped expected-target refusal that wrote no receipt.
 
 The [repeatable shared-chain receipt](evidence/shared-ledger9-two-browser-refusals-repeatable-20261204.json)
 records an exact-head pass on two retained mock-passkey profiles: no owner
