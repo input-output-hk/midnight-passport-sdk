@@ -28,10 +28,31 @@
   },
   "privateRunnerSha256": "3b009c4ef8716fe6d11d3a4a2afec35d7420269addce8c67380e4d0633e1efba",
   "privateReceiptSha256": "a17b6aa1917f6c38c01798e3be2a5baa56ebbc9d5c754682e1206554c19a41a2",
+  "statusCorrectionReplay": {
+    "sourceHead": "8d7cdadc712ac452697fbe4d201362266ffe084f",
+    "privateRunnerSha256": "96f03fc0966d87fa9add34dc03adafd14027a26c50fc55d87211d0a57d2a4cb1",
+    "privateReceiptSha256": "64f4ed9c352c9ce8b99a6c7a12e8406acd9153f0ced3d2e86eb3a60dbe5d5c1a",
+    "oneExactReviewAndCredentialCeremony": true,
+    "oneDepositProofAbortBeforeService": true,
+    "statusIdentifiedFinalizedWithdrawalAndUnsubmittedDeposit": true,
+    "freshBrowserResumedOriginalDepositOnly": true,
+    "oneCompletedJournalHistoryEntryAndNoActiveIntent": true,
+    "withdrawal": { "status": "SUCCESS", "height": 215950 },
+    "deposit": { "status": "SUCCESS", "height": 215965 },
+    "balancesSmallestNightUnits": {
+      "before": ["30", "50"],
+      "afterWithdrawalBeforeDeposit": ["29", "50"],
+      "afterRecovery": ["29", "51"]
+    },
+    "sameFinalizedBlockNodePinnedBalances": {
+      "height": 215965,
+      "balances": ["29", "51"]
+    }
+  },
   "limits": [
     "This is a fault-injected local synthetic-passkey run, not an organic provider outage or physical-passkey test.",
-    "The run checked each transaction's canonical successful finality and observed both ACC balances through the Passport service. A separate same-block node/indexer ACC-state comparison was not part of this receipt.",
-    "The pre-fix page's main status incorrectly called the known pre-deposit interruption an unknown transaction outcome. A follow-up source change addresses that status and needs its own browser qualification.",
+    "The first run checked canonical transaction finality and both ACC balances through the Passport service. The status-correction replay also checked both ACC balances against node-pinned state at one finalized block.",
+    "The first run found that the pre-fix page's main status called the known pre-deposit interruption an unknown transaction outcome. The separately pinned status-correction replay qualified the exact saved-withdrawal message and deposit-only recovery.",
     "This does not qualify online name authority, public passport.night, another asset route, all partial-leg failures, or an installed release."
   ]
 }

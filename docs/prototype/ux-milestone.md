@@ -320,6 +320,11 @@ For this known between-leg state, the page distinguishes a finalized withdrawal
 with no deposit ID from an uncertain deposit outcome. It shows the saved
 original and offers a deposit-only resume. A missing withdrawal ID or saved
 deposit ID continues to require exact original-ID inspection.
+The [shared Ledger 9 fault-injection replay](../../examples/midnames-local/evidence/shared-ledger9-exact-review-partial-recovery-20261205.json)
+observed that message in Chrome, then reopened the saved synthetic profile and
+completed only the original deposit. Its two canonical transactions moved the
+sender/recipient balances 30/50 → 29/50 → 29/51 smallest NIGHT units; both
+final ACC balances matched a node-pinned read at one finalized block.
 
 The [candidate-to-old connected browser run](../../examples/midnames-local/evidence/candidate-to-old-connected-browser-night-20261123.json)
 then exercised the explicit mixed-recipient route on the shared Ledger 9
