@@ -74,6 +74,16 @@ type LedgerReads = MidnamesReads & {
     requestedNetwork: string,
     block: MidnamesIndexerBlock,
   ): Promise<boolean>;
+  readSupportedAccountBindingAt(
+    address: string,
+    requestedNetwork: string,
+    block: MidnamesIndexerBlock,
+  ): Promise<string | undefined>;
+  readSupportedNightBalanceAt(
+    address: string,
+    requestedNetwork: string,
+    block: MidnamesIndexerBlock,
+  ): Promise<bigint | undefined>;
 };
 
 function readDomainTarget(domain: DomainRecord): DomainTarget {
@@ -123,6 +133,17 @@ async function claimAt(
 const hex = (value: Uint8Array): string =>
   Array.from(value, (byte) => byte.toString(16).padStart(2, '0')).join('');
 const ADDRESS = /^[a-f0-9]{64}$/;
+
+function nightBalance(
+  account: { bindingId: string; ledger: ReturnType<typeof ledger> } | undefined,
+  bindingId: string,
+): bigint | undefined {
+  if (!account || account.bindingId !== bindingId) return undefined;
+  const night = new Uint8Array(32);
+  return account.ledger.unshielded_balances.member(night)
+    ? account.ledger.unshielded_balances.lookup(night)
+    : 0n;
+}
 
 async function selectFinalizedBlock(
   block: MidnamesIndexerBlock | null | undefined,
@@ -348,6 +369,14 @@ export function createMidnamesLedgerReads(
     }
     return target;
   };
+  const supportedAccountAt = async (
+    address: string,
+    requestedNetwork: string,
+    block: MidnamesIndexerBlock,
+  ) => {
+    const selected = await selectFinalizedBlock(block, verifyFinalizedBlock);
+    return supportedAccount(address, requestedNetwork, atBlock(provider, selected), selected);
+  };
   return {
     async readTarget(name, profile) {
       return (await readClaim(name, profile))?.target;
@@ -361,15 +390,13 @@ export function createMidnamesLedgerReads(
     readClaim,
     readClaimAt,
     async isSupportedAccountAt(address, requestedNetwork, block) {
-      const selected = await selectFinalizedBlock(block, verifyFinalizedBlock);
-      return (
-        (await supportedAccount(
-          address,
-          requestedNetwork,
-          atBlock(provider, selected),
-          selected,
-        )) !== undefined
-      );
+      return (await supportedAccountAt(address, requestedNetwork, block)) !== undefined;
+    },
+    async readSupportedAccountBindingAt(address, requestedNetwork, block) {
+      return (await supportedAccountAt(address, requestedNetwork, block))?.bindingId;
+    },
+    async readSupportedNightBalanceAt(address, requestedNetwork, block) {
+      return nightBalance(await supportedAccountAt(address, requestedNetwork, block), bindingId);
     },
     async hasDomain(name, profile) {
       return (await readDomain(name, profile)) !== undefined;
@@ -381,13 +408,7 @@ export function createMidnamesLedgerReads(
       return (await supportedAccount(address, requestedNetwork))?.bindingId;
     },
     async readSupportedNightBalance(address, requestedNetwork) {
-      const account = await supportedAccount(address, requestedNetwork);
-      if (!account) return undefined;
-      const night = new Uint8Array(32);
-      if (account.bindingId !== bindingId) return undefined;
-      return account.ledger.unshielded_balances.member(night)
-        ? account.ledger.unshielded_balances.lookup(night)
-        : 0n;
+      return nightBalance(await supportedAccount(address, requestedNetwork), bindingId);
     },
   };
 }

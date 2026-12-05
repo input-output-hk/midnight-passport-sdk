@@ -69,6 +69,9 @@ if (registryProfile === 'standalone-0.36.1') {
 }
 process.env.VITE_MIDNAMES_INDEXER_URL = 'http://127.0.0.1:6300';
 process.env.VITE_MIDNAMES_INDEXER_WS_URL = 'ws://127.0.0.1:6300';
+process.env.VITE_MIDNAMES_NODE_URL = 'http://127.0.0.1:9944';
+process.env.VITE_MIDNAMES_CHAIN_ANCHOR_HEIGHT = '1';
+process.env.VITE_MIDNAMES_CHAIN_ANCHOR_HASH = 'aa'.repeat(32);
 const server = await createServer({
   root: process.cwd(),
   configFile: 'vite.config.ts',

@@ -10,6 +10,7 @@ import { tracedFetch, traceOperation } from '../operation-trace.js';
 import { byId } from '../ui-dom.js';
 import type { DevWallet } from '../wallet/contracts.js';
 import { createMidnamesIndexer, createMidnamesLedgerReads } from './ledger-reader.js';
+import { createMidnamesNodeFinality, createMidnamesNodeStateVerifier } from './chain-finality.js';
 import { localCandidateAccount } from './candidate-account.js';
 import { createConnectedNightSend, NightOwnerPreSubmitRefused } from './night-send-host.js';
 import { localNightBinding } from './local-binding.js';
@@ -59,6 +60,22 @@ function selectedScope(account: PassportAccount | undefined): BrowserNightSendSc
     credentialId: hex(account.credentialId),
     ...(candidate && { bindingId: BINDING_ID, manifestSha256: MANIFEST_SHA256 }),
   };
+}
+
+/** Bind the page's extra balance/binding reads to the same configured node as name resolution. */
+function localSendNodePin(nodeUri: string) {
+  const nodeUrl = import.meta.env.VITE_MIDNAMES_NODE_URL;
+  const height = import.meta.env.VITE_MIDNAMES_CHAIN_ANCHOR_HEIGHT;
+  const anchorHash = import.meta.env.VITE_MIDNAMES_CHAIN_ANCHOR_HASH;
+  if (
+    !nodeUrl ||
+    !height ||
+    !/^[1-9][0-9]*$/.test(height) ||
+    !anchorHash ||
+    new URL(nodeUrl).href !== new URL(nodeUri).href
+  )
+    throw new Error('Named NIGHT payment requires the exact pinned local node.');
+  return { nodeUrl, anchorHeight: Number(height), anchorHash };
 }
 
 async function readActive(
@@ -172,6 +189,9 @@ async function connectedPageSend(
     )
   )
     throw new Error('Named NIGHT payment requires one matching local Midnames and ACC indexer.');
+  const nodePin = localSendNodePin(config.nodeUri);
+  const verifyFinalizedBlock = createMidnamesNodeFinality(nodePin);
+  const verifyContractState = createMidnamesNodeStateVerifier(nodePin);
   checkScope();
   const network = {
     networkId: scope.networkId,
@@ -189,8 +209,8 @@ async function connectedPageSend(
     BINDING_ID,
     registryProfile(import.meta.env.VITE_MIDNAMES_REGISTRY_PROFILE, scope.networkId),
     candidate,
-    undefined,
-    undefined,
+    verifyFinalizedBlock,
+    verifyContractState,
     candidate && import.meta.env.VITE_MIDNAMES_NIGHT_MIXED_RECIPIENT === '1'
       ? 'acc-s3r1.1'
       : undefined,
@@ -210,11 +230,14 @@ async function connectedPageSend(
     scope,
     wallet,
     names: resolver,
-    isSupportedRecipient: async (address, networkId) =>
-      (await reader.readSupportedAccountBinding(address, networkId)) ?? false,
+    isSupportedRecipient: async (address, networkId) => {
+      const selected = await reader.readFinalizedBlock();
+      return (await reader.readSupportedAccountBindingAt(address, networkId, selected)) ?? false;
+    },
     readSourceBalance: async (address) => {
       checkScope();
-      const balance = await reader.readSupportedNightBalance(address, scope.networkId);
+      const selected = await reader.readFinalizedBlock();
+      const balance = await reader.readSupportedNightBalanceAt(address, scope.networkId, selected);
       checkScope();
       return balance;
     },

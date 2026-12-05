@@ -1092,8 +1092,10 @@ reader, pinned `standalone-0.35` registry profile (or explicitly isolated
 `standalone-0.36.1` with the `acc-s3r1.1-zkir036` candidate binding), loopback
 service/indexer/chain endpoints, and `VITE_MIDNAMES_NIGHT_SEND=1`. The Midnames primary HTTP/WS
 indexer pair must match the service-discovered ACC/finality indexer pair;
-a separate verification reader may remain distinct. It checks the recipient ACC
-and source balance, shows the full named route and both ACC operations, then
+a separate verification reader may remain distinct. The page also requires a
+complete local node URL and finalized chain anchor matching the service node.
+It checks the recipient ACC and source balance against node-matched finalized
+indexer state, shows the full named route and both ACC operations, then
 stages that exact route for the actual owner credential review. It retains
 original transaction IDs across reloads and refuses an automatic second owner
 attempt when an existing journal has no withdrawal ID. A

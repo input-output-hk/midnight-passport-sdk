@@ -1251,7 +1251,12 @@ set `VITE_MIDNAMES_NIGHT_SEND=1` when building the page. The Passport service,
 Midnames HTTP/WS indexer and service-discovered chain endpoints must be on
 loopback. The configured Midnames primary HTTP/WS indexer URLs must exactly
 match the service-discovered indexer pair; a separate verification reader may
-remain distinct. Open a JubJub ACC, connect the built-in wallet and use **Passport
+remain distinct. Configure the complete local node URL and finalized chain
+anchor; the named send control stays unavailable without them. Before review,
+the page requires node-matched state bytes for its recipient-binding and
+source-balance reads at a selected finalized indexer block. An unavailable or
+divergent node read refuses the payment. Open a JubJub ACC, connect the
+built-in wallet and use **Passport
 account → Withdraw → Send NIGHT to a Passport name**. Enter a canonical `.night`
 name and a positive amount in NIGHT smallest units. The page checks a deployed
 compatible recipient and source balance, then shows the full route, registry,
@@ -1357,7 +1362,7 @@ at one selected finalized block. With a configured node pin, it verifies the
 block and both contract states against the node before reporting registration;
 an unavailable check leaves the original unresolved.
 Resolver-only standalone configurations can omit the pin; they keep name
-lookup and named sends but expose no claim recovery panel.
+lookup but expose neither claim recovery nor the named NIGHT send control.
 
 The rebuilt `standalone-0.36.1` registry enables claim preparation and recovery
 only for the isolated Ledger 9 qualification profile. That profile requires the

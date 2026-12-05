@@ -459,6 +459,9 @@ shown as unsent; after expiry, the sponsor can verify and archive it before a
 fresh quote. A fenced or uncertain original stays pending. The older native dispatch fixture injects its
 quote after proof, so that run does not qualify pre-proof user review. See
 [the recovery flow](../site/names.md#recover-the-sponsors-original-claim-in-the-demo).
+The named NIGHT control requires a complete local node pin. Its recipient
+binding and source balance must match node state at finalized blocks before
+owner review; unavailable or divergent reads refuse the payment.
 The separate native `claim-preproof` fixture displays a fixture-issued quote
 in owner Chromium and requires an automated approve click before naming PRF
 and proof. Its signed `e456638` fresh run passed with one sponsored claim and

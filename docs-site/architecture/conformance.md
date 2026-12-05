@@ -205,6 +205,13 @@ device wallet and local mock JubJub credential. It does not qualify real
 provider consent, online naming, or an independent inclusion proof beyond the
 configured indexer and node checks.
 
+The opt-in local named NIGHT page requires a complete node and chain anchor pin.
+Before owner review, it checks the recipient binding and sender balance against
+indexer state selected at finalized blocks and compares those ACC state bytes
+with the configured node. A missing or divergent node read refuses the route.
+Each read selects a fresh block; this is not an atomic snapshot across the name,
+recipient and balance, and the route is rechecked before payment dispatch.
+
 A later [candidate-to-old connected browser run](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/candidate-to-old-connected-browser-night-20261123.json)
 qualified one local mixed-version name route and one fresh-process recovery
 after an interrupted recipient proof. The host pinned the old recipient's full
