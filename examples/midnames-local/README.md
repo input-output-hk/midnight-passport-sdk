@@ -703,6 +703,44 @@ PASSPORT_MIDNAMES_TWO_BROWSER_REFUSALS_NATIVE=1 nix develop -c \
 This verifies the connected local UI and retained journal for those two
 preflight cases. Unsupported asset and target classes, on-chain name repoint,
 physical passkeys, and online providers require their separate qualification.
+
+## Compare a local name through the node and indexer
+
+The read-only `check-independent-node-mapping.mjs` attaches to the existing
+shared Ledger 9 stack through `scripts/midnight-attach.sh`. It does not start a
+stack, use a wallet or dispatch a transaction. It selects one indexer block that
+the node confirms is canonical and finalized, fetches the registry and two ACC
+states from both sources at that exact block, and requires byte agreement. It
+then runs the same pinned Midnames contract-call decoder independently over
+each source's bytes. Both names must resolve to their expected activated ACCs.
+Keep the input and fresh receipt in a private directory:
+
+```json
+{
+  "schemaVersion": 1,
+  "networkId": "undeployed",
+  "genesisHash": "<0x plus 64 lowercase hex characters from midnight-attach.sh>",
+  "registryProfile": "standalone-0.36.1",
+  "registryAddress": "<deployed local registry address>",
+  "bindingId": "acc-s3r1.1-zkir036",
+  "mappings": [
+    { "name": "<first>.night", "accountAddress": "<first activated ACC>" },
+    { "name": "<second>.night", "accountAddress": "<second activated ACC>" }
+  ]
+}
+```
+
+```sh
+nix develop -c pnpm --filter passport-dapp exec node --import tsx \
+  ../../examples/midnames-local/check-independent-node-mapping.mjs \
+  /private/local-mapping-profile.json /private/fresh-local-mapping-read.json
+```
+
+The result proves a replaceable local read path for the same selected chain
+state. The node and indexer may still share an operator; this is not online
+provider independence, cryptographic inclusion, physical-passkey acceptance or
+public `passport.night` admission.
+
 The [repeatable shared-chain receipt](evidence/shared-ledger9-two-browser-refusals-repeatable-20261204.json)
 records an exact-head pass on two retained mock-passkey profiles: no owner
 dialog, proof POST, or mutation request in either case; identical browser
