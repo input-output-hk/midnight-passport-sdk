@@ -43,9 +43,10 @@ independence and the missing known public name→ACC mapping open.
 
 A later [node-pinned local named payment](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-node-pinned-value-payment-20261205.json)
 at signed source `0d9f8320` finalized one automated synthetic NIGHT withdrawal
-and ACC deposit on the shared Ledger 9 chain. A separate finalized-block comparison
-matched registry and both ACC states to the node at 32/48 smallest NIGHT units,
-after 33/47 before the send. This advances #318's local proof after the page's
+and ACC deposit on the shared Ledger 9 chain. The pre-send browser/service
+read showed 33/47 smallest NIGHT units. A separate finalized-block comparison
+matched registry and both ACC states to the node and decoded 32/48 smallest
+NIGHT units after the send. This advances #318's local proof after the page's
 new node-pinned pre-review reads. The runner did not validate the full review
 message; physical consent, online authority and wider
 recovery still require separate qualification.

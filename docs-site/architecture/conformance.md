@@ -216,9 +216,10 @@ records unchanged browser balances and journal after an injected sender ACC
 node-state mismatch. It is local synthetic evidence, not an online qualification.
 A subsequent [current-head local named payment](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-node-pinned-value-payment-20261205.json)
 finalized one automated synthetic NIGHT withdrawal and ACC deposit. Its runner
-checked the main route fields, but not the complete displayed review. A later
-finalized block matched registry and both ACC state bytes to the node, with balances
-33/47 → 32/48 smallest NIGHT units. The automated mock-passkey review does not
+checked the main route fields, but not the complete displayed review. The
+pre-send browser/service read showed 33/47 smallest NIGHT units. A later
+finalized block matched registry and both ACC state bytes to the node and
+decoded 32/48 smallest NIGHT units. The automated mock-passkey review does not
 qualify physical consent or independent online routing.
 
 A later [candidate-to-old connected browser run](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/candidate-to-old-connected-browser-night-20261123.json)
