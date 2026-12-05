@@ -186,6 +186,14 @@ the supervisor Node wrapper needed termination after it had written its PASS
 receipt and completed cleanup. Physical passkeys and online provider acceptance
 remain unqualified.
 
+A later [shared Ledger 9 two-browser check](../../examples/midnames-local/evidence/shared-ledger9-two-browser-name-open-20261205.json)
+at signed source `9353d111` reopened two previously activated ACCs from their
+separately registered `.night` names. Each isolated headless Chrome profile
+used its own saved mock PRF passkey; both lookups, fresh contract-target
+rechecks, and credentialed opens returned the matching ACC. The read-only
+journey sent no claim, funding, payment or proof request. It reuses earlier
+registrations and does not qualify physical passkeys or online name authority.
+
 For any non-`undeployed` network or non-loopback indexer, the two known-mapping
 inputs and a complete second indexer path are fail-closed readiness gates.
 Before **every** lookup, the adapter reads the known name through both
