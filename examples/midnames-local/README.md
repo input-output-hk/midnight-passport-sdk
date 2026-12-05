@@ -713,6 +713,15 @@ proof requests or mutation requests. A later same-block node/indexer read
 confirmed the registry and both ACC state bytes and the two original mappings;
 it was not a same-instant pin of the earlier browser balances.
 
+A later [node-pinned value-read receipt](evidence/shared-ledger9-node-pinned-value-refusals-20261205.json)
+at signed source `2743e72a` records a normal-origin two-Chromium mock-passkey
+check. An absent name and an unaffordable named route refused before owner
+review. A separate injected sender ACC node-state mismatch also refused as
+`Unavailable`; one node state read was tampered. The payment journal and browser
+balances of 33/47 smallest NIGHT units stayed unchanged, with zero owner dialogs
+or proof requests. This qualifies local pre-review refusal, not a successful
+payment, physical-passkey consent or online provider behavior.
+
 ## Compare a local name through the node and indexer
 
 The read-only `check-independent-node-mapping.mjs` attaches to the existing

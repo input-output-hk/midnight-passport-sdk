@@ -211,6 +211,9 @@ indexer state selected at finalized blocks and compares those ACC state bytes
 with the configured node. A missing or divergent node read refuses the route.
 Each read selects a fresh block; this is not an atomic snapshot across the name,
 recipient and balance, and the route is rechecked before payment dispatch.
+A [shared-chain headless refusal receipt](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/shared-ledger9-node-pinned-value-refusals-20261205.json)
+records unchanged browser balances and journal after an injected sender ACC
+node-state mismatch. It is local synthetic evidence, not an online qualification.
 
 A later [candidate-to-old connected browser run](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/candidate-to-old-connected-browser-night-20261123.json)
 qualified one local mixed-version name route and one fresh-process recovery
