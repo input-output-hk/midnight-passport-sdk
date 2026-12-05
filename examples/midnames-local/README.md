@@ -688,9 +688,9 @@ human or physical-provider approval, an online name, or a released package.
 For a no-submit check on the two retained local browser profiles, use a fresh
 private receipt path. The test reopens both mock-passkey ACCs, attempts an absent
 recipient, the sender's own registered name, and an amount above the live sender
-balance. All three must refuse before owner review, proof, or transaction submission.
-It compares the
-complete browser payment journal before and after each refusal, then reopens
+balance. All three must refuse before owner review, proof, or transaction
+submission. It compares the complete browser payment journal before and after
+each refusal, then reopens
 the recipient to check both displayed balances. It never approves or sends a
 payment. Keep both Chrome profiles closed in other processes while it runs:
 
@@ -705,6 +705,13 @@ This verifies the connected local UI and retained journal for those three
 preflight cases. Unsupported asset and non-contract target classes, on-chain
 name repoint, physical passkeys, and online providers require separate
 qualification.
+
+A [shared-chain Chromium/WebKit receipt](evidence/shared-ledger9-two-browser-self-recipient-refusal-20261205.json)
+records all three no-submit refusals at signed `b95688e2`. The payment journal
+and 9/11 smallest-unit NIGHT balances stayed unchanged, with zero owner dialogs,
+proof requests or mutation requests. A later same-block node/indexer read
+confirmed the registry and both ACC state bytes and the two original mappings;
+it was not a same-instant pin of the earlier browser balances.
 
 ## Compare a local name through the node and indexer
 
