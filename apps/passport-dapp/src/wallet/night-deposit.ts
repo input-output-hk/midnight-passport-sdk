@@ -104,6 +104,7 @@ export function deviceNightDeposit(
     scope: BrowserNightSendScope,
     target: string,
     output: NightBridgeOutput,
+    prior?: NightSendLeg,
   ) => Promise<NightBridgeOutput>,
   fenced: (
     scope: BrowserNightSendScope,
@@ -128,7 +129,8 @@ export function deviceNightDeposit(
     | undefined;
   return {
     async prepare(value: DeviceNightDepositRequest): Promise<NightSendLeg> {
-      if (preparing || prepared) throw new Error('Reconcile the previous NIGHT deposit original.');
+      if (preparing || (prepared && !prepared.attempted))
+        throw new Error('Reconcile the previous NIGHT deposit original.');
       preparing = true;
       let reservation: Parameters<DepositFacade['revert']>[0] | undefined;
       try {
@@ -141,8 +143,11 @@ export function deviceNightDeposit(
         )
           throw new Error('The original controlled NIGHT output is unavailable to this wallet.');
         const verified = checkedNightBridgeOutput(
-          await verifyOutput(request.scope, request.target, request.output),
+          await verifyOutput(request.scope, request.target, request.output, prepared?.original),
         );
+        // The worker can release an attempted in-memory original only after
+        // its own journal and canonical failed-leg check accepted the repair.
+        prepared = undefined;
         if (
           verified.owner !== bridge ||
           !(await hasExactNightBridgeCoin(await available(), verified, encodedBridge))

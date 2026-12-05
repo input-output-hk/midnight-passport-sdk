@@ -1175,8 +1175,12 @@ It returns unknown on malformed or unavailable evidence. The opt-in local
 named NIGHT page uses this reader for both original legs.
 For an indexer-reported `FAILURE` in a node-canonical finalized block, the page identifies the failed original
 leg and keeps the saved intent and IDs. It neither labels that leg pending nor
-automatically dispatches a replacement. Repair of a failed deposit remains a
-separate reviewed flow to qualify; `PARTIAL_SUCCESS` and unavailable evidence
+automatically dispatches a replacement. The source now offers a separate
+reviewed repair for a canonically failed **deposit**: it retains that deposit ID,
+reuses the exact saved withdrawal output, checks the original recipient ACC,
+and fences one new deposit. It never repeats the owner withdrawal. This repair
+has local journal/core/worker checks but no live Ledger 9 failure-to-success
+qualification yet. `PARTIAL_SUCCESS` and unavailable evidence
 still stay unresolved. Reopening the account checks the exact originals
 read-only and restores the failed-leg label when the configured local chain
 readers are available.

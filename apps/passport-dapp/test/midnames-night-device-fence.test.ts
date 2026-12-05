@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IDBFactory } from 'fake-indexeddb';
-import { WalletFacade } from '@midnightntwrk/wallet-sdk-facade';
+import type { WalletFacade } from '@midnightntwrk/wallet-sdk-facade';
 import { openBrowserNightSendJournal } from '../src/midnames/night-send-journal.js';
 import {
   exactFencedNightDeposit,
@@ -113,7 +113,7 @@ test('worker refuses a same-value coin from another withdrawal before signing or
     return { transaction: originalTransaction, blockHash: '8'.repeat(64), blockHeight: 7 };
   };
   let adopted = 0;
-  const facade = Object.assign(Object.create(WalletFacade.prototype) as WalletFacade, {
+  const facade = Object.assign(Object.create(null) as WalletFacade, {
     adoptTransaction: () => {
       adopted++;
       throw new Error('A swapped coin must never reach the wallet signer.');

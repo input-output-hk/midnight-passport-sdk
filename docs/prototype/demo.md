@@ -24,6 +24,13 @@ acceptance remain open.
 Present the resolved recipient contract, amount and two operations during
 review. After either leg is sent, reopen the same browser profile to reconcile
 the original intent before another send.
+If the exact deposit is reported as a node-canonically finalized `FAILURE`,
+use **Review failed NIGHT deposit repair** in that same profile. The page
+checks the wallet fee and asks for fresh approval naming the failed ID,
+original recipient and current name observation. It prepares only a new
+deposit from the saved withdrawal output; the owner withdrawal is not repeated.
+Preserve the journal if the result is pending or unavailable. This source flow
+has focused tests but has not passed a live Ledger 9 failure-to-success run.
 
 > The current sealed-account flow is described below. For environment setup, NIGHT funding and
 > verified handover status, use the [engineering handover](../site/handover.md) and

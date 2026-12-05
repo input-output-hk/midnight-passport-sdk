@@ -7,7 +7,7 @@ import {
   exactNightBridgeOutput,
   type NightBridgeOutput,
 } from '../midnames/night-bridge-output.js';
-import { readFinalizedNightLeg } from '../midnames/night-finality.js';
+import { readFinalizedNightFailure, readFinalizedNightLeg } from '../midnames/night-finality.js';
 import type { NightSendLeg } from '../midnames/night-send.js';
 
 function sameLeg(left: NightSendLeg | undefined, right: NightSendLeg): boolean {
@@ -37,6 +37,8 @@ export async function journaledNightBridgeOutput(
   nodeUrl: string,
   factory: IDBFactory = indexedDB,
   finalized: typeof readFinalizedNightLeg = readFinalizedNightLeg,
+  failed: typeof readFinalizedNightFailure = readFinalizedNightFailure,
+  prior?: NightSendLeg,
 ): Promise<NightBridgeOutput> {
   const proposed = checkedNightBridgeOutput(supplied);
   const journal = await openBrowserNightSendJournal(factory, scope);
@@ -44,13 +46,23 @@ export async function journaledNightBridgeOutput(
     const row = await journal.readActive();
     if (
       !row?.withdrawal ||
-      row.deposit ||
       row.intent.target !== target ||
       row.intent.bridge !== proposed.owner ||
       row.intent.amount !== proposed.value.toString() ||
       row.withdrawal.hash !== proposed.transactionHash
     )
       throw new Error('The NIGHT deposit does not match the active withdrawal journal.');
+    if (row.deposit) {
+      if (
+        !row.pendingFailedDepositRepair ||
+        !sameLeg(row.pendingFailedDepositRepair.failedDeposit, row.deposit) ||
+        (prior && !sameLeg(row.deposit, prior)) ||
+        (await finalized(indexerUrl, nodeUrl, row.deposit)) ||
+        !(await failed(indexerUrl, nodeUrl, row.deposit))
+      )
+        throw new Error('The previous NIGHT deposit has no verified failed-leg repair review.');
+    } else if (prior)
+      throw new Error('The previous NIGHT deposit differs from the active journal.');
     const observed = await finalized(indexerUrl, nodeUrl, row.withdrawal);
     if (!observed) throw new Error('The original NIGHT withdrawal is not finalized.');
     const derived = exactNightBridgeOutput(row.intent, row.withdrawal, observed.transaction);

@@ -278,7 +278,7 @@ try {
     assert.match(await page.locator('#named-night-status').innerText(), /indexed as FAILURE/);
     assert.equal(
       await page.locator('#sendNamedNight').textContent(),
-      'Inspect failed original NIGHT payment',
+      'Review failed NIGHT deposit repair',
     );
   }
 

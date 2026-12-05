@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ContractCall } from '@midnightntwrk/ledger-v9';
-import { WalletFacade } from '@midnightntwrk/wallet-sdk-facade';
+import type { WalletFacade } from '@midnightntwrk/wallet-sdk-facade';
 import { IDBFactory } from 'fake-indexeddb';
 import { openBrowserNightSendJournal } from '../src/midnames/night-send-journal.js';
 import { NIGHT_SEND_OPERATIONS } from '../src/midnames/night-send.js';
@@ -123,7 +123,7 @@ test('the signer retains only one checked original and dispatches it once', asyn
   const steps: string[] = [];
   let durable = false;
   const finalized = { serialize: () => Uint8Array.of(7) };
-  const facade = Object.assign(Object.create(WalletFacade.prototype) as WalletFacade, {
+  const facade = Object.assign(Object.create(null) as WalletFacade, {
     adoptTransaction: () => (steps.push('adopt'), {}),
     validateTransaction: async () => {
       steps.push('validate');
@@ -169,7 +169,7 @@ test('concurrent worker requests cannot both cross an asynchronous journal fence
     releaseFence = resolve;
   });
   let dispatches = 0;
-  const facade = Object.assign(Object.create(WalletFacade.prototype) as WalletFacade, {
+  const facade = Object.assign(Object.create(null) as WalletFacade, {
     adoptTransaction: () => ({}),
     validateTransaction: async () => {},
     balanceUnboundTransaction: async () => ({}),
@@ -205,7 +205,7 @@ test('concurrent worker requests cannot both cross an asynchronous journal fence
 
 test('a balanced different destination is reverted before an original is returned', async () => {
   let reverted = 0;
-  const facade = Object.assign(Object.create(WalletFacade.prototype) as WalletFacade, {
+  const facade = Object.assign(Object.create(null) as WalletFacade, {
     adoptTransaction: () => ({}),
     validateTransaction: async () => {},
     balanceUnboundTransaction: async () => ({}),
@@ -240,7 +240,7 @@ test('a balanced different destination is reverted before an original is returne
 
 test('a lost submission answer never permits a second wallet dispatch', async () => {
   let dispatches = 0;
-  const facade = Object.assign(Object.create(WalletFacade.prototype) as WalletFacade, {
+  const facade = Object.assign(Object.create(null) as WalletFacade, {
     adoptTransaction: () => ({}),
     validateTransaction: async () => {},
     balanceUnboundTransaction: async () => ({}),
@@ -270,4 +270,52 @@ test('a lost submission answer never permits a second wallet dispatch', async ()
   await assert.rejects(() => deposit.submit(original), /reply was lost/);
   await assert.rejects(() => deposit.submit(original), /fenced original/);
   assert.equal(dispatches, 1);
+});
+
+test('attempted worker original is released only after the failed-leg repair guard checks its ID', async () => {
+  let allowRepair = false;
+  let nextHash = depositHash;
+  let dispatches = 0;
+  const replacementHash = '6'.repeat(64);
+  const facade = Object.assign(Object.create(null) as WalletFacade, {
+    adoptTransaction: () => ({}),
+    balanceUnboundTransaction: async () => ({}),
+    signRecipe: async () => ({}),
+    finalizeRecipe: async () => ({ serialize: () => Uint8Array.of(7) }),
+    submitTransaction: async () => {
+      dispatches++;
+      if (dispatches === 1) throw new Error('lost original reply');
+      return identifier;
+    },
+    revert: async () => {},
+  });
+  const deposit = deviceNightDeposit(
+    facade,
+    async () => {
+      throw new Error('No real signature');
+    },
+    async () => [coin],
+    bridge,
+    'undeployed',
+    true,
+    async (_scope, _target, _output, prior) => {
+      if (prior && (!allowRepair || prior.hash !== depositHash))
+        throw new Error('Previous failed deposit is not approved.');
+      return output;
+    },
+    async (_scope, leg) => leg.hash === nextHash,
+    () => ({ ...transaction, transactionHash: () => nextHash }),
+    (owner) => String(owner),
+  );
+  assert.deepEqual(await deposit.prepare(request), original);
+  await assert.rejects(deposit.submit(original), /lost original reply/);
+  await assert.rejects(deposit.prepare(request), /not approved/);
+  assert.equal(dispatches, 1);
+  allowRepair = true;
+  nextHash = replacementHash;
+  const replacementLeg = await deposit.prepare(request);
+  assert.equal(replacementLeg.hash, replacementHash);
+  await assert.rejects(deposit.submit(original), /fenced original/);
+  await deposit.submit(replacementLeg);
+  assert.equal(dispatches, 2);
 });
