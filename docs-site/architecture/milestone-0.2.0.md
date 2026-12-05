@@ -34,6 +34,13 @@ Read-only reopened profiles confirmed 10/10 → 9/11 smallest NIGHT units. This 
 cross-engine synthetic path, while physical Safari passkeys, online name
 authority and release acceptance remain open.
 
+A [same-chain read-only node/indexer check](https://github.com/input-output-hk/midnight-passport-sdk/blob/1818b386bf0b29fcf0eaff54a1330ddb925366a7/examples/midnames-local/evidence/shared-ledger9-independent-node-mapping-20261205.json)
+then decoded both registered names to their activated ACC contract targets
+from each source's matching registry and ACC bytes at finalized block 213678.
+It refused swapped expected targets without writing a success receipt. This
+strengthens local #315/#247 reader substitution; it leaves online provider
+independence and the missing known public name→ACC mapping open.
+
 The milestone groups candidate work; it does not commit every Passport v1.0 promise to one SDK release. [Architecture conformance](/architecture/conformance) maps the implemented subset to the broader target. [The host guide](/guides/hosts#midnames-source-preview) links the local operator and demo recipes.
 
 **Later isolated evidence, 23 November 2026:** The

@@ -82,6 +82,16 @@ resolver. They shared one node. This demonstrates local provider
 replaceability, not independent node consensus, authenticated contract-state
 bytes, an online mapping, or full P2/P8 conformance.
 
+A [5 December local node/indexer comparison](https://github.com/input-output-hk/midnight-passport-sdk/blob/1818b386bf0b29fcf0eaff54a1330ddb925366a7/examples/midnames-local/evidence/shared-ledger9-independent-node-mapping-20261205.json)
+at signed source `1a861e24` read the registry and two activated ACCs from the
+canonical finalized Ledger 9 node and Indexer API v4 at the same block.
+All three serialized states matched byte for byte. The pinned Midnames reader
+independently decoded both sources to the same two contract-call name→ACC
+targets; swapped expected targets were refused without a success receipt.
+This adds a direct node data path to the local P2/P8 evidence. It does not
+establish independent online operators, cryptographic inclusion, physical
+passkeys, or public `passport.night` authority.
+
 The [Compact 0.36 read-only registry probe](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/compact036-readonly-20261119.json)
 reproduced all 13 pinned circuit and key bytes and decoded an existing local
 name at a node-finalized block. It does not qualify a 0.36 proof or submitted
