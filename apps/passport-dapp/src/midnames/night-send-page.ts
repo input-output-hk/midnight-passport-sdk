@@ -11,6 +11,7 @@ import { byId } from '../ui-dom.js';
 import type { DevWallet } from '../wallet/contracts.js';
 import { createMidnamesIndexer, createMidnamesLedgerReads } from './ledger-reader.js';
 import { createMidnamesNodeFinality, createMidnamesNodeStateVerifier } from './chain-finality.js';
+import { readFinalizedNightFailure } from './night-finality.js';
 import { localCandidateAccount } from './candidate-account.js';
 import { createConnectedNightSend, NightOwnerPreSubmitRefused } from './night-send-host.js';
 import { localNightBinding } from './local-binding.js';
@@ -305,13 +306,95 @@ type ConnectedNightResult = Awaited<
   ReturnType<Awaited<ReturnType<typeof connectedPageSend>>['send']>
 >;
 
+type FailedOriginal = { readonly leg: 'withdrawal' | 'deposit'; readonly hash: string };
+
+function failedNamedNightStatus({ leg, hash }: FailedOriginal): string {
+  return `The original NIGHT ${leg} ${hash} is indexed as FAILURE in a node-canonical finalized block. Keep the original IDs and inspect the saved payment. Do not retry or start another payment automatically.`;
+}
+
+async function readFailedNamedNightOriginal(
+  scope: BrowserNightSendScope,
+  record: BrowserNightSendRecord,
+): Promise<FailedOriginal | undefined> {
+  if (!record.withdrawal) return undefined;
+  const config = await fetchCheckedV1Config(
+    SERVICE_URL,
+    {
+      networkId: scope.networkId,
+      bindingId: BINDING_ID,
+      manifestSha256: MANIFEST_SHA256,
+      artefactUrl: ARTEFACT_URL,
+    },
+    { fetch: tracedFetch },
+  );
+  if (
+    !sameLocalNightIndexer(
+      config,
+      import.meta.env.VITE_MIDNAMES_INDEXER_URL,
+      import.meta.env.VITE_MIDNAMES_INDEXER_WS_URL,
+    )
+  )
+    return undefined;
+  localSendNodePin(config.nodeUri);
+  if (await readFinalizedNightFailure(config.indexerUri, config.nodeUri, record.withdrawal))
+    return { leg: 'withdrawal', hash: record.withdrawal.hash };
+  if (
+    record.deposit &&
+    (await readFinalizedNightFailure(config.indexerUri, config.nodeUri, record.deposit))
+  )
+    return { leg: 'deposit', hash: record.deposit.hash };
+  return undefined;
+}
+
+function restoreFailedOriginalStatus(
+  scope: BrowserNightSendScope,
+  active: BrowserNightSendRecord,
+  isCurrent: () => boolean,
+  status: HTMLElement,
+  button: HTMLButtonElement,
+) {
+  if (!active.withdrawal) return;
+  void readFailedNamedNightOriginal(scope, active)
+    .then((failed) => {
+      if (!failed || !isCurrent()) return;
+      status.textContent = failedNamedNightStatus(failed);
+      button.textContent = 'Inspect failed original NIGHT payment';
+    })
+    .catch(() => {});
+}
+
+function renderNamedNightRecord(
+  active: BrowserNightSendRecord | undefined,
+  panel: HTMLElement,
+  status: HTMLElement,
+  button: HTMLButtonElement,
+  recipient: HTMLInputElement,
+  amount: HTMLInputElement,
+) {
+  panel.dataset.blocked = String(!!active && !active.withdrawal);
+  status.textContent = namedNightStatus(active);
+  button.textContent = active ? 'Resume original NIGHT payment' : 'Review named NIGHT payment';
+  if (active) {
+    recipient.value = active.intent.name;
+    amount.value = active.intent.amount;
+  }
+}
+
+function renderUnsupportedNamedNight(panel: HTMLElement, status: HTMLElement) {
+  panel.dataset.blocked = 'true';
+  status.textContent = 'Open a supported JubJub Passport ACC to inspect its original payment.';
+}
+
 function settledNamedNightStatus(result: ConnectedNightResult): string {
   if (result.phase === 'completed')
     return 'Both original NIGHT payment legs finalized. Refresh the originally reviewed recipient ACC to check its balance.';
   if (result.phase === 'withdrawal-failed' || result.phase === 'deposit-failed') {
     const leg = result.phase === 'withdrawal-failed' ? result.withdrawal : result.deposit;
     if (!leg) throw new Error('The failed original NIGHT leg is missing its transaction ID.');
-    return `The original NIGHT ${result.phase === 'withdrawal-failed' ? 'withdrawal' : 'deposit'} ${leg.hash} is indexed as FAILURE in a node-canonical finalized block. Keep the original IDs and inspect the saved payment. Do not retry or start another payment automatically.`;
+    return failedNamedNightStatus({
+      leg: result.phase === 'withdrawal-failed' ? 'withdrawal' : 'deposit',
+      hash: leg.hash,
+    });
   }
   return 'The original NIGHT payment remains pending. Keep its IDs and resume only those legs.';
 }
@@ -354,23 +437,23 @@ export function createNamedNightPage(
   const button = byId<HTMLButtonElement>('sendNamedNight');
   const status = byId('named-night-status');
   const panel = byId('account-named-night');
+  let inspectSequence = 0;
   const inspect = async () => {
+    const sequence = ++inspectSequence;
     const account = host.state.account;
     const scope = selectedScope(account);
-    if (!scope) {
-      panel.dataset.blocked = 'true';
-      status.textContent = 'Open a supported JubJub Passport ACC to inspect its original payment.';
-      return;
-    }
+    if (!scope) return renderUnsupportedNamedNight(panel, status);
     const active = await readActive(scope);
-    if (host.state.account !== account) return;
-    panel.dataset.blocked = String(!!active && !active.withdrawal);
-    status.textContent = namedNightStatus(active);
-    button.textContent = active ? 'Resume original NIGHT payment' : 'Review named NIGHT payment';
-    if (active) {
-      recipient.value = active.intent.name;
-      amount.value = active.intent.amount;
-    }
+    if (host.state.account !== account || sequence !== inspectSequence) return;
+    renderNamedNightRecord(active, panel, status, button, recipient, amount);
+    if (active)
+      restoreFailedOriginalStatus(
+        scope,
+        active,
+        () => host.state.account === account && sequence === inspectSequence,
+        status,
+        button,
+      );
     return active;
   };
   const send = async () => {

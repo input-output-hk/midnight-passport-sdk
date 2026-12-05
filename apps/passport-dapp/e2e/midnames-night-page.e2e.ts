@@ -53,6 +53,15 @@ const naming = `
     };
   }
 `;
+// The finality parser has its own exact-transaction tests. This page fixture
+// exercises a saved deposit's read-only failure observation after reopening.
+const finality = `
+  export async function readFinalizedNightFailure(_indexer, _node, original) {
+    return window.__fixtureFailedNightHash === original.hash ? { transaction: {}, blockHash: 'bb'.repeat(32), blockHeight: 2 } : undefined;
+  }
+  export async function readFinalizedNightLeg() { return undefined; }
+  export async function readFinalizedDustRegistration() { return undefined; }
+`;
 
 process.env.PASSPORT_MANIFEST_SHA256 = manifest;
 process.env.PASSPORT_BINDING_ID = binding;
@@ -81,10 +90,32 @@ const server = await createServer({
     {
       name: 'named-night-page-fixtures',
       enforce: 'pre',
+      configureServer(vite) {
+        vite.middlewares.use('/v1/config', (request, response) => {
+          const base = `http://${request.headers.host}`;
+          response.setHeader('content-type', 'application/json');
+          response.end(
+            JSON.stringify({
+              networkId: 'undeployed',
+              bindingId: binding,
+              manifestSha256: manifest,
+              apiVersions: ['1.0.0-pre.0'],
+              indexerUri: 'http://127.0.0.1:6300',
+              indexerWsUri: 'ws://127.0.0.1:6300',
+              nodeUri: 'http://127.0.0.1:9944',
+              proofServerUri: 'http://127.0.0.1:16300',
+              zkBaseUrl: `${base}/v1/zk/${binding}`,
+              coinPublicKey: '80'.repeat(32),
+              encryptionPublicKey: '90'.repeat(32),
+            }),
+          );
+        });
+      },
       load(id) {
         const path = id.split('?')[0];
         if (path === `${process.cwd()}/src/connector.ts`) return connector;
         if (path === `${process.cwd()}/src/midnames/config.ts`) return naming;
+        if (path === `${process.cwd()}/src/midnames/night-finality.ts`) return finality;
       },
     },
   ],
@@ -235,6 +266,19 @@ try {
     assert.equal(
       await page.locator('#sendNamedNight').textContent(),
       'Resume original NIGHT payment',
+    );
+    await page.addInitScript((hash) => {
+      (window as Window & { __fixtureFailedNightHash?: string }).__fixtureFailedNightHash = hash;
+    }, 'ef'.repeat(32));
+    await openAccount();
+    await page
+      .locator('#named-night-status')
+      .filter({ hasText: /original NIGHT deposit/ })
+      .waitFor();
+    assert.match(await page.locator('#named-night-status').innerText(), /indexed as FAILURE/);
+    assert.equal(
+      await page.locator('#sendNamedNight').textContent(),
+      'Inspect failed original NIGHT payment',
     );
   }
 

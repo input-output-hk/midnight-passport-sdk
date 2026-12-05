@@ -73,7 +73,7 @@ export function namedNightStatus(record: BrowserNightSendRecord | undefined): st
   if (!record.withdrawal)
     return `${detail} The owner attempt has no saved transaction ID. Inspect Audit and the chain before any new payment; this attempt cannot be retried automatically.`;
   if (!record.deposit)
-    return `${detail} Withdrawal ${record.withdrawal.hash} is retained. Resume only its original deposit after finality; do not withdraw again.`;
+    return `${detail} Withdrawal ${record.withdrawal.hash} is retained. Check its original finality first; only a successful withdrawal can fund its original deposit. Do not withdraw again.`;
   return `${detail} Withdrawal ${record.withdrawal.hash} and deposit ${record.deposit.hash} are retained. Reconcile those originals; do not start another payment.`;
 }
 

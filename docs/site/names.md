@@ -1123,7 +1123,9 @@ checking its ordered identifiers, decoded transaction and node-canonical
 finalized block. A failed withdrawal or deposit remains fenced under the
 original request and is displayed as failed instead of pending. The node checks
 the block's canonical finality, while the result status still comes from the
-configured indexer. The app does
+configured indexer. On account reopen, a separate read-only check restores the
+failed-leg label when those configured local readers are available; otherwise
+the retained IDs remain visible with a prompt to check finality first. The app does
 not create a replacement transaction from that observation; a reviewed repair
 of a failed deposit and its bridge output still needs qualification.
 The [shared Ledger 9 recovery receipt](../../examples/midnames-local/evidence/shared-ledger9-exact-review-partial-recovery-20261205.json)

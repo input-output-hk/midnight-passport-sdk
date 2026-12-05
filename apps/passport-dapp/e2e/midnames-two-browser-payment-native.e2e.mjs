@@ -208,7 +208,7 @@ function reviewedPayment(message, balance) {
 function reviewedOriginalDeposit(message, requestId, withdrawal) {
   return (
     message ===
-    `Original ${requestId}: 1 NIGHT smallest units reviewed for ${registration.names[1]}; original ACC ${registration.accounts[1]} via midnames:${registryAddress}. The current name status may differ. Withdrawal ${withdrawal} is retained. Resume only its original deposit after finality; do not withdraw again.\n\nCheck only these original legs now?`
+    `Original ${requestId}: 1 NIGHT smallest units reviewed for ${registration.names[1]}; original ACC ${registration.accounts[1]} via midnames:${registryAddress}. The current name status may differ. Withdrawal ${withdrawal} is retained. Check its original finality first; only a successful withdrawal can fund its original deposit. Do not withdraw again.\n\nCheck only these original legs now?`
   );
 }
 

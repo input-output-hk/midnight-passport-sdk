@@ -1177,7 +1177,9 @@ For an indexer-reported `FAILURE` in a node-canonical finalized block, the page 
 leg and keeps the saved intent and IDs. It neither labels that leg pending nor
 automatically dispatches a replacement. Repair of a failed deposit remains a
 separate reviewed flow to qualify; `PARTIAL_SUCCESS` and unavailable evidence
-still stay unresolved.
+still stay unresolved. Reopening the account checks the exact originals
+read-only and restores the failed-leg label when the configured local chain
+readers are available.
 
 The source-only named NIGHT orchestrator can now accept an owner adapter that
 passes the account API's `beforeSubmit` callback through. Immediately before the
