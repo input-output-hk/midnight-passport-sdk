@@ -1185,6 +1185,12 @@ qualification yet. `PARTIAL_SUCCESS` and unavailable evidence
 still stay unresolved. Reopening the account checks the exact originals
 read-only and restores the failed-leg label when the configured local chain
 readers are available.
+If two tabs race after preparing a repair, the losing tab cannot submit its
+unfenced deposit. It may need an account/wallet session restart before another
+preparation; reopen and reconcile the winning journal ID first. Do not retry
+the withdrawal or discard the losing tab's original records. An exact release
+of a proven unfenced wallet reservation is tracked in
+[issue #398](https://github.com/input-output-hk/midnight-passport-sdk/issues/398).
 
 The source-only named NIGHT orchestrator can now accept an owner adapter that
 passes the account API's `beforeSubmit` callback through. Immediately before the
