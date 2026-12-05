@@ -274,6 +274,16 @@ ACC activations, overlapping registrations, UI deposits and one reviewed named
 NIGHT send of one smallest unit. Reopened balances moved 10/10 → 9/11 smallest NIGHT units. WebKit engine coverage does
 not establish physical Safari passkey custody or online name authority.
 
+At signed source `1acf00a6`, a later [local exact-review-guard payment](https://github.com/input-output-hk/midnight-passport-sdk/blob/0472245e13e49129e0d4a48dcf2138530bd82773/examples/midnames-local/evidence/shared-ledger9-exact-review-guard-payment-20261205.json)
+bound one full displayed route and one credential ceremony to fresh
+node-pinned name, ACC, binding and balance reads and a verified local wallet
+bridge. One saved request produced distinct finalized withdrawal and deposit
+IDs. A separate same-block node/indexer check matched the registry and both
+ACC states at 31/49 smallest NIGHT units. Two earlier pre-submit diagnostics
+had no leg IDs and left balances unchanged. This strengthens the local
+P2/P8 named-payment subset; public namespace authority, human consent,
+physical providers and wider partial-leg recovery remain open.
+
 The later [isolated 0.36.1 routing-refusal evidence](https://github.com/input-output-hk/midnight-passport-sdk/blob/passport-acc-prototype/examples/midnames-local/evidence/compact0361-native-routing-refusals-20261123.json)
 tests MIP-0007's address-class distinction for this local subset. A name with
 the bytes of a supported ACC but an `UnshieldedAddr` target was refused before

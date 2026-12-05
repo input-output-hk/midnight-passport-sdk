@@ -81,4 +81,13 @@ read and read-only browser reopen agreed on 26/34 smallest NIGHT units, with no
 observed mutation request. The provider cause and online or physical-provider behavior remain
 open.
 
+A later [exact-review-guard local payment receipt](https://github.com/input-output-hk/midnight-passport-sdk/blob/0472245e13e49129e0d4a48dcf2138530bd82773/examples/midnames-local/evidence/shared-ledger9-exact-review-guard-payment-20261205.json)
+records one
+headless mock-passkey sender click after fresh node-pinned name and ACC reads.
+The browser accepted one full-route review and one matching credential
+ceremony, then saved distinct successful withdrawal and deposit IDs. A
+separate same-block node/indexer check found 31/49 smallest NIGHT units in
+the two ACCs. This is a local synthetic payment; it does not demonstrate
+physical passkey approval or online name authority.
+
 Some scenarios require real provider capability, complete rosters, sufficient funding, and a compatible localnet. A synthetic browser test or source check does not establish all of these. [Testing and qualification](/operations/quality) identifies the evidence tier and remaining limits.

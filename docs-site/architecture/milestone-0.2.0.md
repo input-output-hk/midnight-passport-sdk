@@ -4,7 +4,7 @@ pageClass: comparison-page
 
 # What remains for 0.2.0?
 
-**Milestone issue snapshot: 4 December 2026.** The [0.2.0 milestone](https://github.com/input-output-hk/midnight-passport-sdk/milestone/2) has **20 open issues and four closed issues** (#244, #317, #334, and #372). Of the five connected Midnames issues, [#315](https://github.com/input-output-hk/midnight-passport-sdk/issues/315), [#247](https://github.com/input-output-hk/midnight-passport-sdk/issues/247), [#316](https://github.com/input-output-hk/midnight-passport-sdk/issues/316), and [#318](https://github.com/input-output-hk/midnight-passport-sdk/issues/318) remain open because their full acceptance extends beyond the demonstrated local subset. The published package release remains [0.1.0-rc9](https://github.com/input-output-hk/midnight-passport-sdk/releases/tag/sdk-v0.1.0-rc9). Merged source and local receipts do not qualify an online network, real passkey provider, or a new release.
+**Milestone issue snapshot: 5 December 2026.** The [0.2.0 milestone](https://github.com/input-output-hk/midnight-passport-sdk/milestone/2) has **21 open issues and four closed issues** (#244, #317, #334, and #372). Of the five connected Midnames issues, [#315](https://github.com/input-output-hk/midnight-passport-sdk/issues/315), [#247](https://github.com/input-output-hk/midnight-passport-sdk/issues/247), [#316](https://github.com/input-output-hk/midnight-passport-sdk/issues/316), and [#318](https://github.com/input-output-hk/midnight-passport-sdk/issues/318) remain open because their full acceptance extends beyond the demonstrated local subset. The published package release remains [0.1.0-rc9](https://github.com/input-output-hk/midnight-passport-sdk/releases/tag/sdk-v0.1.0-rc9). Merged source and local receipts do not qualify an online network, real passkey provider, or a new release.
 
 At signed source `5c568e4`, the consolidated
 [PR #396](https://github.com/input-output-hk/midnight-passport-sdk/pull/396)
@@ -50,6 +50,21 @@ NIGHT units after the send. This advances #318's local proof after the page's
 new node-pinned pre-review reads. The runner did not validate the full review
 message; physical consent, online authority and wider
 recovery still require separate qualification.
+
+A later [exact-review-guard native payment](https://github.com/input-output-hk/midnight-passport-sdk/blob/0472245e13e49129e0d4a48dcf2138530bd82773/examples/midnames-local/evidence/shared-ledger9-exact-review-guard-payment-20261205.json)
+at signed source `1acf00a6` used a fresh finalized name/ACC/balance read and a
+verified local wallet bridge. One browser click accepted one byte-matched
+review and one matching credential ceremony, each fsynced before approval.
+The saved withdrawal and deposit finalized at blocks 215146 and 215158; a
+separate same-block node/indexer check at block 215165 matched the registry
+and both ACC states at 31/49 smallest NIGHT units. Two pre-submit diagnostics
+were archived without leg IDs and left balances unchanged. This advances
+[#318](https://github.com/input-output-hk/midnight-passport-sdk/issues/318)
+and the local qualification follow-up
+[#397](https://github.com/input-output-hk/midnight-passport-sdk/issues/397).
+#318 remains open for its broader acceptance gates; #397 remains open until
+the consolidated PR merges.
+Human consent, physical passkeys and online authority remain unqualified.
 
 The milestone groups candidate work; it does not commit every Passport v1.0 promise to one SDK release. [Architecture conformance](/architecture/conformance) maps the implemented subset to the broader target. [The host guide](/guides/hosts#midnames-source-preview) links the local operator and demo recipes.
 
