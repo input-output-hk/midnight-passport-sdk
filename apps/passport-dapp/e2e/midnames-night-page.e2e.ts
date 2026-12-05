@@ -135,7 +135,7 @@ try {
   assert.equal(await page.locator('#sendNamedNight').isEnabled(), true);
 
   if (candidate) {
-    const fencePage = await browser.newPage();
+    const fencePage = await page.context().newPage();
     try {
       await fencePage.goto(origin);
       const fenced = await fencePage.evaluate(
@@ -221,6 +221,20 @@ try {
     } finally {
       await fencePage.close();
     }
+    await openAccount();
+    await page
+      .locator('#named-night-status')
+      .filter({ hasText: /Reconcile those originals/ })
+      .waitFor();
+    const savedDeposit = await page.locator('#named-night-status').innerText();
+    assert.match(savedDeposit, new RegExp(`Withdrawal ${'ab'.repeat(32)}`));
+    assert.match(savedDeposit, new RegExp(`deposit ${'ef'.repeat(32)}`));
+    assert.match(savedDeposit, /Reconcile those originals/);
+    assert.doesNotMatch(savedDeposit, /No deposit transaction was submitted/);
+    assert.equal(
+      await page.locator('#sendNamedNight').textContent(),
+      'Resume original NIGHT payment',
+    );
   }
 
   await page.evaluate(

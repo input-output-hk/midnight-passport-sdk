@@ -1330,8 +1330,10 @@ successful payment run's supervisor then failed on an obsolete balance assertion
 Both attempts were exactly reconciled, and the original was never resubmitted.
 
 The isolated `nix develop -c pnpm --filter passport-dapp test:midnames-night-page`
-browser check covers control visibility and the no-ID recovery refusal with a
-synthetic connector and registry; it does not perform a payment.
+browser check covers control visibility, reloaded withdrawal and deposit IDs,
+and the no-ID recovery refusal with a synthetic connector and registry; it does
+not perform a payment. A saved deposit ID stays in original-only finality
+reconciliation and is never described as an unsent deposit.
 The separately isolated `standalone-0.36.1` profile also requires
 `VITE_MIDNAMES_0361_ISOLATED=1`, `MIDNIGHT_STACK=isolated-ledger9`, and the
 exact `acc-s3r1.1-zkir036` candidate binding. Its native
