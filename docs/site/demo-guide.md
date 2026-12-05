@@ -73,6 +73,10 @@ the named control is enabled. The launcher does not fund a new sender account.
 The candidate page hides the ordinary wallet-address withdrawal, which its
 dedicated funding backend refuses. Its opt-in named NIGHT form uses a separate
 reviewed withdrawal and deposit route.
+If the withdrawal finalizes but deposit preparation stops before a deposit ID
+is saved, the page identifies the saved withdrawal and offers **Resume original
+NIGHT payment**. It does not repeat the owner withdrawal. A saved deposit ID
+remains an uncertain result until that exact transaction is reconciled.
 
 The same source launcher can opt into **Register a .night name** after ACC
 activation and **Deposit** with two separately funded local wallets. Follow its

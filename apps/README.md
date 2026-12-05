@@ -1296,7 +1296,11 @@ ACC-signed name field or a cryptographic state proof.
 
 The selected account's original intent and each transaction ID stay in the
 browser journal. A pending withdrawal or deposit is displayed under the same
-control and resumes only those original legs. If the selected owner call settles
+control and resumes only those original legs. If deposit preparation stops
+after a finalized withdrawal but before any deposit transaction is fenced, the
+page reports the saved withdrawal and offers **Resume original NIGHT payment**.
+It does not repeat the owner withdrawal. An existing deposit ID remains in
+original-only finality reconciliation. If the selected owner call settles
 before the pinned adapter's durable submission callback, the app archives that
 exact pre-submit refusal and allows a new payment after fresh review. Another
 tab cannot archive the in-flight call. An owner attempt with no saved withdrawal

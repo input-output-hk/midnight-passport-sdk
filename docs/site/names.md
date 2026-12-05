@@ -1112,6 +1112,12 @@ attempt when an existing journal has no withdrawal ID. A
 finalized both original legs of one named payment and recovered those exact IDs
 after reload. It used a synthetic passkey and spans signed heads. Real-provider
 acceptance and online deployment remain open.
+After a finalized withdrawal, a failed deposit preparation with no deposit
+transaction ID is shown as a saved partial payment. The page checks the
+original request and withdrawal before saying that this app did not submit a
+deposit, then offers **Resume original NIGHT payment**. A deposit with a saved
+ID stays in original-only finality reconciliation; an absent withdrawal ID
+still blocks automatic retry.
 A later [one-head local run](../../examples/midnames-local/evidence/candidate-onehead-create-claim-pay-20261122.json)
 created and activated a fresh ACC, registered its own `.night` name, and paid a
 different named ACC in the same persistent browser profile. The first payment

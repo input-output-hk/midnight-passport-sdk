@@ -316,6 +316,11 @@ the journal retained one archived payment with no active intent. This covers
 one between-leg recovery path on the isolated 0.36.1 chain; real passkeys and
 online naming remain separate acceptance work.
 
+For this known between-leg state, the page distinguishes a finalized withdrawal
+with no deposit ID from an uncertain deposit outcome. It shows the saved
+original and offers a deposit-only resume. A missing withdrawal ID or saved
+deposit ID continues to require exact original-ID inspection.
+
 The [candidate-to-old connected browser run](../../examples/midnames-local/evidence/candidate-to-old-connected-browser-night-20261123.json)
 then exercised the explicit mixed-recipient route on the shared Ledger 9
 stack. A retained, previously funded candidate sender paid the old-binding

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "kind": "shared-ledger9-exact-review-named-night-partial-recovery",
+  "observedAt": "2026-12-05",
+  "nativeSourceHead": "046dcd3d088dbd01427857ee9e24d11714d98cf2",
+  "networkId": "undeployed",
+  "indexerApi": "v4",
+  "profile": "One retained headless Chrome mock PRF sender and a separately registered named recipient ACC on the owner-managed shared Ledger 9 stack.",
+  "scenario": "Abort the deposit proof request before it reaches the service only after the reviewed withdrawal is durably fenced. Close that browser with the abort route installed, reopen the saved profile, and resume the original deposit.",
+  "observations": {
+    "initialPaymentClicks": 1,
+    "exactReviewDialogsAccepted": 1,
+    "matchingCredentialCeremoniesAccepted": 1,
+    "depositProofAbortAttempts": 1,
+    "depositProofAbortsConfirmed": 1,
+    "freshBrowserRecoveryClicks": 1,
+    "exactRecoveryConfirmsAccepted": 1,
+    "withdrawalOriginalPreservedAcrossBrowserRestart": true,
+    "secondWithdrawalSubmitted": false,
+    "oneCompletedJournalHistoryEntryAndNoActiveIntent": true,
+    "withdrawal": { "status": "SUCCESS", "height": 215808 },
+    "deposit": { "status": "SUCCESS", "height": 215821 },
+    "balancesSmallestNightUnits": {
+      "before": ["31", "49"],
+      "afterWithdrawalBeforeDeposit": ["30", "49"],
+      "afterRecovery": ["30", "50"]
+    }
+  },
+  "privateRunnerSha256": "3b009c4ef8716fe6d11d3a4a2afec35d7420269addce8c67380e4d0633e1efba",
+  "privateReceiptSha256": "a17b6aa1917f6c38c01798e3be2a5baa56ebbc9d5c754682e1206554c19a41a2",
+  "limits": [
+    "This is a fault-injected local synthetic-passkey run, not an organic provider outage or physical-passkey test.",
+    "The run checked each transaction's canonical successful finality and observed both ACC balances through the Passport service. A separate same-block node/indexer ACC-state comparison was not part of this receipt.",
+    "The pre-fix page's main status incorrectly called the known pre-deposit interruption an unknown transaction outcome. A follow-up source change addresses that status and needs its own browser qualification.",
+    "This does not qualify online name authority, public passport.night, another asset route, all partial-leg failures, or an installed release."
+  ]
+}

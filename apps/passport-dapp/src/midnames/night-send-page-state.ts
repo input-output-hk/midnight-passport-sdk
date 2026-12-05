@@ -1,5 +1,5 @@
 import type { BrowserNightSendRecord } from './night-send-journal.js';
-import type { NightSendRequest } from './night-send.js';
+import type { NightSendLeg, NightSendRequest } from './night-send.js';
 
 const NAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?\.)+night$/;
 
@@ -75,6 +75,30 @@ export function namedNightStatus(record: BrowserNightSendRecord | undefined): st
   if (!record.deposit)
     return `${detail} Withdrawal ${record.withdrawal.hash} is retained. Resume only its original deposit after finality; do not withdraw again.`;
   return `${detail} Withdrawal ${record.withdrawal.hash} and deposit ${record.deposit.hash} are retained. Reconcile those originals; do not start another payment.`;
+}
+
+/** A fenced withdrawal with no deposit ID can resume without repeating the owner send. */
+export function unsubmittedNamedNightDepositStatus(
+  record: BrowserNightSendRecord | undefined,
+  request: NightSendRequest,
+  withdrawal: NightSendLeg,
+): string | undefined {
+  if (
+    !record?.withdrawal ||
+    record.deposit ||
+    record.withdrawal.hash !== withdrawal.hash ||
+    record.withdrawal.identifiers.length !== withdrawal.identifiers.length ||
+    record.withdrawal.identifiers.some((id, index) => id !== withdrawal.identifiers[index]) ||
+    record.intent.requestId !== request.requestId ||
+    record.intent.name !== request.name ||
+    record.intent.networkId !== request.networkId ||
+    record.intent.source !== request.source ||
+    record.intent.bridge !== request.bridge ||
+    record.intent.asset !== request.asset ||
+    record.intent.amount !== request.amount
+  )
+    return undefined;
+  return `Withdrawal ${withdrawal.hash} finalized. No deposit transaction was submitted by this app. The original payment is saved; choose Resume original NIGHT payment to finish only its deposit.`;
 }
 
 /** A retained deposit ID needs only finality reads; no new wallet fee is paid. */

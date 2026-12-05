@@ -29,6 +29,7 @@ import {
 } from './night-send.js';
 import {
   namedNightStatus,
+  unsubmittedNamedNightDepositStatus,
   newNamedNightRequest,
   requiresNewNightLegFee,
   sameLocalNightIndexer,
@@ -452,14 +453,31 @@ export function createNamedNightPage(
           withdrawal: error.withdrawal.hash,
         });
       }
+      let interruptedStatus: string | undefined;
       try {
         const retained = await readActive(scope);
         if (retained && !retained.withdrawal)
           traceOperation('namedNight.pending', { requestId: retained.intent.requestId });
-        await inspect();
+        const inspected = await inspect();
+        if (error instanceof NightDepositInterrupted) {
+          interruptedStatus = unsubmittedNamedNightDepositStatus(
+            inspected,
+            request,
+            error.withdrawal,
+          );
+        }
       } catch {
         status.textContent =
           'The original NIGHT payment journal needs inspection. Do not start another payment.';
+      }
+      if (error instanceof NightDepositInterrupted && interruptedStatus) {
+        host.record('namedNightPayment', {
+          requestId: request.requestId,
+          phase: 'deposit-not-submitted',
+          withdrawal: error.withdrawal.hash,
+        });
+        host.status(interruptedStatus);
+        return;
       }
       throw error;
     }
