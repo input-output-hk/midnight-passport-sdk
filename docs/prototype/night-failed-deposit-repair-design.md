@@ -83,9 +83,12 @@ Browser tests: two contexts sharing IndexedDB must produce at most one new
 deposit ID, never a second withdrawal or credential ceremony; reload must
 reconcile the current ID and retain prior failures.
 The candidate page gate now exercises competing reviews and a winning fence in
-two same-origin Chromium tabs with real IndexedDB, but it does not dispatch
-value or run the wallet's actual release RPC. The complete two-context value
-journey remains open. Native Ledger 9 acceptance
+two same-origin Chromium tabs with real IndexedDB. Each tab also runs the real
+device deposit guard against a synthetic wallet facade: the losing worker
+reverts its exact unattempted reservation and can prepare again, while only
+the winning worker passes the durable fence and its one mocked submit. This
+does not use the host-to-worker RPC or dispatch value. The complete two-context
+value journey remains open. Native Ledger 9 acceptance
 needs one deliberately failed deposit whose original bridge output is proven
 still available, a fresh reviewed repair, one successful new deposit, and
 node-pinned source/recipient balance and transaction receipts. Until that paid

@@ -205,8 +205,46 @@ export async function assertNightRepairRace(
     await Promise.all([first.goto(origin), second.goto(origin)]);
     const args = { bindingId, manifestSha256, registryAddress };
     const firstReview = await first.evaluate(createRace, args);
+    const firstWallet = await first.evaluate(
+      async ({ bindingId, manifestSha256, reviewId }) => {
+        const walletUrl = '/e2e/night-repair-wallet-browser.ts';
+        const fixture = (await import(
+          walletUrl
+        )) as typeof import('./night-repair-wallet-browser.js');
+        return fixture.prepareBrowserRepairWallet({
+          bindingId,
+          manifestSha256,
+          reviewId,
+          role: 'loser',
+        });
+      },
+      { ...args, reviewId: firstReview },
+    );
+    assert.deepEqual(firstWallet, {
+      hash: '89'.repeat(32),
+      identifiers: ['01' + 'ab'.repeat(32)],
+    });
     const competingReview = await second.evaluate(approveCompetitor, args);
     assert.notEqual(firstReview, competingReview);
+    const secondWallet = await second.evaluate(
+      async ({ bindingId, manifestSha256, reviewId }) => {
+        const walletUrl = '/e2e/night-repair-wallet-browser.ts';
+        const fixture = (await import(
+          walletUrl
+        )) as typeof import('./night-repair-wallet-browser.js');
+        return fixture.prepareBrowserRepairWallet({
+          bindingId,
+          manifestSha256,
+          reviewId,
+          role: 'winner',
+        });
+      },
+      { ...args, reviewId: competingReview },
+    );
+    assert.deepEqual(secondWallet, {
+      hash: '45'.repeat(32),
+      identifiers: ['01' + '67'.repeat(32)],
+    });
     const observe = () => first.evaluate(observeLosing, { ...args, firstReview });
     assert.deepEqual(await observe(), { superseded: true, fenced: false });
     assert.equal(await first.evaluate(rejectLosingFence, { ...args, firstReview }), true);
@@ -219,6 +257,80 @@ export async function assertNightRepairRace(
       historyReplacement: '45'.repeat(32),
     });
     assert.deepEqual(await observe(), { superseded: true, fenced: false });
+    const released = await first.evaluate(async (reviewId) => {
+      const walletUrl = '/e2e/night-repair-wallet-browser.ts';
+      const fixture = (await import(
+        walletUrl
+      )) as typeof import('./night-repair-wallet-browser.js');
+      return fixture.releaseBrowserRepairWallet(reviewId);
+    }, firstReview);
+    assert.equal(released, true);
+    assert.equal(
+      await first.evaluate(async () => {
+        const walletUrl = '/e2e/night-repair-wallet-browser.ts';
+        const fixture = (await import(
+          walletUrl
+        )) as typeof import('./night-repair-wallet-browser.js');
+        try {
+          await fixture.submitBrowserRepairWallet();
+          return false;
+        } catch (error) {
+          if (!(error instanceof Error) || !/fenced original/.test(error.message)) throw error;
+          return true;
+        }
+      }),
+      true,
+    );
+    assert.deepEqual(
+      await first.evaluate(async (reviewId) => {
+        const walletUrl = '/e2e/night-repair-wallet-browser.ts';
+        const fixture = (await import(
+          walletUrl
+        )) as typeof import('./night-repair-wallet-browser.js');
+        const next = await fixture.prepareAgainAfterRelease(reviewId);
+        return { next, counts: fixture.browserRepairWalletCounts() };
+      }, competingReview),
+      {
+        next: firstWallet,
+        counts: { reverts: 1, dispatches: 0 },
+      },
+    );
+    assert.equal(
+      await second.evaluate(async () => {
+        const walletUrl = '/e2e/night-repair-wallet-browser.ts';
+        const fixture = (await import(
+          walletUrl
+        )) as typeof import('./night-repair-wallet-browser.js');
+        return fixture.submitBrowserRepairWallet();
+      }),
+      secondWallet.identifiers[0],
+    );
+    assert.equal(
+      await second.evaluate(async () => {
+        const walletUrl = '/e2e/night-repair-wallet-browser.ts';
+        const fixture = (await import(
+          walletUrl
+        )) as typeof import('./night-repair-wallet-browser.js');
+        try {
+          await fixture.submitBrowserRepairWallet();
+          return false;
+        } catch (error) {
+          if (!(error instanceof Error) || !/fenced original/.test(error.message)) throw error;
+          return true;
+        }
+      }),
+      true,
+    );
+    assert.deepEqual(
+      await second.evaluate(async () => {
+        const walletUrl = '/e2e/night-repair-wallet-browser.ts';
+        const fixture = (await import(
+          walletUrl
+        )) as typeof import('./night-repair-wallet-browser.js');
+        return fixture.browserRepairWalletCounts();
+      }),
+      { reverts: 0, dispatches: 1 },
+    );
   } finally {
     await Promise.all([first.close(), second.close()]);
   }

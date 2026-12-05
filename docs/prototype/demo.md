@@ -36,6 +36,10 @@ unattempted, unfenced reservation only after verifying the competing journal
 review or fence. Reopen and reconcile the saved winning deposit ID before
 another action. If release cannot be proved, reopen the account and wallet
 session. Keep all original IDs.
+The synthetic two-tab Chromium gate exercises the shared journal and the
+device deposit guard with a fake wallet, including losing-reservation release
+and one fenced mocked submit. It does not transfer value or qualify the live
+Ledger 9 repair.
 
 > The current sealed-account flow is described below. For environment setup, NIGHT funding and
 > verified handover status, use the [engineering handover](../site/handover.md) and
