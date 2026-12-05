@@ -330,8 +330,7 @@ function depositPort(
       async releaseIfSuperseded() {
         if (!repairReviewId) return false;
         checkSelected();
-        await bridge.releaseUnfencedDeposit(original, repairReviewId);
-        return true;
+        return bridge.releaseUnfencedDeposit(original, repairReviewId);
       },
       async dispatch() {
         checkSelected();

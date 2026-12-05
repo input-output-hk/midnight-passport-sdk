@@ -330,7 +330,7 @@ test('superseded unattempted repair reverts its exact reservation and prepares a
   const worker = makeWorker();
   assert.deepEqual(await worker.prepare({ ...request, repairReviewId: reviewA }), original);
   await assert.rejects(() => worker.releaseUnfenced(original, reviewB), /exact unattempted/);
-  await assert.rejects(() => worker.releaseUnfenced(original, reviewA), /no proved competing/);
+  assert.equal(await worker.releaseUnfenced(original, reviewA), false);
   assert.equal(reverts, 0);
   allowRelease = true;
   await assert.rejects(
@@ -339,7 +339,7 @@ test('superseded unattempted repair reverts its exact reservation and prepares a
   );
   await assert.rejects(() => worker.prepare({ ...request, repairReviewId: reviewB }), /Reconcile/);
   failRevert = false;
-  await worker.releaseUnfenced(original, reviewA);
+  assert.equal(await worker.releaseUnfenced(original, reviewA), true);
   assert.equal(reverts, 2);
   await assert.rejects(() => worker.submit(original), /fenced original/);
   nextHash = replacementHash;

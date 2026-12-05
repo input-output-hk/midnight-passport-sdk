@@ -79,11 +79,11 @@ const methods: Record<string, (input: unknown) => Promise<unknown>> = {
     const row = input as Record<string, unknown>;
     if (typeof row.reviewId !== 'string') throw new Error('Invalid NIGHT deposit release request.');
     const { checkedDeviceNightLeg } = await import('./night-deposit.js');
-    await wallet.nightBridge.releaseUnfencedDeposit(
+    const released = await wallet.nightBridge.releaseUnfencedDeposit(
       checkedDeviceNightLeg(row.original),
       row.reviewId,
     );
-    return { released: true };
+    return { released };
   },
   async balanceNightWithdrawalFee(input) {
     if (!wallet?.nightBridge) throw new Error('Wallet unavailable.');

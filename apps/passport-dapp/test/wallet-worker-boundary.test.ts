@@ -19,6 +19,9 @@ test('worker failures keep the connector API error taxonomy and never expose pro
   assert.equal(error.code, 'InternalError');
   assert.doesNotMatch(error.reason, /private-provider/);
   assert.equal(error.cause, undefined);
+  const release = walletBackgroundError(new Error('private-provider-detail'), 'deposit-release');
+  assert.match(release.reason, /reservation could not be released/);
+  assert.doesNotMatch(release.reason, /outcome is unknown|private-provider/);
 });
 
 test('worker reply validation strips extensions and refuses malformed balances before UI publication', () => {

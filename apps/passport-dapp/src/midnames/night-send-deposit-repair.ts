@@ -90,7 +90,15 @@ export async function repairFailedNightDeposit(ports: RepairPorts) {
   } catch (error) {
     // The worker alone proves a competing review or fence before reverting its
     // unattempted reservation. A failed proof leaves the original retained.
-    const released = await prepared.releaseIfSuperseded().catch(() => false);
+    let released: boolean;
+    try {
+      released = await prepared.releaseIfSuperseded();
+    } catch {
+      throw new Error(
+        'The NIGHT repair stopped before dispatch, and wallet reservation cleanup is unconfirmed. Reopen the account and wallet session, then reconcile saved original IDs before preparing again.',
+        { cause: error },
+      );
+    }
     if (released)
       throw new Error(
         'Another tab superseded this NIGHT repair. The unused deposit preparation was released. Check the saved original before reviewing again.',

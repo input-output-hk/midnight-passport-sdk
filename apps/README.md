@@ -1192,6 +1192,9 @@ reconcile the winning journal ID before another action. If release cannot be
 proved, reopen the account/wallet session; never retry the withdrawal or
 discard original IDs. [Issue #398](https://github.com/input-output-hk/midnight-passport-sdk/issues/398)
 remains open for native failure-to-success qualification.
+If wallet reservation cleanup fails, the page reports it as unconfirmed and
+requires that same reopen and original-ID reconciliation; it does not label
+the pre-dispatch failure as an unknown deposit outcome.
 
 The source-only named NIGHT orchestrator can now accept an owner adapter that
 passes the account API's `beforeSubmit` callback through. Immediately before the

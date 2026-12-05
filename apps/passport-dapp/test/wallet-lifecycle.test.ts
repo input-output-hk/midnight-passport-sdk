@@ -54,7 +54,7 @@ test('internal NIGHT observation is guarded by the wallet lifetime and absent fr
       new Promise<string>((resolve) => {
         finishSubmit = resolve;
       }),
-    releaseUnfencedDeposit: async () => {},
+    releaseUnfencedDeposit: async () => true,
     balanceWithdrawalFee: async () => {
       throw new Error('Unexpected fee balance in wallet lifetime fixture.');
     },

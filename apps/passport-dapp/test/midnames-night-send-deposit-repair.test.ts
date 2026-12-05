@@ -44,6 +44,7 @@ async function fixture() {
   let loseReply = false;
   let reviewApproved = true;
   let releaseAllowed = false;
+  let releaseFailure = false;
   let duringPrepare: () => void | Promise<void> = () => {};
   const names = createMidnamesNameService(
     { networkId: 'undeployed', namespace: 'night', registryAddress: '9'.repeat(64) },
@@ -79,6 +80,7 @@ async function fixture() {
         original: replacement,
         async releaseIfSuperseded() {
           releaseCount++;
+          if (releaseFailure) throw new Error('private wallet revert failure');
           return releaseAllowed;
         },
         async dispatch() {
@@ -110,6 +112,9 @@ async function fixture() {
     },
     setReleaseAllowed(value: boolean) {
       releaseAllowed = value;
+    },
+    setReleaseFailure(value: boolean) {
+      releaseFailure = value;
     },
     setLostReply() {
       loseReply = true;
@@ -301,4 +306,30 @@ test('a competing review or fence releases only the losing prepared repair befor
     assert.deepEqual(saved?.deposit, winningFence ? winner : failedDeposit);
     run.journal.close();
   }
+});
+
+test('a failed losing-worker cleanup reports unconfirmed reservation and retains the original error', async () => {
+  const run = await fixture();
+  run.setReleaseFailure(true);
+  run.onPrepare(async () => {
+    await run.journal.approveFailedDepositRepair(
+      intent,
+      withdrawal,
+      failedDeposit,
+      intent,
+      async () => true,
+    );
+  });
+  await assert.rejects(repairFailedNightDeposit(run.ports), (error: unknown) => {
+    assert.ok(error instanceof Error);
+    assert.match(error.message, /reservation cleanup is unconfirmed/);
+    assert.doesNotMatch(error.message, /private wallet/);
+    assert.ok(error.cause instanceof Error);
+    assert.match(error.cause.message, /repair fence changed/);
+    return true;
+  });
+  assert.equal(run.releases(), 1);
+  assert.deepEqual(run.counts(), { reviewCount: 1, preparedCount: 1, dispatchCount: 0 });
+  assert.deepEqual((await run.journal.readActive())?.deposit, failedDeposit);
+  run.journal.close();
 });

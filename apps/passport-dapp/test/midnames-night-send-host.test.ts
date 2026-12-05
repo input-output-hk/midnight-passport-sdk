@@ -281,6 +281,7 @@ async function connectedJourney(
       },
       releaseUnfencedDeposit: async () => {
         calls.push('release-unfenced-deposit');
+        return true;
       },
       balanceWithdrawalFee: async () => {
         throw new Error('The receive fixture must not balance a withdrawal.');

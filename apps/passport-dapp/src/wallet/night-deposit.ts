@@ -130,7 +130,7 @@ async function releaseUnfencedNightDeposit(
   facade: DepositFacade,
   setReleasing: (value: boolean) => void,
   clear: () => void,
-): Promise<void> {
+): Promise<boolean> {
   const checked = checkedDeviceNightLeg(original);
   if (
     busy ||
@@ -153,9 +153,10 @@ async function releaseUnfencedNightDeposit(
         reviewId,
       ))
     )
-      throw new Error('The prepared NIGHT deposit has no proved competing review or fence.');
+      return false;
     await facade.revert(pending.finalized);
     clear();
+    return true;
   } finally {
     setReleasing(false);
   }
@@ -285,8 +286,8 @@ export function deviceNightDeposit(
         throw new Error('The device wallet returned a different NIGHT submission ID.');
       return result;
     },
-    async releaseUnfenced(original: NightSendLeg, reviewId: string): Promise<void> {
-      await releaseUnfencedNightDeposit(
+    async releaseUnfenced(original: NightSendLeg, reviewId: string): Promise<boolean> {
+      return releaseUnfencedNightDeposit(
         original,
         reviewId,
         prepared,

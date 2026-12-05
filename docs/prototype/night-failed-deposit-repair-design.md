@@ -76,6 +76,9 @@ wallet session are reopened. Reconcile the active journal and any winning
 deposit ID first; never resend the withdrawal or infer that a missing
 submission reply is safe to retry. [Follow-up #398](https://github.com/input-output-hk/midnight-passport-sdk/issues/398)
 still requires the native finalized-failure-to-success qualification.
+If the worker proves supersession but wallet revert fails, it retains the
+preparation and the page reports cleanup as unconfirmed. This pre-dispatch
+failure is not described as an unknown deposit submission.
 Browser tests: two contexts sharing IndexedDB must produce at most one new
 deposit ID, never a second withdrawal or credential ceremony; reload must
 reconcile the current ID and retain prior failures. Native Ledger 9 acceptance
