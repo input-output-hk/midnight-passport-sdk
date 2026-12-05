@@ -105,7 +105,8 @@ try {
             '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
           headless: true,
         });
-  const page = await browser.newPage();
+  const context = await browser.newContext();
+  const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const openAccount = async () => {
@@ -135,7 +136,7 @@ try {
   assert.equal(await page.locator('#sendNamedNight').isEnabled(), true);
 
   if (candidate) {
-    const fencePage = await page.context().newPage();
+    const fencePage = await context.newPage();
     try {
       await fencePage.goto(origin);
       const fenced = await fencePage.evaluate(
