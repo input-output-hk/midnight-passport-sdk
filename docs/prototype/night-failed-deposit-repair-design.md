@@ -88,7 +88,8 @@ device deposit guard against a synthetic wallet facade: the losing worker
 reverts its exact unattempted reservation and can prepare again, while only
 the winning worker passes the durable fence and its one mocked submit. This
 does not use the host-to-worker RPC or dispatch value. The complete two-context
-value journey remains open. Native Ledger 9 acceptance
+value journey remains open. The stable binding runs the same journal race
+without the candidate-only device-wallet fixture. Native Ledger 9 acceptance
 needs one deliberately failed deposit whose original bridge output is proven
 still available, a fresh reviewed repair, one successful new deposit, and
 node-pinned source/recipient balance and transaction receipts. Until that paid
