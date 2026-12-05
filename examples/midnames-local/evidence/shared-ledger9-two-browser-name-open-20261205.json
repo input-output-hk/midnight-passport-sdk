@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "shared-ledger9-two-browser-name-to-credentialed-open",
   "observedAt": "2026-12-05",
-  "nativeSourceHead": "9353d111e15c0b80a8de9af490a863347f6811d3",
+  "nativeSourceHead": "dfaf2e43a1996fe85a58dcdf7fd322ac4daa6226",
   "networkId": "undeployed",
   "indexerApi": "v4",
   "profile": "Two retained isolated headless Chrome profiles with different saved development mock PRF passkeys, registered .night names, and activated ACCs on the owner-managed shared Ledger 9 stack.",
@@ -12,16 +12,19 @@
     "credentialedAccountOpens": 2,
     "eachOpenedAddressMatchedItsNameRecord": true,
     "accountsDistinct": true,
-    "claimFundingPaymentOrProofRequests": 0
+    "nonGetReadOnlyNodeOrIndexerRequests": 72,
+    "otherNonGetRequests": 0
   },
   "separatePostRunAttach": {
     "genesisHash": "0x823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
-    "indexedHeight": 215554,
+    "indexedHeight": 215622,
     "nodeIndexerHashMatched": true
   },
-  "privateReceiptSha256": "1bd80173b8fdc5ccb8b9926240ea0f181809d17fc7c331c7e2777d14dae961c0",
+  "privateReceiptSha256": "56303d882d63af7456c8ac0558f92698b0d077c9c7552292e6a062b9e8b2a012",
+  "privatePostRunAttachSha256": "6055386b29648ad246a49d8426563a012625fdccfaca97fdd0cdb5def9881288",
   "limits": [
     "This reuses two earlier paid local name claims and activated ACCs. It does not create an account or register a name during this check.",
+    "The complete non-GET browser trace contains only 72 read-only node RPC and Indexer API v4 GraphQL queries. It records no write, claim-dispatch or proof POST. GETs were not classified in this trace.",
     "The post-run attach verifies stack continuity but is not a same-block audit of each login request. The interactive resolver performs its configured node-pinned canonical state comparisons.",
     "Synthetic PRF credentials demonstrate the browser flow, not physical passkeys, an independent online name authority, public passport.night ownership, or a released SDK."
   ]

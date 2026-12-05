@@ -187,11 +187,12 @@ receipt and completed cleanup. Physical passkeys and online provider acceptance
 remain unqualified.
 
 A later [shared Ledger 9 two-browser check](../../examples/midnames-local/evidence/shared-ledger9-two-browser-name-open-20261205.json)
-at signed source `9353d111` reopened two previously activated ACCs from their
+at signed source `dfaf2e43` reopened two previously activated ACCs from their
 separately registered `.night` names. Each isolated headless Chrome profile
 used its own saved mock PRF passkey; both lookups, fresh contract-target
 rechecks, and credentialed opens returned the matching ACC. The read-only
-journey sent no claim, funding, payment or proof request. It reuses earlier
+journey's complete non-GET trace contained only read-only node and indexer
+requests, with no write or proof POST. It reuses earlier
 registrations and does not qualify physical passkeys or online name authority.
 
 For any non-`undeployed` network or non-loopback indexer, the two known-mapping
