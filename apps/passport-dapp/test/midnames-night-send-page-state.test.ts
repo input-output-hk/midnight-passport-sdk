@@ -105,7 +105,8 @@ test('page keeps each original NIGHT payment phase and transaction ID visible', 
   assert.match(namedNightStatus(record), /no saved transaction ID/);
   assert.match(namedNightStatus(record), /cannot be retried automatically/);
   assert.match(namedNightStatus({ ...record, withdrawal }), new RegExp(withdrawal.hash));
-  assert.match(namedNightStatus({ ...record, withdrawal }), /do not withdraw again/);
+  assert.match(namedNightStatus({ ...record, withdrawal }), /Check its original finality first/);
+  assert.match(namedNightStatus({ ...record, withdrawal }), /Do not withdraw again/);
   assert.match(namedNightStatus({ ...record, withdrawal, deposit }), new RegExp(deposit.hash));
   assert.match(namedNightStatus({ ...record, withdrawal, deposit }), /Reconcile those originals/);
 });

@@ -380,9 +380,10 @@ function renderNamedNightRecord(
   }
 }
 
-function renderUnsupportedNamedNight(panel: HTMLElement, status: HTMLElement) {
+function renderUnsupportedNamedNight(panel: HTMLElement, status: HTMLElement): undefined {
   panel.dataset.blocked = 'true';
   status.textContent = 'Open a supported JubJub Passport ACC to inspect its original payment.';
+  return undefined;
 }
 
 function settledNamedNightStatus(result: ConnectedNightResult): string {
