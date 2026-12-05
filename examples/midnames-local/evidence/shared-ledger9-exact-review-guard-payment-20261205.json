@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "kind": "shared-ledger9-exact-review-guarded-named-night-payment",
+  "observedAt": "2026-12-05",
+  "nativeSourceHead": "1acf00a6b1a54a0dabb21bee9b59af0a3d03d232",
+  "nativeSourceTree": "64db30e0c34b18ed846c2c647ef6a78b36dee5bd",
+  "networkId": "undeployed",
+  "indexerApi": "v4",
+  "profile": "sender in one retained headless Chromium mock PRF profile; named recipient is a separately registered retained mock-profile ACC on the owner-managed shared Ledger 9 stack",
+  "route": "claimed local .night name to a different activated ACC; both ACCs use acc-s3r1.1-zkir036",
+  "payment": {
+    "asset": "NIGHT",
+    "amountSmallestUnits": "1",
+    "preClickNodeFinalizedBlock": 215141,
+    "browserSendClicks": 1,
+    "fullReviewDialogsAccepted": 1,
+    "matchingCredentialCeremoniesAccepted": 1,
+    "reviewObservationsFsyncedBeforeAcceptance": true,
+    "originalJournalHasDistinctWithdrawalAndDepositIds": true,
+    "withdrawal": { "status": "SUCCESS", "height": 215146 },
+    "deposit": { "status": "SUCCESS", "height": 215158 }
+  },
+  "accBalancesBeforeSmallestNightUnits": ["32", "48"],
+  "accBalancesAfterSmallestNightUnits": ["31", "49"],
+  "separateSameBlockNodeRead": {
+    "finalizedHeight": 215165,
+    "registryStateBytesMatchNode": true,
+    "bothAccStateBytesMatchNode": true,
+    "bothAccBindings": "acc-s3r1.1-zkir036",
+    "decodedAccBalancesSmallestNightUnits": ["31", "49"]
+  },
+  "preSubmitDiagnostics": {
+    "rejectedCeremonyMismatchBeforeCredentialContinuation": true,
+    "diagnosticOriginalsArchivedWithoutWithdrawalOrDepositIds": 2,
+    "nodeCheckedBalancesUnchangedAfterEach": true
+  },
+  "privateReceiptSha256": {
+    "browserPayment": "0f9d5de5150baefc96f57a799d2c87a9a48d131cfd9e9ef77d3183b58730b3d8",
+    "sameBlockNodeIndexerRead": "b3070fe65e95fdbe5520ab3906dcfe2a79302ddae9d156b9186c80163fbbadc6"
+  },
+  "limits": [
+    "This was an automated local mock-passkey run, not human or physical-passkey consent.",
+    "The pre-click browser and service balance was compared to a fresh node-finalized read; the post-payment state comparison used a later separate same-block node/indexer read.",
+    "The pre-submit diagnostics were deliberate guard refusals, not a network or prover recovery qualification.",
+    "One local shared-chain payment does not qualify independent online name authority, public passport.night, an installed SDK release or all partial-leg failures."
+  ]
+}

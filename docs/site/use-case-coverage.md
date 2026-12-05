@@ -198,6 +198,16 @@ Canonical finalized transaction checks and fresh ACC reads found 9/11 → 8/12
 smallest units. This is a local synthetic interruption test, not online or
 physical-passkey recovery.
 
+A later [exact-review-guard native payment](../../examples/midnames-local/evidence/shared-ledger9-exact-review-guard-payment-20261205.json)
+at signed source `1acf00a6` bound one full displayed route and one credential
+ceremony to fresh node-pinned name, ACC, binding and balance reads, plus a
+verified local wallet bridge.
+Its single request saved distinct withdrawal and deposit IDs, both canonically
+successful; a separate same-block node/indexer read matched the registry and
+both ACC state bytes at 31/49 smallest NIGHT units. Two pre-submit ceremony
+diagnostics stopped before submission. This is a local automated mock-passkey
+result; online authority and physical-passkey approval are unqualified.
+
 These are mapped tests, not exhaustive coverage of every parameter, circuit,
 interleaving or provider. The 52 proof/66 pure circuit inventory does not imply
 52 fully supported typed/browser workflows.

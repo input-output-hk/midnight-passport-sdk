@@ -763,8 +763,19 @@ nix develop -c node --test tests/native-named-payment-review.test.mjs
 ```
 
 The guard and its fake fixture do not retroactively qualify the preceding
-payment. A new exact-head native run using the guard, canonical leg checks and
-a separate same-block ACC comparison remains #397's release gate.
+payment. A later [exact-guard native receipt](evidence/shared-ledger9-exact-review-guard-payment-20261205.json)
+records one fresh request at signed source `1acf00a6`, one browser click, one
+byte-matched review and one matching credential ceremony. The runner fsynced
+each observation before approval. Its pre-click node-pinned source balance was
+32 smallest NIGHT units at finalized block 215141; both original transaction
+legs reached canonical `SUCCESS` at blocks 215146 and 215158. A separate
+same-block node/indexer check at finalized block 215165 matched the registry
+and both ACC state bytes, with balances 31/49. One wrong-label guard refusal
+and one deliberate cancel-only diagnostic were archived with no leg IDs and
+unchanged node-checked balances;
+neither was retried as an original. This is local automated mock-passkey
+qualification for [#397](https://github.com/input-output-hk/midnight-passport-sdk/issues/397),
+not human consent, physical-provider or online name-authority acceptance.
 
 ## Compare a local name through the node and indexer
 
