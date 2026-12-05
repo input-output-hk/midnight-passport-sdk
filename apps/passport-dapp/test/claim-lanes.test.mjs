@@ -202,7 +202,9 @@ test('a refused or invalid first quote releases capacity without creating a wall
   assert.equal(readdirSync(root).length, 1);
 });
 
-test('a lost first quote response releases its lane only after all quotes expire without an original', async (t) => {
+test('a lost first quote response releases its lane only after all quotes expire without an original', (t) => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
   const root = mkdtempSync(join(tmpdir(), 'passport-claim-lost-quote-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const journal = join(root, 'alice', 'claim-journal');
@@ -220,14 +222,14 @@ test('a lost first quote response releases its lane only after all quotes expire
     () => routing.route(claimQuotePath, destination(accounts[0], 'alice.night')),
     /cookie is missing/,
   );
-  await new Promise((resolve) => setTimeout(resolve, 120));
+  now = issued.expiresAt + 1;
   const later = { ...issued, id: 'b3'.repeat(32), expiresAt: Date.now() + 100 };
   writeFileSync(join(journal, `quote-${later.id}.json`), JSON.stringify(later), { mode: 0o600 });
   assert.throws(
     () => routing.route(claimQuotePath, destination(accounts[0], 'alice.night')),
     /cookie is missing/,
   );
-  await new Promise((resolve) => setTimeout(resolve, 120));
+  now = later.expiresAt + 1;
   const inFlight = routing.route(
     claimQuotePath,
     destination(accounts[0], 'alice.night'),
@@ -257,7 +259,7 @@ test('a lost first quote response releases its lane only after all quotes expire
     mode: 0o600,
   });
   second.completeQuote(secondIssued); // A second browser loses its first response on the reused lane.
-  await new Promise((resolve) => setTimeout(resolve, 120));
+  now = secondIssued.expiresAt + 1;
   const recoveredAgain = restarted.route(claimQuotePath, destination(accounts[1], 'bob.night'));
   assert.equal(recoveredAgain.lane.id, 'alice');
   recoveredAgain.cancelQuote();
