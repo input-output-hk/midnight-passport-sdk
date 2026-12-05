@@ -722,6 +722,18 @@ balances of 33/47 smallest NIGHT units stayed unchanged, with zero owner dialogs
 or proof requests. This qualifies local pre-review refusal, not a successful
 payment, physical-passkey consent or online provider behavior.
 
+A subsequent [current-head named payment receipt](evidence/shared-ledger9-node-pinned-value-payment-20261205.json)
+records one automated confirm and one browser send click at signed source
+`0d9f8320`. The private runner checked the name, source and recipient ACCs,
+amount, network and request-ID shape, but not the entire displayed review.
+The withdrawal and ACC deposit each indexed `SUCCESS`; a later
+same-block node/indexer check matched the registry and both ACC state bytes
+and decoded 33/47 → 32/48 smallest NIGHT units. The original journal retained
+distinct leg IDs. This is one local synthetic payment, not an exact review-guard
+qualification. Physical passkeys, independent online authority and a released
+binding remain unqualified. [#397](https://github.com/input-output-hk/midnight-passport-sdk/issues/397)
+tracks the private runner's complete-dialog and duplicate-prompt guard before reuse.
+
 ## Compare a local name through the node and indexer
 
 The read-only `check-independent-node-mapping.mjs` attaches to the existing
