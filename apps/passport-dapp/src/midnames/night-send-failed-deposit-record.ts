@@ -14,6 +14,7 @@ export interface FailedDepositObservation {
 
 export interface FailedDepositReview extends FailedDepositObservation {
   readonly failedDeposit: NightSendLeg;
+  readonly reviewId: string;
   readonly approvedAt: string;
 }
 
@@ -87,12 +88,15 @@ function review(
   const failedDeposit = leg(row.failedDeposit);
   if (
     !sameFailedDepositLeg(failedDeposit, expected) ||
+    typeof row.reviewId !== 'string' ||
+    !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(row.reviewId) ||
     typeof row.approvedAt !== 'string' ||
     !Number.isFinite(Date.parse(row.approvedAt))
   )
     throw new Error('Stored NIGHT failed-deposit review is invalid.');
   return {
     failedDeposit,
+    reviewId: row.reviewId,
     ...checkedFailedDepositObservation(row as FailedDepositObservation, intent),
     approvedAt: row.approvedAt,
   };
@@ -178,6 +182,7 @@ export function failedDepositRepairMethods(
       const observed = checkedFailedDepositObservation(current, expected);
       if (!(await verifyFinality()))
         throw new Error('The saved NIGHT deposit failure is not canonically finalized.');
+      const reviewId = crypto.randomUUID();
       await access((row, tx) => {
         if (
           !row?.withdrawal ||
@@ -193,6 +198,7 @@ export function failedDepositRepairMethods(
             ...row,
             pendingFailedDepositRepair: {
               failedDeposit: failed,
+              reviewId,
               ...observed,
               approvedAt: new Date().toISOString(),
             } satisfies FailedDepositReview,
@@ -200,12 +206,14 @@ export function failedDepositRepairMethods(
           key,
         );
       }, true);
+      return reviewId;
     },
     async fenceFailedDepositRepair(
       intent: NightSendIntent,
       withdrawal: NightSendLeg,
       failedDeposit: NightSendLeg,
       replacement: NightSendLeg,
+      reviewId: string,
       verifyFinality: () => Promise<boolean>,
     ) {
       const expected = checkedIntent(intent);
@@ -224,6 +232,7 @@ export function failedDepositRepairMethods(
           !same(row.withdrawal, first) ||
           !same(row.deposit, failed) ||
           !sameFailedDepositLeg(approved.failedDeposit, failed) ||
+          approved.reviewId !== reviewId ||
           next.hash === first.hash ||
           next.hash === failed.hash ||
           row.failedDepositRepairs?.some(

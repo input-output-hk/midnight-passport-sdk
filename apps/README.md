@@ -1178,7 +1178,8 @@ leg and keeps the saved intent and IDs. It neither labels that leg pending nor
 automatically dispatches a replacement. The source now offers a separate
 reviewed repair for a canonically failed **deposit**: it retains that deposit ID,
 reuses the exact saved withdrawal output, checks the original recipient ACC,
-and fences one new deposit. It never repeats the owner withdrawal. This repair
+and fences one new deposit under the same unique approval ID in the journal
+and wallet worker. It never repeats the owner withdrawal. This repair
 has local journal/core/worker checks but no live Ledger 9 failure-to-success
 qualification yet. `PARTIAL_SUCCESS` and unavailable evidence
 still stay unresolved. Reopening the account checks the exact originals

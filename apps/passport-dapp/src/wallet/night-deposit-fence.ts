@@ -39,6 +39,7 @@ export async function journaledNightBridgeOutput(
   finalized: typeof readFinalizedNightLeg = readFinalizedNightLeg,
   failed: typeof readFinalizedNightFailure = readFinalizedNightFailure,
   prior?: NightSendLeg,
+  repairReviewId?: string,
 ): Promise<NightBridgeOutput> {
   const proposed = checkedNightBridgeOutput(supplied);
   const journal = await openBrowserNightSendJournal(factory, scope);
@@ -55,13 +56,15 @@ export async function journaledNightBridgeOutput(
     if (row.deposit) {
       if (
         !row.pendingFailedDepositRepair ||
+        !repairReviewId ||
+        row.pendingFailedDepositRepair.reviewId !== repairReviewId ||
         !sameLeg(row.pendingFailedDepositRepair.failedDeposit, row.deposit) ||
         (prior && !sameLeg(row.deposit, prior)) ||
         (await finalized(indexerUrl, nodeUrl, row.deposit)) ||
         !(await failed(indexerUrl, nodeUrl, row.deposit))
       )
         throw new Error('The previous NIGHT deposit has no verified failed-leg repair review.');
-    } else if (prior)
+    } else if (prior || repairReviewId)
       throw new Error('The previous NIGHT deposit differs from the active journal.');
     const observed = await finalized(indexerUrl, nodeUrl, row.withdrawal);
     if (!observed) throw new Error('The original NIGHT withdrawal is not finalized.');

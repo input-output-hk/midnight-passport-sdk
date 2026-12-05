@@ -179,7 +179,7 @@ test('worker derives the exact original output only after durable failed-leg rev
     leg.hash === failedDeposit.hash
       ? { transaction: tx, blockHash: '8'.repeat(64), blockHeight: 7 }
       : undefined;
-  const check = (prior = failedDeposit) =>
+  const check = (reviewId?: string, prior = failedDeposit) =>
     journaledNightBridgeOutput(
       scope,
       target,
@@ -190,18 +190,30 @@ test('worker derives the exact original output only after durable failed-leg rev
       finalized,
       failed,
       prior,
+      reviewId,
     );
   await assert.rejects(check(), /verified failed-leg repair review/);
-  await run.journal.approveFailedDepositRepair(
+  const reviewId = await run.journal.approveFailedDepositRepair(
     intent,
     withdrawal,
     failedDeposit,
     intent,
     async () => true,
   );
-  assert.deepEqual(await check(), output);
+  await assert.rejects(check(), /verified failed-leg repair review/);
+  assert.deepEqual(await check(reviewId), output);
+  const renewed = await run.journal.approveFailedDepositRepair(
+    intent,
+    withdrawal,
+    failedDeposit,
+    intent,
+    async () => true,
+  );
+  assert.notEqual(renewed, reviewId);
+  await assert.rejects(check(reviewId), /verified failed-leg repair review/);
+  assert.deepEqual(await check(renewed), output);
   await assert.rejects(
-    check({ ...failedDeposit, hash: '6'.repeat(64) }),
+    check(renewed, { ...failedDeposit, hash: '6'.repeat(64) }),
     /verified failed-leg repair review/,
   );
   await run.journal.fenceFailedDepositRepair(
@@ -209,9 +221,10 @@ test('worker derives the exact original output only after durable failed-leg rev
     withdrawal,
     failedDeposit,
     replacement,
+    renewed,
     async () => true,
   );
-  await assert.rejects(check(), /verified failed-leg repair review/);
+  await assert.rejects(check(renewed), /verified failed-leg repair review/);
   run.journal.close();
 });
 

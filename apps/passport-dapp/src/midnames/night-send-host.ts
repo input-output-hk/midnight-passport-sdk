@@ -284,7 +284,7 @@ function depositPort(
   checkSelected: () => void,
   deps: ConnectedNightSendDeps,
 ) {
-  return async (intent: NightSendIntent, withdrawal: NightSendLeg) => {
+  return async (intent: NightSendIntent, withdrawal: NightSendLeg, repairReviewId?: string) => {
     checkSelected();
     const recipient =
       intent.recipientBindingId === 'acc-s3r1.1' && options.oldRecipient
@@ -318,7 +318,13 @@ function depositPort(
         recipient.network.bindingId === network.bindingId && !!options.provisionalLocal,
     });
     checkSelected();
-    const original = await bridge.prepareDeposit({ scope, target: intent.target, output, proven });
+    const original = await bridge.prepareDeposit({
+      scope,
+      target: intent.target,
+      output,
+      proven,
+      ...(repairReviewId && { repairReviewId }),
+    });
     return {
       original,
       async dispatch() {
@@ -353,6 +359,9 @@ async function repairConnectedDeposit(input: {
     throw new Error('The saved NIGHT bridge differs from this wallet.');
   const journal = await deps.journal(factory, scope);
   try {
+    const saved = await journal.readIntent();
+    if (!saved || saved.bridge !== rawBridge)
+      throw new Error('The saved NIGHT bridge differs from this wallet.');
     const result = await repairFailedNightDeposit({
       names: options.names,
       journal,

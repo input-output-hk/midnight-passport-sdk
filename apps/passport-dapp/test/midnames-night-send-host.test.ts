@@ -179,6 +179,8 @@ async function connectedJourney(
   let namedTarget = target;
   let nameUnavailable = false;
   let switchAt: 'review' | 'withdrawal' | undefined;
+  const replacement = { hash: '8'.repeat(64), identifiers: ['02' + '9'.repeat(64)] };
+  let nextDeposit = deposit;
   const originalTransaction: NightBridgeTransaction = {
     transactionHash: () => withdrawal.hash,
     identifiers: () => [...withdrawal.identifiers],
@@ -264,13 +266,15 @@ async function connectedJourney(
       prepareDeposit: async (value) => {
         assert.deepEqual(value.output, output);
         assert.deepEqual(value.proven, Uint8Array.of(7));
+        if (nextDeposit.hash !== deposit.hash)
+          assert.match(value.repairReviewId ?? '', /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
         assert.deepEqual((await host.readActive())?.withdrawal, withdrawal);
         calls.push('prepare-deposit');
-        return deposit;
+        return nextDeposit;
       },
       submitDeposit: async (original) => {
-        assert.deepEqual(original, deposit);
-        assert.deepEqual((await host.readActive())?.deposit, deposit);
+        assert.deepEqual(original, nextDeposit);
+        assert.deepEqual((await host.readActive())?.deposit, nextDeposit);
         calls.push('submit-deposit');
         if (loseDepositReply) throw new Error('deposit response lost after dispatch');
         return '00' + 'f'.repeat(64);
@@ -316,6 +320,10 @@ async function connectedJourney(
         review: async () => {
           calls.push('review');
           if (refusal === 'repoint-after-review') namedTarget = '6'.repeat(64);
+          return true;
+        },
+        reviewFailedDeposit: async () => {
+          calls.push('failed-repair-review');
           return true;
         },
         ...(recoverRepoint && {
@@ -498,6 +506,30 @@ async function connectedJourney(
     assert.equal((await host.send(request)).phase, 'deposit-failed');
     assert.deepEqual((await host.readActive())?.deposit, deposit);
     assert.equal(calls.filter((call) => call === 'submit-deposit').length, 1);
+    address = '5'.repeat(64);
+    const wrongWallet = await openHost();
+    await assert.rejects(() => wrongWallet.repairFailedDeposit(), /saved NIGHT bridge differs/);
+    assert.equal(calls.includes('failed-repair-review'), false);
+    address = bridgeAddress;
+    nextDeposit = replacement;
+    host = await openHost();
+    const repaired = await host.repairFailedDeposit();
+    assert.equal(repaired.phase, 'deposit-pending');
+    assert.deepEqual((await host.readActive())?.deposit, replacement);
+    assert.deepEqual((await host.readActive())?.failedDepositRepairs?.[0]?.failedDeposit, deposit);
+    assert.equal(calls.filter((call) => call === 'owner').length, 1);
+    assert.equal(calls.filter((call) => call === 'failed-repair-review').length, 1);
+    loseDepositReply = false;
+    finalized.add(replacement.hash);
+    host = await openHost();
+    assert.equal((await host.send(request)).phase, 'completed');
+    const archived = await openBrowserNightSendJournal(factory, selectedScope);
+    assert.deepEqual(
+      (await archived.readArchived(request.requestId))?.failedDepositRepairs?.[0]
+        ?.replacementDeposit,
+      replacement,
+    );
+    archived.close();
     return;
   }
   loseDepositReply = false;

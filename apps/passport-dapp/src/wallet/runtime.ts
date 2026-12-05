@@ -158,7 +158,7 @@ export async function createWalletRuntime(
     rawBridge,
     config.networkId,
     true,
-    (scope, target, output, prior) =>
+    (scope, target, output, prior, repairReviewId) =>
       journaledNightBridgeOutput(
         scope,
         target,
@@ -169,6 +169,7 @@ export async function createWalletRuntime(
         undefined,
         undefined,
         prior,
+        repairReviewId,
       ),
     exactFencedNightDeposit,
     undefined,

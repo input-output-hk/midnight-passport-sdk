@@ -29,6 +29,7 @@ interface RepairPorts {
   readonly prepareDeposit: (
     intent: NightSendIntent,
     withdrawal: NightSendLeg,
+    reviewId: string,
   ) => Promise<{ original: NightSendLeg; dispatch(): Promise<void> }>;
   readonly checkScope: () => void;
 }
@@ -56,14 +57,14 @@ export async function repairFailedNightDeposit(ports: RepairPorts) {
   if (!(await ports.review(intent, withdrawal, failedDeposit, current)))
     throw new Error('The failed NIGHT deposit repair was declined. Its original IDs remain saved.');
   ports.checkScope();
-  await journal.approveFailedDepositRepair(
+  const reviewId = await journal.approveFailedDepositRepair(
     intent,
     withdrawal,
     failedDeposit,
     current,
     canonicalFailure,
   );
-  const prepared = await ports.prepareDeposit(intent, withdrawal);
+  const prepared = await ports.prepareDeposit(intent, withdrawal, reviewId);
   const replacement = checkedLeg(prepared.original);
   if (replacement.hash === withdrawal.hash || replacement.hash === failedDeposit.hash)
     throw new Error('The replacement NIGHT deposit must have a distinct transaction ID.');
@@ -78,6 +79,7 @@ export async function repairFailedNightDeposit(ports: RepairPorts) {
     withdrawal,
     failedDeposit,
     replacement,
+    reviewId,
     canonicalFailure,
   );
   try {

@@ -57,6 +57,10 @@ test('the worker input parser owns the proof bytes and rejects a changed output'
     () => checkedDeviceNightDepositRequest({ ...request, output: { ...output, value: 0n } }),
     /Invalid/,
   );
+  assert.throws(
+    () => checkedDeviceNightDepositRequest({ ...request, repairReviewId: 'stale' }),
+    /Invalid/,
+  );
   assert.deepEqual(checkedDeviceNightLeg(original), original);
   assert.throws(() => checkedDeviceNightLeg({ hash, identifiers: [] }), /original transaction ID/);
   for (const credentialId of ['', 'a', 'A'.repeat(32), 'a'.repeat(2048)]) {
@@ -274,6 +278,7 @@ test('a lost submission answer never permits a second wallet dispatch', async ()
 
 test('attempted worker original is released only after the failed-leg repair guard checks its ID', async () => {
   let allowRepair = false;
+  const reviewId = '12345678-1234-1234-1234-123456789abc';
   let nextHash = depositHash;
   let dispatches = 0;
   const replacementHash = '6'.repeat(64);
@@ -298,8 +303,8 @@ test('attempted worker original is released only after the failed-leg repair gua
     bridge,
     'undeployed',
     true,
-    async (_scope, _target, _output, prior) => {
-      if (prior && (!allowRepair || prior.hash !== depositHash))
+    async (_scope, _target, _output, prior, approval) => {
+      if (prior && (!allowRepair || prior.hash !== depositHash || approval !== reviewId))
         throw new Error('Previous failed deposit is not approved.');
       return output;
     },
@@ -313,7 +318,7 @@ test('attempted worker original is released only after the failed-leg repair gua
   assert.equal(dispatches, 1);
   allowRepair = true;
   nextHash = replacementHash;
-  const replacementLeg = await deposit.prepare(request);
+  const replacementLeg = await deposit.prepare({ ...request, repairReviewId: reviewId });
   assert.equal(replacementLeg.hash, replacementHash);
   await assert.rejects(deposit.submit(original), /fenced original/);
   await deposit.submit(replacementLeg);

@@ -170,7 +170,7 @@ test('a failed deposit needs canonical proof and fresh durable review before one
     /not canonically finalized/,
   );
   assert.equal((await first.readActive())?.pendingFailedDepositRepair, undefined);
-  await first.approveFailedDepositRepair(
+  const approval = await first.approveFailedDepositRepair(
     intent,
     withdrawal,
     deposit,
@@ -181,13 +181,34 @@ test('a failed deposit needs canonical proof and fresh durable review before one
   assert.deepEqual(pending?.failedDeposit, deposit);
   assert.equal(pending?.currentTarget, intent.target);
   await assert.rejects(
-    first.fenceFailedDepositRepair(intent, withdrawal, deposit, replacement, async () => false),
+    first.fenceFailedDepositRepair(
+      intent,
+      withdrawal,
+      deposit,
+      replacement,
+      approval,
+      async () => false,
+    ),
     /not canonically finalized/,
   );
   assert.deepEqual((await first.readActive())?.deposit, deposit);
   const results = await Promise.allSettled([
-    first.fenceFailedDepositRepair(intent, withdrawal, deposit, replacement, async () => true),
-    second.fenceFailedDepositRepair(intent, withdrawal, deposit, competing, async () => true),
+    first.fenceFailedDepositRepair(
+      intent,
+      withdrawal,
+      deposit,
+      replacement,
+      approval,
+      async () => true,
+    ),
+    second.fenceFailedDepositRepair(
+      intent,
+      withdrawal,
+      deposit,
+      competing,
+      approval,
+      async () => true,
+    ),
   ]);
   assert.deepEqual(results.map((result) => result.status).sort(), ['fulfilled', 'rejected']);
   first.close();
@@ -201,7 +222,14 @@ test('a failed deposit needs canonical proof and fresh durable review before one
   assert.deepEqual(active?.failedDepositRepairs?.[0]?.failedDeposit, deposit);
   assert.deepEqual(active?.failedDepositRepairs?.[0]?.replacementDeposit, accepted);
   await assert.rejects(
-    reopened.fenceFailedDepositRepair(intent, withdrawal, deposit, replacement, async () => true),
+    reopened.fenceFailedDepositRepair(
+      intent,
+      withdrawal,
+      deposit,
+      replacement,
+      approval,
+      async () => true,
+    ),
     /changed or was already used/,
   );
   await reopened.archiveCompleted(intent, withdrawal, accepted, async () => true);
@@ -210,6 +238,58 @@ test('a failed deposit needs canonical proof and fresh durable review before one
     active?.failedDepositRepairs,
   );
   reopened.close();
+});
+
+test('a later tab approval invalidates the first tab before replacement fencing', async () => {
+  const factory = new IDBFactory();
+  const first = await openBrowserNightSendJournal(factory, scope);
+  const second = await openBrowserNightSendJournal(factory, scope);
+  await first.createIntent(intent);
+  await first.fenceLeg('withdraw', withdrawal);
+  await first.fenceLeg('deposit', deposit);
+  const firstApproval = await first.approveFailedDepositRepair(
+    intent,
+    withdrawal,
+    deposit,
+    stableIntent,
+    async () => true,
+  );
+  const secondApproval = await second.approveFailedDepositRepair(
+    intent,
+    withdrawal,
+    deposit,
+    { ...stableIntent, target: '7'.repeat(64) },
+    async () => true,
+  );
+  assert.notEqual(firstApproval, secondApproval);
+  const next = { hash: '8'.repeat(64), identifiers: ['2'.repeat(66)] };
+  await assert.rejects(
+    first.fenceFailedDepositRepair(
+      intent,
+      withdrawal,
+      deposit,
+      next,
+      firstApproval,
+      async () => true,
+    ),
+    /changed or was already used/,
+  );
+  assert.deepEqual((await first.readActive())?.deposit, deposit);
+  await second.fenceFailedDepositRepair(
+    intent,
+    withdrawal,
+    deposit,
+    next,
+    secondApproval,
+    async () => true,
+  );
+  assert.equal((await second.readActive())?.failedDepositRepairs?.[0]?.reviewId, secondApproval);
+  assert.equal(
+    (await second.readActive())?.failedDepositRepairs?.[0]?.currentTarget,
+    '7'.repeat(64),
+  );
+  first.close();
+  second.close();
 });
 
 test('post-withdrawal recovery observations survive reload and completion', async () => {

@@ -22,6 +22,8 @@ export interface DeviceNightDepositRequest {
   readonly output: NightBridgeOutput;
   /** Proven, pre-binding ACC `deposit_unshielded` call; never a signer or seed. */
   readonly proven: Uint8Array;
+  /** Exact durable failed-deposit approval, required only for a replacement. */
+  readonly repairReviewId?: string;
 }
 
 /** The worker does not trust a page-to-worker TypeScript cast or a mutated buffer. */
@@ -45,6 +47,9 @@ export function checkedDeviceNightDepositRequest(value: unknown): DeviceNightDep
     !(row.proven instanceof Uint8Array) ||
     row.proven.length === 0 ||
     row.proven.length > MAX_PROVEN_BYTES ||
+    (row.repairReviewId !== undefined &&
+      (typeof row.repairReviewId !== 'string' ||
+        !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(row.repairReviewId))) ||
     ((scope.bindingId !== undefined || scope.manifestSha256 !== undefined) && !candidate)
   )
     throw new Error('Invalid NIGHT deposit request.');
@@ -61,6 +66,7 @@ export function checkedDeviceNightDepositRequest(value: unknown): DeviceNightDep
     target: row.target,
     output: checkedNightBridgeOutput(row.output),
     proven: Uint8Array.from(row.proven),
+    ...(typeof row.repairReviewId === 'string' && { repairReviewId: row.repairReviewId }),
   };
 }
 
@@ -105,6 +111,7 @@ export function deviceNightDeposit(
     target: string,
     output: NightBridgeOutput,
     prior?: NightSendLeg,
+    repairReviewId?: string,
   ) => Promise<NightBridgeOutput>,
   fenced: (
     scope: BrowserNightSendScope,
@@ -143,7 +150,13 @@ export function deviceNightDeposit(
         )
           throw new Error('The original controlled NIGHT output is unavailable to this wallet.');
         const verified = checkedNightBridgeOutput(
-          await verifyOutput(request.scope, request.target, request.output, prepared?.original),
+          await verifyOutput(
+            request.scope,
+            request.target,
+            request.output,
+            prepared?.original,
+            request.repairReviewId,
+          ),
         );
         // The worker can release an attempted in-memory original only after
         // its own journal and canonical failed-leg check accepted the repair.

@@ -24,7 +24,9 @@ is **not** eligible.
    redirect the saved withdrawal; the review names the current observation and
    the **original** recipient ACC. Require fresh explicit approval even if the
    name still points to that ACC. Record this repair approval durably against
-   the failed deposit ID before preparing another transaction.
+   the failed deposit ID before preparing another transaction. Give each
+   approval a unique ID; a later tab's approval invalidates the first tab's
+   worker preparation and final fence.
 3. Prepare one new `deposit_unshielded` transaction using only the original
    bridge output and the originally reviewed recipient. The worker must check
    the durable repair approval and canonical failed leg before releasing its
