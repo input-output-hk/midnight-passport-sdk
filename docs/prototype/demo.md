@@ -31,10 +31,11 @@ original recipient and current name observation. It prepares only a new
 deposit from the saved withdrawal output; the owner withdrawal is not repeated.
 Preserve the journal if the result is pending or unavailable. This source flow
 has focused tests but has not passed a live Ledger 9 failure-to-success run.
-If another tab wins a simultaneous repair, reopen the account and wallet
-session, then reconcile the saved winning deposit ID before another action.
-The losing tab cannot submit its unfenced deposit, but its worker may hold an
-unattempted reservation until restart. Keep all original IDs.
+If another tab wins a simultaneous repair, the losing worker releases its
+unattempted, unfenced reservation only after verifying the competing journal
+review or fence. Reopen and reconcile the saved winning deposit ID before
+another action. If release cannot be proved, reopen the account and wallet
+session. Keep all original IDs.
 
 > The current sealed-account flow is described below. For environment setup, NIGHT funding and
 > verified handover status, use the [engineering handover](../site/handover.md) and

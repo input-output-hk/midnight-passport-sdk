@@ -39,10 +39,12 @@ async function fixture() {
   let reviewCount = 0;
   let preparedCount = 0;
   let dispatchCount = 0;
+  let releaseCount = 0;
   let canonicalFailure = true;
   let loseReply = false;
   let reviewApproved = true;
-  let duringPrepare = () => {};
+  let releaseAllowed = false;
+  let duringPrepare: () => void | Promise<void> = () => {};
   const names = createMidnamesNameService(
     { networkId: 'undeployed', namespace: 'night', registryAddress: '9'.repeat(64) },
     {
@@ -72,9 +74,13 @@ async function fixture() {
     },
     async prepareDeposit() {
       preparedCount++;
-      duringPrepare();
+      await duringPrepare();
       return {
         original: replacement,
+        async releaseIfSuperseded() {
+          releaseCount++;
+          return releaseAllowed;
+        },
         async dispatch() {
           dispatchCount++;
           if (loseReply) throw new Error('lost response');
@@ -96,8 +102,14 @@ async function fixture() {
     setReviewApproved(value: boolean) {
       reviewApproved = value;
     },
-    onPrepare(callback: () => void) {
+    onPrepare(callback: () => void | Promise<void>) {
       duringPrepare = callback;
+    },
+    releases() {
+      return releaseCount;
+    },
+    setReleaseAllowed(value: boolean) {
+      releaseAllowed = value;
     },
     setLostReply() {
       loseReply = true;
@@ -256,4 +268,37 @@ test('failure evidence lost before fencing leaves the reviewed original intact',
   assert.deepEqual(run.counts(), { reviewCount: 1, preparedCount: 1, dispatchCount: 0 });
   assert.deepEqual((await run.journal.readActive())?.deposit, failedDeposit);
   run.journal.close();
+});
+
+test('a competing review or fence releases only the losing prepared repair before dispatch', async () => {
+  for (const winningFence of [false, true]) {
+    const run = await fixture();
+    run.setReleaseAllowed(true);
+    const winner = { hash: '8'.repeat(64), identifiers: ['3'.repeat(66)] };
+    run.onPrepare(async () => {
+      const competing = await run.journal.approveFailedDepositRepair(
+        intent,
+        withdrawal,
+        failedDeposit,
+        intent,
+        async () => true,
+      );
+      if (winningFence)
+        await run.journal.fenceFailedDepositRepair(
+          intent,
+          withdrawal,
+          failedDeposit,
+          winner,
+          competing,
+          async () => true,
+        );
+    });
+    await assert.rejects(repairFailedNightDeposit(run.ports), /Another tab superseded/);
+    assert.equal(run.releases(), 1);
+    assert.deepEqual(run.counts(), { reviewCount: 1, preparedCount: 1, dispatchCount: 0 });
+    const saved = await run.journal.readActive();
+    assert.deepEqual(saved?.withdrawal, withdrawal);
+    assert.deepEqual(saved?.deposit, winningFence ? winner : failedDeposit);
+    run.journal.close();
+  }
 });

@@ -62,18 +62,20 @@ is **not** eligible.
 ## Qualification
 
 Unit checks include canonical failure, exact output, durable review, decline,
-name change before dispatch, lost response, reload and two-tab compare-and-swap.
+name change before dispatch, lost response, reload, two-tab compare-and-swap,
+exact losing-worker release, attempted-original refusal and failed revert retention.
 Remaining tests should cover unsupported recipient, missing DUST, stale scope,
 storage failure, proof refusal, repeated failure and successful archive.
 If another tab replaces the review or wins the fence after this wallet worker
-prepared its unsigned replacement, the losing tab must not dispatch. The
-unattempted wallet reservation may block further preparation in that worker
-until the account and wallet session are reopened. Reconcile the active journal
-and any winning deposit ID first; never resend the withdrawal or infer that a
-missing submission reply is safe to retry. An exact unfenced-reservation
-release operation is tracked in
-[follow-up #398](https://github.com/input-output-hk/midnight-passport-sdk/issues/398),
-not part of this source-qualified flow.
+prepared its unsigned replacement, the losing tab must not dispatch. The worker
+reverts only the exact unattempted original after the shared journal proves
+the old review cannot fence and the original is absent from current and
+historical deposit IDs. An attempted or fenced original cannot be released.
+If that proof is unavailable, the reservation remains until the account and
+wallet session are reopened. Reconcile the active journal and any winning
+deposit ID first; never resend the withdrawal or infer that a missing
+submission reply is safe to retry. [Follow-up #398](https://github.com/input-output-hk/midnight-passport-sdk/issues/398)
+still requires the native finalized-failure-to-success qualification.
 Browser tests: two contexts sharing IndexedDB must produce at most one new
 deposit ID, never a second withdrawal or credential ceremony; reload must
 reconcile the current ID and retain prior failures. Native Ledger 9 acceptance

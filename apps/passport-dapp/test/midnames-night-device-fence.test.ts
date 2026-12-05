@@ -6,6 +6,7 @@ import { openBrowserNightSendJournal } from '../src/midnames/night-send-journal.
 import {
   exactFencedNightDeposit,
   journaledNightBridgeOutput,
+  supersededUnfencedNightDeposit,
 } from '../src/wallet/night-deposit-fence.js';
 import { deviceNightDeposit } from '../src/wallet/night-deposit.js';
 import { NIGHT_SEND_OPERATIONS, type NightSendIntent } from '../src/midnames/night-send.js';
@@ -83,6 +84,59 @@ test('worker dispatch requires the matching committed original in IndexedDB', as
       ),
     /credential|Stored NIGHT|scope/i,
   );
+  journal.close();
+});
+
+test('only a competing durable review or fence releases an unfenced repair original', async () => {
+  const factory = new IDBFactory();
+  const journal = await openBrowserNightSendJournal(factory, scope);
+  const reviewed = { ...intent, recipientBindingId: 'acc-s3r1.1' as const };
+  const replacementA = { hash: '4'.repeat(64), identifiers: ['01' + '5'.repeat(64)] };
+  const replacementB = { hash: '6'.repeat(64), identifiers: ['01' + '7'.repeat(64)] };
+  await journal.createIntent(reviewed);
+  await journal.fenceLeg('withdraw', withdrawal);
+  await journal.fenceLeg('deposit', deposit);
+  const approve = () =>
+    journal.approveFailedDepositRepair(reviewed, withdrawal, deposit, reviewed, async () => true);
+  const firstReview = await approve();
+  const superseded = (original: typeof replacementA, reviewId = firstReview) =>
+    supersededUnfencedNightDeposit(scope, original, output, reviewed.target, reviewId, factory);
+  assert.equal(await superseded(replacementA), false);
+  const secondReview = await approve();
+  assert.notEqual(firstReview, secondReview);
+  assert.equal(await superseded(replacementA), true);
+  assert.equal(await superseded(replacementA, secondReview), false);
+  assert.equal(await superseded(deposit), false);
+  assert.equal(
+    await supersededUnfencedNightDeposit(
+      scope,
+      replacementA,
+      { ...output, owner: '8'.repeat(64) },
+      reviewed.target,
+      firstReview,
+      factory,
+    ),
+    false,
+  );
+  await journal.fenceFailedDepositRepair(
+    reviewed,
+    withdrawal,
+    deposit,
+    replacementB,
+    secondReview,
+    async () => true,
+  );
+  assert.equal(await superseded(replacementA), true);
+  assert.equal(await superseded(replacementB, secondReview), false);
+  const thirdReview = await journal.approveFailedDepositRepair(
+    reviewed,
+    withdrawal,
+    replacementB,
+    reviewed,
+    async () => true,
+  );
+  assert.equal(await superseded(replacementA), true);
+  assert.equal(await superseded(replacementB, thirdReview), false);
   journal.close();
 });
 

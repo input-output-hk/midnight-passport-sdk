@@ -103,3 +103,49 @@ export async function exactFencedNightDeposit(
     journal.close();
   }
 }
+
+/** A replaced review or a competing replacement fence makes this exact prepared ID impossible to fence. */
+export async function supersededUnfencedNightDeposit(
+  scope: BrowserNightSendScope,
+  original: NightSendLeg,
+  output: NightBridgeOutput,
+  target: string,
+  reviewId: string,
+  factory: IDBFactory = indexedDB,
+): Promise<boolean> {
+  const journal = await openBrowserNightSendJournal(factory, scope);
+  try {
+    const row = await journal.readActive();
+    if (
+      !row?.withdrawal ||
+      !row.deposit ||
+      row.intent.networkId !== scope.networkId ||
+      row.intent.source !== scope.source ||
+      row.credentialId !== scope.credentialId ||
+      row.intent.bridge !== output.owner ||
+      row.intent.target !== target ||
+      row.intent.amount !== output.value.toString() ||
+      row.withdrawal.hash !== output.transactionHash ||
+      sameLeg(row.deposit, original) ||
+      row.failedDepositRepairs?.some(
+        (repair) => repair.reviewId === reviewId || sameLeg(repair.replacementDeposit, original),
+      )
+    )
+      return false;
+    const competingReview = row.pendingFailedDepositRepair;
+    if (
+      competingReview &&
+      competingReview.reviewId !== reviewId &&
+      sameLeg(competingReview.failedDeposit, row.deposit)
+    )
+      return true;
+    const winningFence = row.failedDepositRepairs?.at(-1);
+    return !!(
+      winningFence &&
+      winningFence.reviewId !== reviewId &&
+      sameLeg(winningFence.replacementDeposit, row.deposit)
+    );
+  } finally {
+    journal.close();
+  }
+}

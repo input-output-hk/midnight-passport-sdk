@@ -94,6 +94,20 @@ export async function createDevWallet(
         throw walletBackgroundError(error, 'deposit');
       }
     },
+    async releaseUnfencedDeposit(original, reviewId) {
+      try {
+        const result = await client.request('releaseUnfencedNightDeposit', { original, reviewId });
+        if (
+          !result ||
+          typeof result !== 'object' ||
+          !('released' in result) ||
+          result.released !== true
+        )
+          throw new Error('Invalid NIGHT deposit release reply.');
+      } catch (error) {
+        throw walletBackgroundError(error, 'deposit');
+      }
+    },
     async balanceWithdrawalFee(request) {
       try {
         const result = await client.request('balanceNightWithdrawalFee', request);

@@ -30,7 +30,11 @@ interface RepairPorts {
     intent: NightSendIntent,
     withdrawal: NightSendLeg,
     reviewId: string,
-  ) => Promise<{ original: NightSendLeg; dispatch(): Promise<void> }>;
+  ) => Promise<{
+    original: NightSendLeg;
+    dispatch(): Promise<void>;
+    releaseIfSuperseded(): Promise<boolean>;
+  }>;
   readonly checkScope: () => void;
 }
 
@@ -68,20 +72,31 @@ export async function repairFailedNightDeposit(ports: RepairPorts) {
   const replacement = checkedLeg(prepared.original);
   if (replacement.hash === withdrawal.hash || replacement.hash === failedDeposit.hash)
     throw new Error('The replacement NIGHT deposit must have a distinct transaction ID.');
-  const rechecked = await observeRecovery(intent, ports);
-  if (!sameObservation(current, rechecked))
-    throw new Error('The named recipient changed during failed-deposit repair. Review again.');
-  if (!(await originalRecipientStillSupported(intent, ports)))
-    throw new Error('The originally reviewed recipient ACC binding changed during repair.');
-  ports.checkScope();
-  await journal.fenceFailedDepositRepair(
-    intent,
-    withdrawal,
-    failedDeposit,
-    replacement,
-    reviewId,
-    canonicalFailure,
-  );
+  try {
+    const rechecked = await observeRecovery(intent, ports);
+    if (!sameObservation(current, rechecked))
+      throw new Error('The named recipient changed during failed-deposit repair. Review again.');
+    if (!(await originalRecipientStillSupported(intent, ports)))
+      throw new Error('The originally reviewed recipient ACC binding changed during repair.');
+    ports.checkScope();
+    await journal.fenceFailedDepositRepair(
+      intent,
+      withdrawal,
+      failedDeposit,
+      replacement,
+      reviewId,
+      canonicalFailure,
+    );
+  } catch (error) {
+    // The worker alone proves a competing review or fence before reverting its
+    // unattempted reservation. A failed proof leaves the original retained.
+    const released = await prepared.releaseIfSuperseded().catch(() => false);
+    if (released)
+      throw new Error(
+        'Another tab superseded this NIGHT repair. The unused deposit preparation was released. Check the saved original before reviewing again.',
+      );
+    throw error;
+  }
   try {
     await prepared.dispatch();
   } catch {

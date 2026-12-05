@@ -199,9 +199,11 @@ test('concurrent worker requests cannot both cross an asynchronous journal fence
     () => transaction,
     (owner) => String(owner),
   );
-  await deposit.prepare(request);
+  const reviewId = '12345678-1234-1234-1234-123456789abc';
+  await deposit.prepare({ ...request, repairReviewId: reviewId });
   const first = deposit.submit(original);
   await assert.rejects(() => deposit.submit(original), /fenced original/);
+  await assert.rejects(() => deposit.releaseUnfenced(original, reviewId), /unattempted/);
   releaseFence(true);
   assert.equal(await first, identifier);
   assert.equal(dispatches, 1);
@@ -270,10 +272,84 @@ test('a lost submission answer never permits a second wallet dispatch', async ()
     () => transaction,
     (owner) => String(owner),
   );
-  await deposit.prepare(request);
+  const reviewId = '12345678-1234-1234-1234-123456789abc';
+  await deposit.prepare({ ...request, repairReviewId: reviewId });
   await assert.rejects(() => deposit.submit(original), /reply was lost/);
   await assert.rejects(() => deposit.submit(original), /fenced original/);
+  await assert.rejects(() => deposit.releaseUnfenced(original, reviewId), /unattempted/);
   assert.equal(dispatches, 1);
+});
+
+test('superseded unattempted repair reverts its exact reservation and prepares again in one worker', async () => {
+  const reviewA = '12345678-1234-1234-1234-123456789abc';
+  const reviewB = '22345678-1234-1234-1234-123456789abc';
+  const replacementHash = '6'.repeat(64);
+  let nextHash = depositHash;
+  let allowRelease = false;
+  let failRevert = true;
+  let reverts = 0;
+  let dispatches = 0;
+  const facade = Object.assign(Object.create(null) as WalletFacade, {
+    adoptTransaction: () => ({}),
+    balanceUnboundTransaction: async () => ({}),
+    signRecipe: async () => ({}),
+    finalizeRecipe: async () => ({ serialize: () => Uint8Array.of(7) }),
+    submitTransaction: async () => {
+      dispatches++;
+      return identifier;
+    },
+    revert: async () => {
+      reverts++;
+      if (failRevert) throw new Error('wallet reservation revert failed');
+    },
+  });
+  const makeWorker = () =>
+    deviceNightDeposit(
+      facade,
+      async () => {
+        throw new Error('No real signature');
+      },
+      async () => [coin],
+      bridge,
+      'undeployed',
+      true,
+      async () => output,
+      async () => true,
+      () => ({ ...transaction, transactionHash: () => nextHash }),
+      (owner) => String(owner),
+      undefined,
+      async (retainedScope, retained, retainedOutput, retainedTarget, retainedReview) => {
+        assert.deepEqual(retainedScope, scope);
+        assert.equal(retained.hash, depositHash);
+        assert.deepEqual(retainedOutput, output);
+        assert.equal(retainedTarget, target);
+        assert.equal(retainedReview, reviewA);
+        return allowRelease;
+      },
+    );
+  const worker = makeWorker();
+  assert.deepEqual(await worker.prepare({ ...request, repairReviewId: reviewA }), original);
+  await assert.rejects(() => worker.releaseUnfenced(original, reviewB), /exact unattempted/);
+  await assert.rejects(() => worker.releaseUnfenced(original, reviewA), /no proved competing/);
+  assert.equal(reverts, 0);
+  allowRelease = true;
+  await assert.rejects(
+    () => worker.releaseUnfenced(original, reviewA),
+    /wallet reservation revert failed/,
+  );
+  await assert.rejects(() => worker.prepare({ ...request, repairReviewId: reviewB }), /Reconcile/);
+  failRevert = false;
+  await worker.releaseUnfenced(original, reviewA);
+  assert.equal(reverts, 2);
+  await assert.rejects(() => worker.submit(original), /fenced original/);
+  nextHash = replacementHash;
+  const next = await worker.prepare({ ...request, repairReviewId: reviewB });
+  assert.equal(next.hash, replacementHash);
+  await worker.submit(next);
+  assert.equal(dispatches, 1);
+  await assert.rejects(() => worker.releaseUnfenced(next, reviewB), /unattempted/);
+  const restarted = makeWorker();
+  await assert.rejects(() => restarted.releaseUnfenced(original, reviewA), /unattempted/);
 });
 
 test('attempted worker original is released only after the failed-leg repair guard checks its ID', async () => {

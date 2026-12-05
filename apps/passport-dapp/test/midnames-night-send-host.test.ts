@@ -279,6 +279,9 @@ async function connectedJourney(
         if (loseDepositReply) throw new Error('deposit response lost after dispatch');
         return '00' + 'f'.repeat(64);
       },
+      releaseUnfencedDeposit: async () => {
+        calls.push('release-unfenced-deposit');
+      },
       balanceWithdrawalFee: async () => {
         throw new Error('The receive fixture must not balance a withdrawal.');
       },

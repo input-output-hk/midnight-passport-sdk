@@ -98,6 +98,69 @@ type DepositFacade = Pick<
   | 'revert'
 >;
 
+type PreparedDeposit = {
+  readonly finalized: Awaited<ReturnType<DepositFacade['finalizeRecipe']>>;
+  readonly original: NightSendLeg;
+  readonly request: DeviceNightDepositRequest;
+  attempted: boolean;
+};
+
+type SupersededDeposit = (
+  scope: BrowserNightSendScope,
+  original: NightSendLeg,
+  output: NightBridgeOutput,
+  target: string,
+  reviewId: string,
+) => Promise<boolean>;
+
+type VerifyDepositOutput = (
+  scope: BrowserNightSendScope,
+  target: string,
+  output: NightBridgeOutput,
+  prior?: NightSendLeg,
+  repairReviewId?: string,
+) => Promise<NightBridgeOutput>;
+
+async function releaseUnfencedNightDeposit(
+  original: NightSendLeg,
+  reviewId: string,
+  pending: PreparedDeposit | undefined,
+  busy: boolean,
+  superseded: SupersededDeposit,
+  facade: DepositFacade,
+  setReleasing: (value: boolean) => void,
+  clear: () => void,
+): Promise<void> {
+  const checked = checkedDeviceNightLeg(original);
+  if (
+    busy ||
+    !pending ||
+    pending.attempted ||
+    pending.request.repairReviewId !== reviewId ||
+    !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(reviewId) ||
+    checked.hash !== pending.original.hash ||
+    JSON.stringify(checked.identifiers) !== JSON.stringify(pending.original.identifiers)
+  )
+    throw new Error('Only the exact unattempted NIGHT repair original can be released.');
+  setReleasing(true);
+  try {
+    if (
+      !(await superseded(
+        pending.request.scope,
+        pending.original,
+        pending.request.output,
+        pending.request.target,
+        reviewId,
+      ))
+    )
+      throw new Error('The prepared NIGHT deposit has no proved competing review or fence.');
+    await facade.revert(pending.finalized);
+    clear();
+  } finally {
+    setReleasing(false);
+  }
+}
+
 /** One in-memory prepared original per wallet session; a lost dispatch answer cannot be replayed. */
 export function deviceNightDeposit(
   facade: DepositFacade,
@@ -106,13 +169,7 @@ export function deviceNightDeposit(
   bridge: string,
   networkId: string,
   enabled: boolean,
-  verifyOutput: (
-    scope: BrowserNightSendScope,
-    target: string,
-    output: NightBridgeOutput,
-    prior?: NightSendLeg,
-    repairReviewId?: string,
-  ) => Promise<NightBridgeOutput>,
+  verifyOutput: VerifyDepositOutput,
   fenced: (
     scope: BrowserNightSendScope,
     original: NightSendLeg,
@@ -124,19 +181,14 @@ export function deviceNightDeposit(
   address: (owner: unknown) => string = (owner) =>
     addressFromKey(owner as Parameters<typeof addressFromKey>[0]),
   encodedBridge?: string,
+  superseded: SupersededDeposit = async () => false,
 ) {
   let preparing = false;
-  let prepared:
-    | {
-        readonly finalized: Awaited<ReturnType<DepositFacade['finalizeRecipe']>>;
-        readonly original: NightSendLeg;
-        readonly request: DeviceNightDepositRequest;
-        attempted: boolean;
-      }
-    | undefined;
+  let releasing = false;
+  let prepared: PreparedDeposit | undefined;
   return {
     async prepare(value: DeviceNightDepositRequest): Promise<NightSendLeg> {
-      if (preparing || (prepared && !prepared.attempted))
+      if (preparing || releasing || (prepared && !prepared.attempted))
         throw new Error('Reconcile the previous NIGHT deposit original.');
       preparing = true;
       let reservation: Parameters<DepositFacade['revert']>[0] | undefined;
@@ -203,6 +255,7 @@ export function deviceNightDeposit(
       const checked = checkedDeviceNightLeg(original);
       const pending = prepared;
       if (
+        releasing ||
         !pending ||
         pending.attempted ||
         checked.hash !== pending.original.hash ||
@@ -231,6 +284,22 @@ export function deviceNightDeposit(
       if (result !== pending.original.identifiers.at(-1))
         throw new Error('The device wallet returned a different NIGHT submission ID.');
       return result;
+    },
+    async releaseUnfenced(original: NightSendLeg, reviewId: string): Promise<void> {
+      await releaseUnfencedNightDeposit(
+        original,
+        reviewId,
+        prepared,
+        preparing || releasing,
+        superseded,
+        facade,
+        (value) => {
+          releasing = value;
+        },
+        () => {
+          prepared = undefined;
+        },
+      );
     },
   };
 }
