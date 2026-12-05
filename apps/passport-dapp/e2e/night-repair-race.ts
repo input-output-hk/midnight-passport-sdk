@@ -1,0 +1,170 @@
+import assert from 'node:assert/strict';
+import type { BrowserContext } from 'playwright-core';
+
+interface RaceArgs {
+  bindingId: string;
+  manifestSha256: string;
+  registryAddress?: string;
+}
+
+async function createRace({ bindingId, manifestSha256, registryAddress }: RaceArgs) {
+  const journalUrl = '/src/midnames/night-send-journal.ts';
+  const { openBrowserNightSendJournal } = (await import(
+    journalUrl
+  )) as typeof import('../src/midnames/night-send-journal.js');
+  const scope = {
+    networkId: 'undeployed' as const,
+    source: '36'.repeat(32),
+    credentialId: '03'.repeat(32),
+    bindingId: bindingId as 'acc-s3r1.1-zkir036',
+    manifestSha256,
+  };
+  const intent = {
+    requestId: '32345678-1234-1234-1234-123456789abc',
+    networkId: 'undeployed' as const,
+    source: scope.source,
+    bridge: '56'.repeat(32),
+    target: '78'.repeat(32),
+    asset: 'NIGHT' as const,
+    amount: '4',
+    name: 'race.night',
+    providerId: `midnames:${registryAddress}`,
+    namespace: 'night' as const,
+    recipientBindingId: bindingId as 'acc-s3r1.1-zkir036',
+    operations: ['withdraw_unshielded_with_jubjub', 'deposit_unshielded'] as const,
+  };
+  const withdrawal = { hash: '10'.repeat(32), identifiers: ['00' + '11'.repeat(32)] };
+  const failed = { hash: '12'.repeat(32), identifiers: ['01' + '13'.repeat(32)] };
+  const journal = await openBrowserNightSendJournal(indexedDB, scope);
+  try {
+    await journal.createIntent(intent);
+    await journal.fenceLeg('withdraw', withdrawal);
+    await journal.fenceLeg('deposit', failed);
+    return await journal.approveFailedDepositRepair(
+      intent,
+      withdrawal,
+      failed,
+      intent,
+      async () => true,
+    );
+  } finally {
+    journal.close();
+  }
+}
+
+async function approveCompetitor({ bindingId, manifestSha256 }: RaceArgs) {
+  const journalUrl = '/src/midnames/night-send-journal.ts';
+  const { openBrowserNightSendJournal } = (await import(
+    journalUrl
+  )) as typeof import('../src/midnames/night-send-journal.js');
+  const scope = {
+    networkId: 'undeployed' as const,
+    source: '36'.repeat(32),
+    credentialId: '03'.repeat(32),
+    bindingId: bindingId as 'acc-s3r1.1-zkir036',
+    manifestSha256,
+  };
+  const journal = await openBrowserNightSendJournal(indexedDB, scope);
+  try {
+    const row = await journal.readActive();
+    if (!row?.withdrawal || !row.deposit) throw Error('Missing race original.');
+    return await journal.approveFailedDepositRepair(
+      row.intent,
+      row.withdrawal,
+      row.deposit,
+      row.intent,
+      async () => true,
+    );
+  } finally {
+    journal.close();
+  }
+}
+
+async function observeLosing(args: RaceArgs & { firstReview: string }) {
+  const fenceUrl = '/src/wallet/night-deposit-fence.ts';
+  const { supersededUnfencedNightDeposit, exactFencedNightDeposit } = (await import(
+    fenceUrl
+  )) as typeof import('../src/wallet/night-deposit-fence.js');
+  const scope = {
+    networkId: 'undeployed' as const,
+    source: '36'.repeat(32),
+    credentialId: '03'.repeat(32),
+    bindingId: args.bindingId as 'acc-s3r1.1-zkir036',
+    manifestSha256: args.manifestSha256,
+  };
+  const original = { hash: '89'.repeat(32), identifiers: ['01' + 'ab'.repeat(32)] };
+  const output = {
+    transactionHash: '10'.repeat(32),
+    intentHash: '34'.repeat(32),
+    outputNo: 0,
+    owner: '56'.repeat(32),
+    type: '00'.repeat(32),
+    value: 4n,
+  };
+  const target = '78'.repeat(32);
+  return {
+    superseded: await supersededUnfencedNightDeposit(
+      scope,
+      original,
+      output,
+      target,
+      args.firstReview,
+      indexedDB,
+    ),
+    fenced: await exactFencedNightDeposit(scope, original, output, target, indexedDB),
+  };
+}
+
+async function fenceCompetitor(args: RaceArgs & { competingReview: string }) {
+  const journalUrl = '/src/midnames/night-send-journal.ts';
+  const { openBrowserNightSendJournal } = (await import(
+    journalUrl
+  )) as typeof import('../src/midnames/night-send-journal.js');
+  const scope = {
+    networkId: 'undeployed' as const,
+    source: '36'.repeat(32),
+    credentialId: '03'.repeat(32),
+    bindingId: args.bindingId as 'acc-s3r1.1-zkir036',
+    manifestSha256: args.manifestSha256,
+  };
+  const journal = await openBrowserNightSendJournal(indexedDB, scope);
+  try {
+    const row = await journal.readActive();
+    if (!row?.withdrawal || !row.deposit) throw Error('Missing race original.');
+    await journal.fenceFailedDepositRepair(
+      row.intent,
+      row.withdrawal,
+      row.deposit,
+      { hash: '45'.repeat(32), identifiers: ['01' + '67'.repeat(32)] },
+      args.competingReview,
+      async () => true,
+    );
+  } finally {
+    journal.close();
+  }
+}
+
+/** Real same-origin IndexedDB transactions across two Chromium tabs; no value is dispatched. */
+export async function assertNightRepairRace(
+  context: BrowserContext,
+  origin: string,
+  bindingId: string,
+  manifestSha256: string,
+  registryAddress: string,
+) {
+  const first = await context.newPage();
+  const second = await context.newPage();
+  try {
+    await Promise.all([first.goto(origin), second.goto(origin)]);
+    const args = { bindingId, manifestSha256, registryAddress };
+    const firstReview = await first.evaluate(createRace, args);
+    const competingReview = await second.evaluate(approveCompetitor, args);
+    assert.notEqual(firstReview, competingReview);
+    const observe = () => first.evaluate(observeLosing, { ...args, firstReview });
+    assert.deepEqual(await observe(), { superseded: true, fenced: false });
+    await second.evaluate(fenceCompetitor, { ...args, competingReview });
+    assert.deepEqual(await observe(), { superseded: true, fenced: false });
+  } finally {
+    await Promise.all([first.close(), second.close()]);
+  }
+}

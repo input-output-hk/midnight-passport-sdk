@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { chromium, webkit } from 'playwright-core';
 import { createServer } from 'vite';
 import { reveal } from './journeys/ui.js';
+import { assertNightRepairRace } from './night-repair-race.js';
 
 const candidate = process.env.PASSPORT_NIGHT_PAGE_CANDIDATE === '1';
 const engine = process.env.PASSPORT_NIGHT_PAGE_BROWSER ?? 'chromium';
@@ -253,6 +254,7 @@ try {
     } finally {
       await fencePage.close();
     }
+    await assertNightRepairRace(context, origin, binding, manifest, registry);
     await openAccount();
     await page
       .locator('#named-night-status')

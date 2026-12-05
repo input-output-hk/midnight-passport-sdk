@@ -81,7 +81,11 @@ preparation and the page reports cleanup as unconfirmed. This pre-dispatch
 failure is not described as an unknown deposit submission.
 Browser tests: two contexts sharing IndexedDB must produce at most one new
 deposit ID, never a second withdrawal or credential ceremony; reload must
-reconcile the current ID and retain prior failures. Native Ledger 9 acceptance
+reconcile the current ID and retain prior failures.
+The candidate page gate now exercises competing reviews and a winning fence in
+two same-origin Chromium tabs with real IndexedDB, but it does not dispatch
+value or run the wallet's actual release RPC. The complete two-context value
+journey remains open. Native Ledger 9 acceptance
 needs one deliberately failed deposit whose original bridge output is proven
 still available, a fresh reviewed repair, one successful new deposit, and
 node-pinned source/recipient balance and transaction receipts. Until that paid
