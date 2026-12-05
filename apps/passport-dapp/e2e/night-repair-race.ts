@@ -139,6 +139,53 @@ async function fenceCompetitor(args: RaceArgs & { competingReview: string }) {
       args.competingReview,
       async () => true,
     );
+    const committed = await journal.readActive();
+    return {
+      withdrawalHash: committed?.withdrawal?.hash,
+      depositHash: committed?.deposit?.hash,
+      pendingReview: committed?.pendingFailedDepositRepair?.reviewId ?? null,
+      historyReview: committed?.failedDepositRepairs?.at(-1)?.reviewId,
+      historyReplacement: committed?.failedDepositRepairs?.at(-1)?.replacementDeposit.hash,
+    };
+  } finally {
+    journal.close();
+  }
+}
+
+async function rejectLosingFence(args: RaceArgs & { firstReview: string }) {
+  const journalUrl = '/src/midnames/night-send-journal.ts';
+  const { openBrowserNightSendJournal } = (await import(
+    journalUrl
+  )) as typeof import('../src/midnames/night-send-journal.js');
+  const scope = {
+    networkId: 'undeployed' as const,
+    source: '36'.repeat(32),
+    credentialId: '03'.repeat(32),
+    bindingId: args.bindingId as 'acc-s3r1.1-zkir036',
+    manifestSha256: args.manifestSha256,
+  };
+  const journal = await openBrowserNightSendJournal(indexedDB, scope);
+  try {
+    const row = await journal.readActive();
+    if (!row?.withdrawal || !row.deposit) throw Error('Missing race original.');
+    try {
+      await journal.fenceFailedDepositRepair(
+        row.intent,
+        row.withdrawal,
+        row.deposit,
+        { hash: '89'.repeat(32), identifiers: ['01' + 'ab'.repeat(32)] },
+        args.firstReview,
+        async () => true,
+      );
+      return false;
+    } catch (error) {
+      if (
+        !(error instanceof Error) ||
+        !/repair fence changed or was already used/.test(error.message)
+      )
+        throw error;
+      return true;
+    }
   } finally {
     journal.close();
   }
@@ -162,7 +209,15 @@ export async function assertNightRepairRace(
     assert.notEqual(firstReview, competingReview);
     const observe = () => first.evaluate(observeLosing, { ...args, firstReview });
     assert.deepEqual(await observe(), { superseded: true, fenced: false });
-    await second.evaluate(fenceCompetitor, { ...args, competingReview });
+    assert.equal(await first.evaluate(rejectLosingFence, { ...args, firstReview }), true);
+    const committed = await second.evaluate(fenceCompetitor, { ...args, competingReview });
+    assert.deepEqual(committed, {
+      withdrawalHash: '10'.repeat(32),
+      depositHash: '45'.repeat(32),
+      pendingReview: null,
+      historyReview: competingReview,
+      historyReplacement: '45'.repeat(32),
+    });
     assert.deepEqual(await observe(), { superseded: true, fenced: false });
   } finally {
     await Promise.all([first.close(), second.close()]);
