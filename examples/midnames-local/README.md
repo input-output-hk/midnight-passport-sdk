@@ -1772,6 +1772,9 @@ competing ACC state change, and attempts the original once. The result is
 `OBSERVED`, never a repair qualification pass. The private
 `night-send/stale-deposit-observation.json` records its exact original IDs,
 competing finalized block, submission response and final node/indexer status.
+Before sending the competitor, the fixture durably saves
+`night-send/stale-competing-attempt.json` and its private raw transaction; retain
+those originals if its submission response is lost.
 An unresolved original remains fenced in its preserved private journal and
 wallet state; do not infer terminal rejection from the timeout or submit error.
 This lane never releases the output or prepares a replacement.

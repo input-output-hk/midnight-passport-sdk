@@ -541,6 +541,7 @@ export async function qualifyNightSend({
       async dispatch() {
         if (staleDepositProbe && leg === 'deposit') {
           assert.equal(staleCompeting, undefined, 'Only one stale-state mutation is allowed.');
+          observedNightDepositIntent(balanced.tx, target);
           const competing = await makeCall(target, 'deposit_unshielded', [color, 1n]);
           observedNightDepositIntent(competing.tx, target);
           assertIndependentResources(balanced.tx, competing.tx);
@@ -548,6 +549,14 @@ export async function qualifyNightSend({
             hash: competing.tx.transactionHash(),
             identifiers: competing.tx.identifiers(),
           };
+          createOnce(
+            join(directory, 'stale-competing-' + competingOriginal.hash + '.private.bin'),
+            competing.tx.serialize(),
+          );
+          createOnce(
+            join(directory, 'stale-competing-attempt.json'),
+            JSON.stringify(competingOriginal),
+          );
           await providers.midnightProvider.submitTx(competing);
           assert.ok(await until(() => balance(target).then((value) => value === 1n)));
           const finalized = await until(() =>

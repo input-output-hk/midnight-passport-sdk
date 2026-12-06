@@ -146,29 +146,39 @@ test('cached immutable images and fresh resources retain identity and volumes', 
     mutations.every((args) => stack.inventory.containers.some((c) => c.id === args.at(-1))),
   );
 });
-test('isolated Midnames stack reuses exact pinned image IDs cached under another registry', () => {
+test('isolated Midnames stack reuses exact manifest digest cached under another registry', () => {
   const unavailable = new Set(MIDNAMES_RELEASE_IMAGES.slice(0, 2).map(({ tag }) => tag));
   /** @param {string[]} args */
   const docker = (args) => {
     const reference = args[2];
     assert.ok(reference);
     if (unavailable.has(reference)) throw new Error('Named registry reference is absent locally');
-    const digest = reference.startsWith('sha256:')
-      ? reference
-      : `sha256:${reference.split('@sha256:')[1]}`;
-    return JSON.stringify([{ Id: digest, Os: 'linux', Architecture: 'arm64' }]);
+    return JSON.stringify([
+      {
+        Id: `sha256:${'1'.repeat(64)}`,
+        RepoDigests: [reference],
+        Os: 'linux',
+        Architecture: 'arm64',
+      },
+    ]);
   };
   const selected = isolatedImages(docker, 'arm64', MIDNAMES_RELEASE_IMAGES);
   assert.deepEqual(
     selected.map(({ tag }) => tag),
-    MIDNAMES_RELEASE_IMAGES.map(({ tag }, index) =>
-      index < 2 ? `sha256:${tag.split('@sha256:')[1]}` : tag,
-    ),
+    MIDNAMES_RELEASE_IMAGES.map(({ tag, cacheReference }) => cacheReference ?? tag),
   );
+  assert.ok(selected.every(({ id }) => id === `sha256:${'1'.repeat(64)}`));
   assert.throws(() =>
     isolatedImages(
       () =>
-        JSON.stringify([{ Id: `sha256:${'0'.repeat(64)}`, Os: 'linux', Architecture: 'arm64' }]),
+        JSON.stringify([
+          {
+            Id: `sha256:${'1'.repeat(64)}`,
+            RepoDigests: ['other/repository@sha256:' + '0'.repeat(64)],
+            Os: 'linux',
+            Architecture: 'arm64',
+          },
+        ]),
       'arm64',
       MIDNAMES_RELEASE_IMAGES,
     ),
