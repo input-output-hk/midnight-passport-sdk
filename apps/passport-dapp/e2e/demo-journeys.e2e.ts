@@ -55,6 +55,7 @@ const runtimeIdentity = () => {
     ...globSync(
       [
         'apps/passport-dapp/src/**/*.{ts,css}',
+        'apps/passport-dapp/src/**/*.html',
         'apps/passport-dapp/e2e/**/*.{ts,mjs,json,mts}',
         'apps/passport-dapp/index.html',
         'apps/passport-dapp/examples/**/*.html',

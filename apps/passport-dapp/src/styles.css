@@ -255,29 +255,7 @@ code {
   font-weight: 600;
 }
 
-/* --- layout ----------------------------------------------------------------------------- */
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1.25rem;
-  padding-top: 1.5rem;
-  padding-bottom: 2.5rem;
-}
-
-@media (min-width: 1000px) {
-  .layout {
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-    align-items: start;
-  }
-
-  .intro,
-  .panel-actions,
-  .evidence,
-  .notes {
-    grid-column: 1 / -1;
-  }
-}
-
+/* --- workspace content ------------------------------------------------------------------ */
 .intro {
   max-width: 68ch;
   color: var(--muted);
@@ -932,6 +910,7 @@ body.workspace-app {
   flex-shrink: 0;
 }
 main.workspace-shell {
+  display: grid;
   flex: 1;
   min-height: 0;
   max-width: 1600px;

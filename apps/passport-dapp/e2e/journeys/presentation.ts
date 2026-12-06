@@ -7,6 +7,12 @@ export async function checkSignedOutLandingHidesWorkspaceNavigationAnd(h: Journe
   const { newPage, calls, done } = h;
 
   const owner = await newPage();
+  const initialDocument = await owner.request.get(new URL('/', owner.url()).toString());
+  assert.equal(initialDocument.ok(), true);
+  const initialHtml = await initialDocument.text();
+  assert.match(initialHtml, /<main id="main" class="container"><\/main>/);
+  assert.doesNotMatch(initialHtml, /id="control-actions"|id="create"|id="open"/);
+  assert.equal(await owner.locator('#control-actions').count(), 0);
   assert.equal(await owner.locator('#main').getAttribute('data-landing'), 'true');
   assert.equal(await owner.locator('#workspace-overview').isVisible(), true);
   assert.equal(await owner.locator('.workspace-nav').isVisible(), false);

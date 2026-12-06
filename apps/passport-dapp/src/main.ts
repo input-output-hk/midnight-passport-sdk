@@ -3,8 +3,14 @@
 // before the app loads. Vite replaces `import.meta.env.DEV` with false in production builds, so the
 // mock's dynamic import is dropped and its code never ships.
 import './polyfills.js';
+import controlMarkup from './control-fragments.html?raw';
 
 try {
+  // The initial document contains no legacy layout. These trusted, checked-in controls are
+  // mounted only while the page is hidden, then composed into the current workspace by app.ts.
+  const main = document.getElementById('main');
+  if (!main) throw new Error('Missing Passport workspace');
+  main.insertAdjacentHTML('beforeend', controlMarkup);
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('mockPasskey')) {
     const { installMockPasskey, MOCK_PASSKEY_STORAGE_KEY } = await import('./dev/mock-passkey.js');
     installMockPasskey();
