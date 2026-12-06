@@ -9,7 +9,9 @@ responsive Activity panel/sheet and a dedicated Audit workspace using portable
 action to its new location. **Passport account** now uses **Balances / Deposit /
 Withdraw** pages: refresh/shielded reads stay with balances, one transfer form is
 shown at a time, and the open ACC/network remains visible. Contract counters are
-expandable. Deposit uses the configured demo funding wallet. A local NIGHT proof/balance
+expandable. The initial document shows an opening status until workspace composition
+completes; its uncomposed account controls are not presented during page load.
+Deposit uses the configured demo funding wallet. A local NIGHT proof/balance
 failure before the ACC send fence can release the exact reserved request only
 after a durable no-ACC-submission marker; the wallet's preparation self-transfer
 remains separately inspectable. Later or unmarked failures keep the original ID

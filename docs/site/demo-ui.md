@@ -110,6 +110,10 @@ Stored hints and navigation do not set the verified-open state.
 
 The illustration and CSS are demo-owned. SDK consumers can compose the same
 headless account capabilities with their own brand, layout and consent host.
+The reference page keeps its account controls in HTML so the demo can attach
+handlers and move them into the workspace. During startup it shows only an
+opening status; the older uncomposed controls are never displayed. If startup
+fails, the status asks the user to reload instead of exposing an unfinished UI.
 
 ### Passport account operations
 

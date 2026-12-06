@@ -13,8 +13,29 @@
       href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap"
     />
     <link rel="stylesheet" href="/src/styles.css" />
+    <style>
+      body:not([data-app-state='ready']) > :not(#startup-status) {
+        display: none !important;
+      }
+      #startup-status {
+        min-height: 100vh;
+        display: grid;
+        place-content: center;
+        padding: 2rem;
+        background: #0a0a0a;
+        color: #e1e1e6;
+        font:
+          1rem/1.5 system-ui,
+          sans-serif;
+        text-align: center;
+      }
+      body[data-app-state='ready'] > #startup-status {
+        display: none;
+      }
+    </style>
   </head>
-  <body>
+  <body data-app-state="loading">
+    <p id="startup-status" role="status" aria-live="polite">Opening Passport…</p>
     <dialog
       id="ceremony-dialog"
       aria-labelledby="ceremony-title"
@@ -70,15 +91,9 @@
     </header>
 
     <main id="main" class="container layout">
-      <section class="intro" aria-label="About this demo">
-        <p>
-          Your Passport account starts with a passkey. Create one here, or open an account you
-          already use. You can connect a separate Midnight wallet afterwards.
-        </p>
-      </section>
+      <section class="intro" aria-label="About this demo"></section>
 
-      <section class="panel panel-actions" aria-labelledby="actions-title">
-        <h2 id="actions-title">Actions</h2>
+      <section class="panel panel-actions">
         <ul class="actions">
           <li class="action">
             <button
@@ -994,16 +1009,6 @@
       </section>
     </main>
 
-    <footer class="site-footer">
-      <div class="container footer-inner">
-        <p>Midnight Passport · prototype</p>
-        <p class="lace-badge">
-          <span class="lace-badge-label">Powered by</span>
-          <img src="/src/assets/lace-logo.svg" alt="" width="20" height="20" />
-          <span class="lace-badge-name">Lace</span>
-        </p>
-      </div>
-    </footer>
     <p class="sr-only" id="announce" aria-live="polite"></p>
     <script type="module" src="/src/main.ts"></script>
   </body>

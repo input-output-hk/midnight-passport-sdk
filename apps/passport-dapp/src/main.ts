@@ -4,16 +4,24 @@
 // mock's dynamic import is dropped and its code never ships.
 import './polyfills.js';
 
-if (import.meta.env.DEV && new URLSearchParams(location.search).has('mockPasskey')) {
-  const { installMockPasskey, MOCK_PASSKEY_STORAGE_KEY } = await import('./dev/mock-passkey.js');
-  installMockPasskey();
-  const banner = document.getElementById('mock-banner');
-  if (banner) {
-    banner.textContent =
-      `MOCK PASSKEY — dev only. A software passkey stands in for your authenticator; its private ` +
-      `keys and PRF secrets are kept in this browser's localStorage ("${MOCK_PASSKEY_STORAGE_KEY}") ` +
-      `so that "Open with passkey" works after a reload. Never use it for anything real.`;
-    banner.hidden = false;
+try {
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('mockPasskey')) {
+    const { installMockPasskey, MOCK_PASSKEY_STORAGE_KEY } = await import('./dev/mock-passkey.js');
+    installMockPasskey();
+    const banner = document.getElementById('mock-banner');
+    if (banner) {
+      banner.textContent =
+        `MOCK PASSKEY — dev only. A software passkey stands in for your authenticator; its private ` +
+        `keys and PRF secrets are kept in this browser's localStorage ("${MOCK_PASSKEY_STORAGE_KEY}") ` +
+        `so that "Open with passkey" works after a reload. Never use it for anything real.`;
+      banner.hidden = false;
+    }
   }
+  await import('./app.js');
+  document.body.dataset.appState = 'ready';
+} catch (error) {
+  console.error('Passport startup failed', error);
+  const status = document.getElementById('startup-status');
+  if (status) status.textContent = 'Passport could not open. Reload the page to try again.';
+  document.body.dataset.appState = 'failed';
 }
-await import('./app.js');
