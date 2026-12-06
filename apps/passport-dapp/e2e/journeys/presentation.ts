@@ -13,6 +13,18 @@ export async function checkSignedOutLandingHidesWorkspaceNavigationAnd(h: Journe
   assert.match(initialHtml, /<main id="main" class="container"><\/main>/);
   assert.doesNotMatch(initialHtml, /id="control-actions"|id="create"|id="open"/);
   assert.equal(await owner.locator('#control-actions').count(), 0);
+  const browser = owner.context().browser();
+  assert.ok(browser);
+  const blockedContext = await browser.newContext({ serviceWorkers: 'block' });
+  h.contexts.push(blockedContext);
+  await blockedContext.route('**/src/control-fragments.html?raw*', (route) => route.abort());
+  const blockedPage = await blockedContext.newPage();
+  await blockedPage.goto(new URL('/?mockPasskey', owner.url()).toString());
+  await blockedPage
+    .locator('#startup-status')
+    .filter({ hasText: 'Passport could not open. Reload the page to try again.' })
+    .waitFor();
+  assert.equal(await blockedPage.locator('#create').count(), 0);
   assert.equal(await owner.locator('#main').getAttribute('data-landing'), 'true');
   assert.equal(await owner.locator('#workspace-overview').isVisible(), true);
   assert.equal(await owner.locator('.workspace-nav').isVisible(), false);

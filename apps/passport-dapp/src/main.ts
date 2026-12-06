@@ -3,9 +3,9 @@
 // before the app loads. Vite replaces `import.meta.env.DEV` with false in production builds, so the
 // mock's dynamic import is dropped and its code never ships.
 import './polyfills.js';
-import controlMarkup from './control-fragments.html?raw';
 
 try {
+  const { default: controlMarkup } = await import('./control-fragments.html?raw');
   // The initial document contains no legacy layout. These trusted, checked-in controls are
   // mounted only while the page is hidden, then composed into the current workspace by app.ts.
   const main = document.getElementById('main');
