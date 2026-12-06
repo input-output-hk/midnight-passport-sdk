@@ -9,6 +9,10 @@ const HEADER_HEIGHT = /^0x[0-9a-f]+$/;
 const MAX_REPLY_BYTES = 4 * 1024 * 1024;
 const QUERY =
   'query NightLeg($offset: TransactionOffset!) { transactions(offset:$offset) { __typename protocolVersion hash raw block { hash height } ... on RegularTransaction { identifiers transactionResult { status } } } }';
+const DIAGNOSTIC_QUERY =
+  'query NightLeg($offset: TransactionOffset!) { transactions(offset:$offset) { __typename protocolVersion hash raw block { hash height } ... on RegularTransaction { identifiers transactionResult { status segments { id success } } } } }';
+
+type NightLegStatus = 'SUCCESS' | 'FAILURE' | 'PARTIAL_SUCCESS';
 
 type Decode = (raw: Uint8Array) => NightBridgeTransaction;
 
@@ -63,7 +67,6 @@ function transactionRow(
   body: Record<string, unknown>,
   original: NightSendLeg,
   protocolVersions: readonly number[],
-  status: 'SUCCESS' | 'FAILURE',
 ) {
   if (body.errors !== undefined) return undefined;
   const data = body.data as Record<string, unknown> | undefined;
@@ -76,7 +79,8 @@ function transactionRow(
     row?.__typename !== 'RegularTransaction' ||
     !protocolVersions.includes(row.protocolVersion as number) ||
     row.hash !== original.hash ||
-    result?.status !== status ||
+    !result ||
+    !['SUCCESS', 'FAILURE', 'PARTIAL_SUCCESS'].includes(String(result.status)) ||
     !Array.isArray(row.identifiers) ||
     row.identifiers.length !== original.identifiers.length ||
     row.identifiers.some((id, index) => id !== original.identifiers[index]) ||
@@ -92,7 +96,13 @@ function transactionRow(
     block.height < 0
   )
     return undefined;
-  return { raw: row.raw, blockHash: block.hash, blockHeight: block.height };
+  return {
+    raw: row.raw,
+    blockHash: block.hash,
+    blockHeight: block.height,
+    status: result.status as NightLegStatus,
+    segments: result.segments,
+  };
 }
 
 async function canonicalFinalizedBlock(
@@ -132,24 +142,28 @@ async function readFinalizedLedgerLeg(
   protocolVersions: readonly number[],
   request: typeof fetch,
   decode: Decode,
-  status: 'SUCCESS' | 'FAILURE',
+  requiredStatus?: NightLegStatus,
+  query = QUERY,
 ): Promise<
   | {
       readonly transaction: NightBridgeTransaction;
       readonly blockHash: string;
       readonly blockHeight: number;
+      readonly status: NightLegStatus;
+      readonly segments: unknown;
     }
   | undefined
 > {
   if (!exactLeg(original)) return undefined;
   try {
     const body = await boundedJson(request, indexerUrl, {
-      query: QUERY,
+      query,
       variables: { offset: { identifier: original.identifiers[0] } },
     });
     if (!body) return undefined;
-    const row = transactionRow(body, original, protocolVersions, status);
+    const row = transactionRow(body, original, protocolVersions);
     if (!row) return undefined;
+    if (requiredStatus && row.status !== requiredStatus) return undefined;
     const raw = Uint8Array.from({ length: row.raw.length / 2 }, (_, index) =>
       Number.parseInt(row.raw.slice(index * 2, index * 2 + 2), 16),
     );
@@ -160,14 +174,20 @@ async function readFinalizedLedgerLeg(
       !(await canonicalFinalizedBlock(request, nodeUrl, row.blockHash, row.blockHeight))
     )
       return undefined;
-    return { transaction, blockHash: row.blockHash, blockHeight: row.blockHeight };
+    return {
+      transaction,
+      blockHash: row.blockHash,
+      blockHeight: row.blockHeight,
+      status: row.status,
+      segments: row.segments,
+    };
   } catch {
     return undefined;
   }
 }
 
 /** ACC NIGHT legs use the pinned Ledger 9 protocol version. */
-export function readFinalizedNightLeg(
+export function readFinalizedNightObservation(
   indexerUrl: string,
   nodeUrl: string,
   original: NightSendLeg,
@@ -182,12 +202,47 @@ export function readFinalizedNightLeg(
     [2001000, 2001100],
     request,
     decode,
-    'SUCCESS',
+    undefined,
+    DIAGNOSTIC_QUERY,
+  );
+}
+
+function withoutDiagnosticStatus(
+  observed: Awaited<ReturnType<typeof readFinalizedNightObservation>>,
+) {
+  return observed
+    ? {
+        transaction: observed.transaction,
+        blockHash: observed.blockHash,
+        blockHeight: observed.blockHeight,
+      }
+    : undefined;
+}
+
+/** A partial result is observable for diagnosis, but does not authorize either success or repair. */
+export async function readFinalizedNightLeg(
+  indexerUrl: string,
+  nodeUrl: string,
+  original: NightSendLeg,
+  request: typeof fetch = fetch,
+  decode: Decode = (raw) =>
+    Transaction.deserialize('signature', 'proof', 'binding', raw) as NightBridgeTransaction,
+) {
+  return withoutDiagnosticStatus(
+    await readFinalizedLedgerLeg(
+      indexerUrl,
+      nodeUrl,
+      original,
+      [2001000, 2001100],
+      request,
+      decode,
+      'SUCCESS',
+    ),
   );
 }
 
 /** Indexer-reported FAILURE at a node-canonical finalized block; never authorizes dispatch. */
-export function readFinalizedNightFailure(
+export async function readFinalizedNightFailure(
   indexerUrl: string,
   nodeUrl: string,
   original: NightSendLeg,
@@ -195,19 +250,21 @@ export function readFinalizedNightFailure(
   decode: Decode = (raw) =>
     Transaction.deserialize('signature', 'proof', 'binding', raw) as NightBridgeTransaction,
 ) {
-  return readFinalizedLedgerLeg(
-    indexerUrl,
-    nodeUrl,
-    original,
-    [2001000, 2001100],
-    request,
-    decode,
-    'FAILURE',
+  return withoutDiagnosticStatus(
+    await readFinalizedLedgerLeg(
+      indexerUrl,
+      nodeUrl,
+      original,
+      [2001000, 2001100],
+      request,
+      decode,
+      'FAILURE',
+    ),
   );
 }
 
 /** Wallet DUST registration has its own Ledger 9 protocol version. */
-export function readFinalizedDustRegistration(
+export async function readFinalizedDustRegistration(
   indexerUrl: string,
   nodeUrl: string,
   original: NightSendLeg,
@@ -215,13 +272,15 @@ export function readFinalizedDustRegistration(
   decode: Decode = (raw) =>
     Transaction.deserialize('signature', 'proof', 'binding', raw) as NightBridgeTransaction,
 ) {
-  return readFinalizedLedgerLeg(
-    indexerUrl,
-    nodeUrl,
-    original,
-    [2001100],
-    request,
-    decode,
-    'SUCCESS',
+  return withoutDiagnosticStatus(
+    await readFinalizedLedgerLeg(
+      indexerUrl,
+      nodeUrl,
+      original,
+      [2001100],
+      request,
+      decode,
+      'SUCCESS',
+    ),
   );
 }

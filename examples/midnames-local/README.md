@@ -1736,6 +1736,31 @@ read of the same intent must leave both dispatch counts at one. The journal
 and proof/node receipts are under `review/<output-name>/night-send/` and
 `worker.json`.
 
+For a saved NIGHT deposit original, the read-only status diagnostic accepts a
+private JSON file containing its exact `hash` and `identifiers`, plus the
+originally reviewed recipient ACC address in `REVIEWED_ACC_ADDRESS`. Select matching local Ledger 9 node
+and **Indexer API v4** endpoints; write each observation to a fresh private
+path. It decodes the indexed transaction, checks its deposit action and
+two-intent shape, then verifies its reported block against the node's canonical
+finalized chain:
+
+```sh
+cd apps/passport-dapp
+MN_INDEXER_URL=http://127.0.0.1:8088/api/v4/graphql \
+MN_NODE_URL=http://127.0.0.1:9944 \
+nix develop -c node --import tsx \
+  ../../examples/midnames-local/observe-night-deposit.mjs \
+  /private/deposit-original.json "$REVIEWED_ACC_ADDRESS" /private/new-observation.json
+```
+
+`UNRESOLVED` means no exact node-finalized indexed result was observed; it is
+**not** proof that submission did not happen or permission to release and retry
+the bridge output. `PARTIAL_SUCCESS` records the indexed segment results but
+does not authorize the failed-deposit repair path without a separate exact
+segment check. A diagnostic `SUCCESS` or `FAILURE` is tied only to this original
+and the selected local chain. Keep transaction bytes, wallet keys and proof
+witnesses outside the public receipt.
+
 If the withdrawal finalized and the deposit has no dispatch fence, continuing
 the original intent can prepare its deposit. After either dispatch fence, check
 the original identifiers. A failed or uncertain original deposit stays fenced

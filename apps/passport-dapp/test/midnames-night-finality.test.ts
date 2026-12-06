@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   readFinalizedNightFailure,
   readFinalizedNightLeg,
+  readFinalizedNightObservation,
 } from '../src/midnames/night-finality.js';
 import type { NightBridgeTransaction } from '../src/midnames/night-bridge-output.js';
 
@@ -76,6 +77,7 @@ test('the exact original is final only after indexer identity and canonical node
     ],
   );
   assert.deepEqual(calls[0]?.body.variables, { offset: { identifier: ids[0] } });
+  assert.doesNotMatch(String(calls[0]?.body.query), /segments/);
   assert.deepEqual(calls[3]?.body.params, [42]);
 });
 
@@ -148,6 +150,50 @@ test('only an exact indexed FAILURE at a node-canonical block identifies a termi
       undefined,
     );
   }
+});
+
+test('diagnostic observation preserves an exact finalized partial status without authorizing repair', async () => {
+  const segments = [
+    { id: 0, success: true },
+    { id: 1, success: true },
+    { id: 14969, success: false },
+  ];
+  const partial = {
+    data: {
+      transactions: [
+        {
+          ...indexer.data.transactions[0],
+          transactionResult: { status: 'PARTIAL_SUCCESS', segments },
+        },
+      ],
+    },
+  };
+  const { request, calls } = network(partial);
+  const observed = await readFinalizedNightObservation(
+    'http://indexer',
+    'http://node',
+    original,
+    request,
+    decoder,
+  );
+  assert.equal(observed?.status, 'PARTIAL_SUCCESS');
+  assert.deepEqual(observed?.segments, segments);
+  assert.equal(observed?.blockHeight, 42);
+  assert.match(String(calls[0]?.body.query), /segments/);
+  assert.equal(
+    await readFinalizedNightFailure('http://indexer', 'http://node', original, request, decoder),
+    undefined,
+  );
+  assert.equal(
+    await readFinalizedNightObservation(
+      'http://indexer',
+      'http://node',
+      original,
+      network(partial, '0x29').request,
+      decoder,
+    ),
+    undefined,
+  );
 });
 
 test('an included transaction is not final at a shorter or different canonical chain', async () => {
