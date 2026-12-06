@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "kind": "shared-ledger9-chromium-webkit-named-night-three-preflight-refusals",
+  "observedAt": "2026-12-05",
+  "sourceHead": "b95688e2a0197504ae16246a4f22005d0e0f0669",
+  "sourceTree": "adbb638e28c73cf09c6b344cca33baf7cec2110a",
+  "networkId": "undeployed",
+  "indexerApi": "v4",
+  "browserProfiles": [
+    "persistent Chromium mock PRF sender",
+    "persistent Playwright WebKit mock PRF recipient"
+  ],
+  "refusals": [
+    {
+      "kind": "absent-name",
+      "resultCode": "NightNameUnavailable",
+      "journalUnchanged": true,
+      "ownerDialogs": 0,
+      "proofPosts": 0,
+      "mutationPosts": 0
+    },
+    {
+      "kind": "self-recipient",
+      "resultCode": "NightSelfRecipient",
+      "journalUnchanged": true,
+      "ownerDialogs": 0,
+      "proofPosts": 0,
+      "mutationPosts": 0
+    },
+    {
+      "kind": "insufficient-balance",
+      "resultCode": "NightInsufficientBalance",
+      "journalUnchanged": true,
+      "ownerDialogs": 0,
+      "proofPosts": 0,
+      "mutationPosts": 0
+    }
+  ],
+  "journalSha256BeforeAndAfter": "d6e0dcaff25f9399c1385a0a533c7e055619d5c86fa3ae73dafc815a8e17f471",
+  "balancesBeforeAndAfterSmallestNightUnits": ["9", "11"],
+  "laterCanonicalRead": {
+    "block": {
+      "height": 214048,
+      "hash": "f590cfcef4ae48a5602d406f8c1c72eac16db5819702f9a28fb47e30231ae933"
+    },
+    "registryAndBothAccStateBytesMatchNode": true,
+    "bothNameToAccMappingsMatch": true
+  },
+  "privateReceiptSha256": {
+    "browser": "25a81c0205c691d7c248531987649ba07dc0ef6ae3049de8e39fa34833717654",
+    "node": "ccdd822e24b2f80b520fa4f7c7500a96a1b1fad135ca8013f8910c00be37eccd"
+  },
+  "limits": [
+    "The node/indexer read follows the browser attempts and is not a same-instant pin of the UI balances.",
+    "The same saved synthetic credentials and one local shared chain were used; physical passkeys and online providers remain unqualified.",
+    "Unsupported asset and non-contract target classes, live name repoint during this run, and installed release acceptance remain separate."
+  ]
+}

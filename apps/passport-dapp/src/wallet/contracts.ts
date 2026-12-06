@@ -53,6 +53,7 @@ export interface DevWallet {
     hasOutput(expected: NightBridgeOutput): Promise<boolean>;
     prepareDeposit(request: DeviceNightDepositRequest): Promise<NightSendLeg>;
     submitDeposit(original: NightSendLeg): Promise<string>;
+    releaseUnfencedDeposit(original: NightSendLeg, reviewId: string): Promise<boolean>;
     balanceWithdrawalFee(request: DeviceNightWithdrawalFeeRequest): Promise<Uint8Array>;
     prepareDustRegistration(): Promise<NightSendLeg>;
     submitDustRegistration(original: NightSendLeg): Promise<string>;

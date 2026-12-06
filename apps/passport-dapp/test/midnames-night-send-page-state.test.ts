@@ -8,6 +8,7 @@ import {
   localNightNetwork,
   localNightService,
   namedNightStatus,
+  unsubmittedNamedNightDepositStatus,
   newNamedNightRequest,
   requiresNewNightLegFee,
   sameLocalNightIndexer,
@@ -104,9 +105,52 @@ test('page keeps each original NIGHT payment phase and transaction ID visible', 
   assert.match(namedNightStatus(record), /no saved transaction ID/);
   assert.match(namedNightStatus(record), /cannot be retried automatically/);
   assert.match(namedNightStatus({ ...record, withdrawal }), new RegExp(withdrawal.hash));
-  assert.match(namedNightStatus({ ...record, withdrawal }), /do not withdraw again/);
+  assert.match(namedNightStatus({ ...record, withdrawal }), /Check its original finality first/);
+  assert.match(namedNightStatus({ ...record, withdrawal }), /Do not withdraw again/);
   assert.match(namedNightStatus({ ...record, withdrawal, deposit }), new RegExp(deposit.hash));
   assert.match(namedNightStatus({ ...record, withdrawal, deposit }), /Reconcile those originals/);
+});
+
+test('only the exact fenced withdrawal with no deposit ID gets a known partial-send status', () => {
+  const nightRequest = { ...request, asset: 'NIGHT' };
+  const pending = { ...record, withdrawal };
+  const status = unsubmittedNamedNightDepositStatus(pending, nightRequest, withdrawal);
+  assert.match(status ?? '', /Withdrawal 6666.* finalized/);
+  assert.match(status ?? '', /No deposit transaction was submitted by this app/);
+  assert.match(status ?? '', /Resume original NIGHT payment/);
+  assert.equal(unsubmittedNamedNightDepositStatus(undefined, nightRequest, withdrawal), undefined);
+  assert.equal(unsubmittedNamedNightDepositStatus(record, nightRequest, withdrawal), undefined);
+  assert.equal(
+    unsubmittedNamedNightDepositStatus({ ...pending, deposit }, nightRequest, withdrawal),
+    undefined,
+  );
+  for (const changed of [
+    { requestId: '00000000-0000-0000-0000-000000000000' },
+    { name: 'other.night' },
+    { networkId: 'preview' },
+    { source: 'a'.repeat(64) },
+    { bridge: 'b'.repeat(64) },
+    { asset: 'OTHER' },
+    { amount: '5' },
+  ])
+    assert.equal(
+      unsubmittedNamedNightDepositStatus(pending, { ...nightRequest, ...changed }, withdrawal),
+      undefined,
+    );
+  assert.equal(
+    unsubmittedNamedNightDepositStatus(pending, nightRequest, {
+      ...withdrawal,
+      hash: 'c'.repeat(64),
+    }),
+    undefined,
+  );
+  assert.equal(
+    unsubmittedNamedNightDepositStatus(pending, nightRequest, {
+      ...withdrawal,
+      identifiers: [`07${'d'.repeat(64)}`],
+    }),
+    undefined,
+  );
 });
 
 test('a retained deposit ID can reconcile after the wallet has spent its last DUST', () => {

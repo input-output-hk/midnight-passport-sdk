@@ -141,6 +141,8 @@ interface NightSendCorePorts {
   prepareDeposit(intent: NightSendIntent, withdrawal: NightSendLeg): Promise<PreparedLeg>;
   /** Require canonical successful finality for the exact prepared transaction. */
   finalized(original: NightSendLeg): Promise<boolean>;
+  /** An exact finalized failure observation keeps the original fenced for manual repair. */
+  failed?(original: NightSendLeg): Promise<boolean>;
 }
 
 type NightSendPorts = NightSendCorePorts &
@@ -215,7 +217,7 @@ async function resolveIntent(
   });
 }
 
-async function observeRecovery(
+export async function observeRecovery(
   intent: NightSendIntent,
   ports: Pick<NightSendPorts, 'names' | 'isSupportedRecipient'>,
 ): Promise<NightSendIntent | NightUnresolvedObservation> {
@@ -267,7 +269,7 @@ async function observeRecovery(
   };
 }
 
-function sameObservation(
+export function sameObservation(
   reviewed: NightSendIntent | NightUnresolvedObservation,
   current: NightSendIntent | NightUnresolvedObservation,
 ) {
@@ -286,7 +288,7 @@ function sameObservation(
   );
 }
 
-function assertSameIntent(a: NightSendIntent, b: NightSendIntent) {
+export function assertSameIntent(a: NightSendIntent, b: NightSendIntent) {
   if (
     a.requestId !== b.requestId ||
     a.source !== b.source ||
@@ -305,7 +307,7 @@ function assertSameIntent(a: NightSendIntent, b: NightSendIntent) {
     throw new Error('The original payment scope changed. Inspect the retained intent.');
 }
 
-function checkedLeg(leg: NightSendLeg): NightSendLeg {
+export function checkedLeg(leg: NightSendLeg): NightSendLeg {
   if (
     !isToken(leg.hash, ADDRESS) ||
     !Array.isArray(leg.identifiers) ||
@@ -322,7 +324,7 @@ function requireDistinctLegs(withdrawal: NightSendLeg, deposit: NightSendLeg) {
     throw new Error('Withdrawal and deposit require distinct transactions.');
 }
 
-async function originalRecipientStillSupported(
+export async function originalRecipientStillSupported(
   intent: NightSendIntent,
   ports: Pick<NightSendPorts, 'isSupportedRecipient'>,
 ): Promise<boolean> {
@@ -548,7 +550,14 @@ export async function sendNightByName(input: NightSendRequest, ports: NightSendP
     );
   }
   const finalized = (original: NightSendLeg) => ports.finalized(original).catch(() => false);
-  if (!(await finalized(withdrawal))) return { phase: 'withdrawal-pending' as const, withdrawal };
+  const failed = (original: NightSendLeg) => ports.failed?.(original).catch(() => false);
+  if (!(await finalized(withdrawal)))
+    return {
+      phase: (await failed(withdrawal))
+        ? ('withdrawal-failed' as const)
+        : ('withdrawal-pending' as const),
+      withdrawal,
+    };
 
   if (!deposit) {
     try {
@@ -557,8 +566,13 @@ export async function sendNightByName(input: NightSendRequest, ports: NightSendP
       throw new NightDepositInterrupted(withdrawal, cause);
     }
   }
+  const completed = await finalized(deposit);
   return {
-    phase: (await finalized(deposit)) ? ('completed' as const) : ('deposit-pending' as const),
+    phase: completed
+      ? ('completed' as const)
+      : (await failed(deposit))
+        ? ('deposit-failed' as const)
+        : ('deposit-pending' as const),
     withdrawal,
     deposit,
   };

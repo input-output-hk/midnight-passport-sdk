@@ -38,7 +38,8 @@ enabling the external resolver and named NIGHT control. A fresh chain needs
 ACC creation, registry bootstrap, and name claim first; opening the page does
 not fund a new sender or submit a payment.
 After a confirmed demo deposit or account opening, the Deposit page waits for
-the funding wallet's next synchronized inventory observation using GET reads.
+up to five minutes for the funding wallet's next synchronized inventory
+observation using GET reads.
 It keeps the confirmed ACC balance visible and does not send another deposit
 while availability is unknown. Explicit refresh and withdrawal reads have a
 shorter bound.
@@ -1036,10 +1037,11 @@ service refuses before owner signing. A
 finalized one mixed payment and recovered a second after its deposit proof was
 interrupted. This remains a provisional local route; fresh candidate funding,
 physical passkey, online and installed-package support remain open.
-The candidate ACC and standalone name claims prove through the shared Ledger 9
-release prover on port 6300 by default. With `--dedicated-release-prover`,
+The candidate ACC and claim sponsor wallet use the shared Ledger 9 release
+prover on port 6300 by default. The name owner's proof runs in its browser
+worker. With `--dedicated-release-prover`,
 the launcher owns a digest-pinned release prover on loopback port 16320 and
-points the ACC service, claim sponsor, owner-proof relay and funding service to
+points the ACC service, claim sponsor and funding service to
 that endpoint after loading the shared profile. The ACC service refuses to
 start if its internal and browser proof URLs differ in this mode. It still
 attaches to the shared node and API v4 indexer and
@@ -1071,6 +1073,16 @@ process, avoiding a macOS native-loader stall without changing the sponsor's
 native wallet process. With the dedicated prover option, the demo launcher
 also sets that binding only for the Vite page process, leaving the ACC service
 and funded wallets on their normal runtime.
+The name owner's `create_domain` proof runs in a browser worker. The worker
+fetches hash-checked public circuit keys and parameters from the local claim
+host; the naming PRF witness and serialized proof preimage stay in the browser.
+The host caches the public parameters after their first verified download.
+This changes the name-claim proof boundary only: ACC deployment and funding
+continue to use their configured prover and wallet processes.
+The [source-bound shared-chain receipt](../examples/midnames-local/evidence/shared-ledger9-browser-local-owner-proof-20261204.json)
+records two paid names registered to separate mock-passkey ACCs, followed by
+read-only original recovery and a node-finalized owner/target check. It does
+not qualify physical passkeys or online proving.
 On a macOS host where `tsx`/`esbuild` or Vite's native Rolldown loader stalls
 before the service or page listens, set `PASSPORT_NODE_SOURCE_LOADER=1` and
 `PASSPORT_VITE_WASI=1` for the local demo. The first flag runs the pinned Node
@@ -1088,7 +1100,7 @@ recorded container and the shared stack's volumes stay untouched.
 For two overlapping local registrations, the source preview accepts
 `--claim-lanes 2` after provisioning two separate candidate claim sponsors.
 The localhost router binds each account to one funded wallet, private journal
-and owner-proof host. Its HttpOnly browser cookie is required for subsequent
+and public owner-bundle host. Its HttpOnly browser cookie is required for subsequent
 claim and recovery requests; losing it does not select a new wallet. A lost
 first-quote response can release its lane after every quote expires, only if
 the private sponsor journal proves no preparation or dispatch began. A prepared
@@ -1096,8 +1108,11 @@ or uncertain original keeps its lane for reconciliation. A two-Chrome synthetic
 browser check covers isolated cookies and restart routing. A separate shared
 Ledger 9 run activated two ACCs, registered distinct `.night` names through the
 two funded lanes, funded both ACCs and finalized a three-unit named NIGHT send
-between them. That run used mock passkeys and real proofs; it does not qualify
-physical passkeys or an isolated Chromium/WebKit acceptance. Parallel registry
+between them. A later [Chromium/WebKit native journey](../examples/midnames-local/evidence/shared-ledger9-chromium-webkit-named-night-20261205.json)
+repeated activation, overlapping claims, separate UI deposits and a named send
+of one smallest NIGHT unit with persistent Playwright profiles and mock passkeys.
+Reopened balances were 10/10 → 9/11 smallest NIGHT units. Neither run qualifies physical Safari passkeys or
+an online provider. Parallel registry
 proofs raced on one root and charged one failed claim's sponsor fee, so the
 native gate serializes claim preparation and dispatch while leaving both
 browsers open; see [#389](https://github.com/input-output-hk/midnight-passport-sdk/issues/389) and the
@@ -1158,6 +1173,32 @@ ordered watch IDs, successful Ledger 9 result, decoded raw transaction and the
 node's canonical finalized block before a host may advance either payment leg.
 It returns unknown on malformed or unavailable evidence. The opt-in local
 named NIGHT page uses this reader for both original legs.
+For an indexer-reported `FAILURE` in a node-canonical finalized block, the page identifies the failed original
+leg and keeps the saved intent and IDs. It neither labels that leg pending nor
+automatically dispatches a replacement. The source now offers a separate
+reviewed repair for a canonically failed **deposit**: it retains that deposit ID,
+reuses the exact saved withdrawal output, checks the original recipient ACC,
+and fences one new deposit under the same unique approval ID in the journal
+and wallet worker. It never repeats the owner withdrawal. This repair
+has local journal/core/worker checks but no live Ledger 9 failure-to-success
+qualification yet. `PARTIAL_SUCCESS` and unavailable evidence
+still stay unresolved. Reopening the account checks the exact originals
+read-only and restores the failed-leg label when the configured local chain
+readers are available.
+If two tabs race after preparing a repair, the losing tab cannot submit its
+unfenced deposit. Its worker releases that exact unattempted reservation only
+after the shared journal proves a competing review or fence won. Reopen and
+reconcile the winning journal ID before another action. If release cannot be
+proved, reopen the account/wallet session; never retry the withdrawal or
+discard original IDs. [Issue #398](https://github.com/input-output-hk/midnight-passport-sdk/issues/398)
+remains open for native failure-to-success qualification.
+The candidate two-tab Chromium gate checks the real IndexedDB race and device
+deposit guard with a synthetic wallet facade: the losing reservation is
+reverted, and only the winning fenced original reaches one mocked submit. It
+does not invoke the host-to-worker RPC or transfer value.
+If wallet reservation cleanup fails, the page reports it as unconfirmed and
+requires that same reopen and original-ID reconciliation; it does not label
+the pre-dispatch failure as an unknown deposit outcome.
 
 The source-only named NIGHT orchestrator can now accept an owner adapter that
 passes the account API's `beforeSubmit` callback through. Immediately before the
@@ -1236,7 +1277,12 @@ set `VITE_MIDNAMES_NIGHT_SEND=1` when building the page. The Passport service,
 Midnames HTTP/WS indexer and service-discovered chain endpoints must be on
 loopback. The configured Midnames primary HTTP/WS indexer URLs must exactly
 match the service-discovered indexer pair; a separate verification reader may
-remain distinct. Open a JubJub ACC, connect the built-in wallet and use **Passport
+remain distinct. Configure the complete local node URL and finalized chain
+anchor; the named send control stays unavailable without them. Before review,
+the page requires node-matched state bytes for its recipient-binding and
+source-balance reads at a selected finalized indexer block. An unavailable or
+divergent node read refuses the payment. Open a JubJub ACC, connect the
+built-in wallet and use **Passport
 account → Withdraw → Send NIGHT to a Passport name**. Enter a canonical `.night`
 name and a positive amount in NIGHT smallest units. The page checks a deployed
 compatible recipient and source balance, then shows the full route, registry,
@@ -1276,7 +1322,11 @@ ACC-signed name field or a cryptographic state proof.
 
 The selected account's original intent and each transaction ID stay in the
 browser journal. A pending withdrawal or deposit is displayed under the same
-control and resumes only those original legs. If the selected owner call settles
+control and resumes only those original legs. If deposit preparation stops
+after a finalized withdrawal but before any deposit transaction is fenced, the
+page reports the saved withdrawal and offers **Resume original NIGHT payment**.
+It does not repeat the owner withdrawal. An existing deposit ID remains in
+original-only finality reconciliation. If the selected owner call settles
 before the pinned adapter's durable submission callback, the app archives that
 exact pre-submit refusal and allows a new payment after fresh review. Another
 tab cannot archive the in-flight call. An owner attempt with no saved withdrawal
@@ -1306,8 +1356,10 @@ successful payment run's supervisor then failed on an obsolete balance assertion
 Both attempts were exactly reconciled, and the original was never resubmitted.
 
 The isolated `nix develop -c pnpm --filter passport-dapp test:midnames-night-page`
-browser check covers control visibility and the no-ID recovery refusal with a
-synthetic connector and registry; it does not perform a payment.
+browser check covers control visibility, reloaded withdrawal and deposit IDs,
+and the no-ID recovery refusal with a synthetic connector and registry; it does
+not perform a payment. A saved deposit ID stays in original-only finality
+reconciliation and is never described as an unsent deposit.
 The separately isolated `standalone-0.36.1` profile also requires
 `VITE_MIDNAMES_0361_ISOLATED=1`, `MIDNIGHT_STACK=isolated-ledger9`, and the
 exact `acc-s3r1.1-zkir036` candidate binding. Its native
@@ -1342,7 +1394,7 @@ at one selected finalized block. With a configured node pin, it verifies the
 block and both contract states against the node before reporting registration;
 an unavailable check leaves the original unresolved.
 Resolver-only standalone configurations can omit the pin; they keep name
-lookup and named sends but expose no claim recovery panel.
+lookup but expose neither claim recovery nor the named NIGHT send control.
 
 The rebuilt `standalone-0.36.1` registry enables claim preparation and recovery
 only for the isolated Ledger 9 qualification profile. That profile requires the

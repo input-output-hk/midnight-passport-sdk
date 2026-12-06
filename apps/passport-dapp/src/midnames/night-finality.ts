@@ -63,6 +63,7 @@ function transactionRow(
   body: Record<string, unknown>,
   original: NightSendLeg,
   protocolVersions: readonly number[],
+  status: 'SUCCESS' | 'FAILURE',
 ) {
   if (body.errors !== undefined) return undefined;
   const data = body.data as Record<string, unknown> | undefined;
@@ -75,7 +76,7 @@ function transactionRow(
     row?.__typename !== 'RegularTransaction' ||
     !protocolVersions.includes(row.protocolVersion as number) ||
     row.hash !== original.hash ||
-    result?.status !== 'SUCCESS' ||
+    result?.status !== status ||
     !Array.isArray(row.identifiers) ||
     row.identifiers.length !== original.identifiers.length ||
     row.identifiers.some((id, index) => id !== original.identifiers[index]) ||
@@ -131,6 +132,7 @@ async function readFinalizedLedgerLeg(
   protocolVersions: readonly number[],
   request: typeof fetch,
   decode: Decode,
+  status: 'SUCCESS' | 'FAILURE',
 ): Promise<
   | {
       readonly transaction: NightBridgeTransaction;
@@ -146,7 +148,7 @@ async function readFinalizedLedgerLeg(
       variables: { offset: { identifier: original.identifiers[0] } },
     });
     if (!body) return undefined;
-    const row = transactionRow(body, original, protocolVersions);
+    const row = transactionRow(body, original, protocolVersions, status);
     if (!row) return undefined;
     const raw = Uint8Array.from({ length: row.raw.length / 2 }, (_, index) =>
       Number.parseInt(row.raw.slice(index * 2, index * 2 + 2), 16),
@@ -173,7 +175,35 @@ export function readFinalizedNightLeg(
   decode: Decode = (raw) =>
     Transaction.deserialize('signature', 'proof', 'binding', raw) as NightBridgeTransaction,
 ) {
-  return readFinalizedLedgerLeg(indexerUrl, nodeUrl, original, [2001000, 2001100], request, decode);
+  return readFinalizedLedgerLeg(
+    indexerUrl,
+    nodeUrl,
+    original,
+    [2001000, 2001100],
+    request,
+    decode,
+    'SUCCESS',
+  );
+}
+
+/** Indexer-reported FAILURE at a node-canonical finalized block; never authorizes dispatch. */
+export function readFinalizedNightFailure(
+  indexerUrl: string,
+  nodeUrl: string,
+  original: NightSendLeg,
+  request: typeof fetch = fetch,
+  decode: Decode = (raw) =>
+    Transaction.deserialize('signature', 'proof', 'binding', raw) as NightBridgeTransaction,
+) {
+  return readFinalizedLedgerLeg(
+    indexerUrl,
+    nodeUrl,
+    original,
+    [2001000, 2001100],
+    request,
+    decode,
+    'FAILURE',
+  );
 }
 
 /** Wallet DUST registration has its own Ledger 9 protocol version. */
@@ -185,5 +215,13 @@ export function readFinalizedDustRegistration(
   decode: Decode = (raw) =>
     Transaction.deserialize('signature', 'proof', 'binding', raw) as NightBridgeTransaction,
 ) {
-  return readFinalizedLedgerLeg(indexerUrl, nodeUrl, original, [2001100], request, decode);
+  return readFinalizedLedgerLeg(
+    indexerUrl,
+    nodeUrl,
+    original,
+    [2001100],
+    request,
+    decode,
+    'SUCCESS',
+  );
 }

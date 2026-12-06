@@ -10,13 +10,22 @@ on:
       - 'scripts/docs/check-rendered.py'
       - 'tests/docs/**'
       - '.github/workflows/docs-pages.yml'
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'docs-site/**'
+      - 'docs/site/**'
+      - 'docs/examples/**'
+      - 'scripts/docs/check-rendered.py'
+      - 'tests/docs/**'
+      - '.github/workflows/docs-pages.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: sdk-pages
+  group: sdk-pages-${{ github.event.pull_request.number || 'deploy' }}
   cancel-in-progress: false
 
 jobs:
@@ -46,7 +55,7 @@ jobs:
           path: docs-site/.vitepress/dist
 
   deploy:
-    if: github.repository == 'input-output-hk/midnight-passport-sdk'
+    if: github.repository == 'input-output-hk/midnight-passport-sdk' && github.ref == 'refs/heads/passport-acc-prototype' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: build
     runs-on: ubuntu-latest
     permissions:

@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "scope": "shared-ledger9-two-mock-browser-ui-fundings-and-named-night-payment",
+  "testedSource": "c2ee4e24fa8cac55d8cb3d9ba691728fd6826515",
+  "networkId": "undeployed",
+  "indexerApi": "v4",
+  "balanceUnit": "smallest NIGHT unit",
+  "browserProfile": "two retained isolated headless Chrome profiles with development mock PRF passkeys",
+  "fundingService": {
+    "samePidThroughout": 54056,
+    "restartCount": 0
+  },
+  "funding": [
+    {
+      "browser": 1,
+      "route": "one Chrome UI funding click and one durable sponsor POST",
+      "accountAddress": "2a6100ba6b594c53a36de4c2a6279a271ed3a20d0e7d524eb859e32c35e235b9",
+      "before": "17",
+      "after": "27",
+      "preparationTransaction": "c79b50542038417f69db497a94f50dbe09d8599c046ae449db100c790cd61ae8",
+      "preparationFinalizedBlock": 210110,
+      "depositTransaction": "d58b16e6ae4d8bf980119a0e96bd5a64a5c77135d40fa60fc800c789172ece01",
+      "depositFinalizedBlock": 210113,
+      "inventoryObservedUnavailableThenAvailable": true,
+      "originalState": "complete"
+    },
+    {
+      "browser": 2,
+      "route": "one Chrome UI funding click and one durable sponsor POST",
+      "accountAddress": "a3a8f20970edd395f37ae631c306b5e1c28bc2a24b56af51a4d88070ac54ba76",
+      "before": "23",
+      "after": "33",
+      "preparationTransaction": "a88cf45b9ebc765331ed380fda65742d53867bae8609ffeaafbb72ee8f995388",
+      "preparationFinalizedBlock": 210142,
+      "depositTransaction": "052c389647da045e7dd616a672b3564d766265c21e171ab7b5f2ab0c127935b0",
+      "depositFinalizedBlock": 210145,
+      "inventoryObservedUnavailableThenAvailable": true,
+      "originalState": "complete"
+    }
+  ],
+  "namedPayment": {
+    "route": "one exact-review Chrome UI click from first ACC to second account name",
+    "name": "e2e381b-6e2814ee0f.night",
+    "asset": "NIGHT",
+    "amount": "1",
+    "unit": "smallest NIGHT unit",
+    "sourceAcc": "2a6100ba6b594c53a36de4c2a6279a271ed3a20d0e7d524eb859e32c35e235b9",
+    "targetAcc": "a3a8f20970edd395f37ae631c306b5e1c28bc2a24b56af51a4d88070ac54ba76",
+    "before": ["27", "33"],
+    "after": ["26", "34"],
+    "withdrawalTransaction": "42a41f59eb2d4dcad4bf26f871d14bf20437267955ddde2ab0badbe1a6cb5da3",
+    "withdrawalFinalizedBlock": 210166,
+    "depositTransaction": "c78fd179988e58b1bd239360e9079b4f664c6eda8bcdb5ed54ce2c5f25d110c1",
+    "depositFinalizedBlock": 210177
+  },
+  "nodeFinalizedAccState": {
+    "block": {
+      "hash": "752624151601d733ed8e0eccf0e208d977cfc5a806b1e426825b9fd8fc7c234d",
+      "height": 210188,
+      "protocolVersion": 2001100
+    },
+    "bindingId": "acc-s3r1.1-zkir036",
+    "indexerStateBytesMatchedNode": true,
+    "balances": ["26", "34"]
+  },
+  "readOnlyBrowserReopen": {
+    "balances": ["26", "34"],
+    "observedDemoMutationPosts": 0
+  },
+  "privateReceiptSha256": {
+    "funding-browser-1-c2ee-ui": "50c723a7a9ea38c8224bc6d8d74dd8196736c8a6f74e10902ea415e933c45ded",
+    "funding-browser-2-c2ee-ui": "3007a391e76ce2906d11845a2b195fd5cb2ca0cdaa39dee3a44efa5fa88904be",
+    "funding-browser-1-c2ee-canonical": "efca2edb45d8b07fe417447708832fdc2e2e62490600206bd1a106028e8a08e4",
+    "funding-browser-2-c2ee-canonical": "4d316d07d8b232ba7013ea03832a3146f5190eecb275ab4f705ee3479707441e",
+    "named-send-after-two-ui-fundings-c2ee": "5c3fcb5dcae0c6598f761bec03cdc524cf803c2b69898ff9b068648817395b32",
+    "two-ui-fundings-payment-c2ee-node": "37095448ffd0f7e8109ae025f85fc6cf5cb517111f8b7cb7e2d0869b234e1f4c",
+    "reopen-two-accounts-c2ee-readonly": "48b53f625cb83a3f7e8a6070cd26e1c5b7e9f45098fb0aee4673958ef82465c6"
+  },
+  "limits": [
+    "The two browser accounts and paid local names were retained from an earlier native registration; this run tested fresh funding and payment actions on them.",
+    "Inventory was sampled as unavailable and later available on one service; this does not prove the provider cause or exact recovery transition time.",
+    "One owner-managed shared local Ledger 9 chain and development mock passkeys; no physical-passkey or online-provider qualification.",
+    "The locally deployed transitional .night registry does not establish public passport.night ownership, a delegated registry, or an online name-to-ACC mapping.",
+    "This is source-head evidence, not an installed package or released SDK qualification."
+  ]
+}

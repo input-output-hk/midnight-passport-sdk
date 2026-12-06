@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "kind": "shared-ledger9-node-pinned-named-night-payment",
+  "observedAt": "2026-12-05",
+  "sourceHead": "0d9f8320dfac116f2abb418a43cefa2b0f24f6b0",
+  "sourceTree": "c0f888616810d05f9ce0b43498adb89af5ffb3d9",
+  "networkId": "undeployed",
+  "indexerApi": "v4",
+  "browserProfile": "two retained independent headless Chromium mock PRF profiles",
+  "payment": {
+    "route": "claimed local .night contract target to an activated ACC",
+    "asset": "NIGHT",
+    "amountSmallestNightUnits": "1",
+    "browserSendClicks": 1,
+    "automatedReviewDialogs": 1,
+    "runnerCheckedReviewFields": [
+      "name",
+      "source ACC",
+      "recipient ACC",
+      "amount and units",
+      "network",
+      "request ID shape"
+    ],
+    "originalJournalHasDistinctWithdrawalAndDepositIds": true,
+    "withdrawal": { "status": "SUCCESS", "height": 214532 },
+    "deposit": { "status": "SUCCESS", "height": 214544 }
+  },
+  "accBalancesBeforeSmallestNightUnits": ["33", "47"],
+  "accBalancesAfterSmallestNightUnits": ["32", "48"],
+  "laterFinalizedRead": {
+    "height": 214550,
+    "hash": "816d7e097694742fd248223eb71a28e9b6e3696c033f2dfaab5c2bbcd4ad3a31",
+    "protocolVersion": 2001100,
+    "registryStateBytesMatchNode": true,
+    "bothAccStateBytesMatchNode": true,
+    "bothAccBindings": "acc-s3r1.1-zkir036",
+    "decodedAccBalancesSmallestNightUnits": ["32", "48"]
+  },
+  "privateReceiptSha256": {
+    "browserPayment": "b8b0832c2ba6d7169cb01cdeef10b06dc3a50d55d7394dd469b4207b98d4466a",
+    "sameBlockNodeIndexerRead": "2f0863ce6cb3669d51b0a03b7c022ea80024d17949ace559f719d834001d75e9"
+  },
+  "reviewGuardFollowup": "https://github.com/input-output-hk/midnight-passport-sdk/issues/397",
+  "limits": [
+    "The browser run used retained synthetic credentials and accounts. Its private runner checked the listed review fields but not the complete displayed message or a second-dialog default-deny gate. The observed run had one confirm; it does not qualify an exact review guard, human consent or physical passkeys.",
+    "The node-finalized read followed browser completion; it does not pin the earlier browser balance display to the same instant.",
+    "This local shared-chain payment does not qualify independent online name authority, public passport.night, an installed SDK release, or all failure and recovery cases."
+  ]
+}

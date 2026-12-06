@@ -10,7 +10,8 @@ import {
 import { exactNightBridgeOutput } from './night-bridge-output.js';
 import { localNightBinding } from './local-binding.js';
 import { validNightCredentialBytes } from './night-send-credential.js';
-import { readFinalizedNightLeg } from './night-finality.js';
+import { readFinalizedNightFailure, readFinalizedNightLeg } from './night-finality.js';
+import { repairFailedNightDeposit } from './night-send-deposit-repair.js';
 import {
   sendNightByName,
   type NightSendIntent,
@@ -45,6 +46,12 @@ interface ConnectedNightSendOptions {
     observation: NightUnresolvedObservation,
     withdrawal: NightSendLeg,
   ) => Promise<boolean>;
+  readonly reviewFailedDeposit?: (
+    original: NightSendIntent,
+    withdrawal: NightSendLeg,
+    failedDeposit: NightSendLeg,
+    current: NightSendIntent | NightUnresolvedObservation,
+  ) => Promise<boolean>;
   /** Check that the selected account, credential and wallet still match this host. */
   readonly checkScope: () => void;
   /** Check the exact named route after the actual owner credential ceremony. */
@@ -67,12 +74,14 @@ interface ConnectedNightSendOptions {
 interface ConnectedNightSendDeps {
   readonly journal: typeof openBrowserNightSendJournal;
   readonly finalized: typeof readFinalizedNightLeg;
+  readonly failed?: typeof readFinalizedNightFailure;
   readonly prove: typeof proveUnboundNightDeposit;
 }
 
 const live: ConnectedNightSendDeps = {
   journal: openBrowserNightSendJournal,
   finalized: readFinalizedNightLeg,
+  failed: readFinalizedNightFailure,
   prove: proveUnboundNightDeposit,
 };
 const ADDRESS = /^[a-f0-9]{64}$/;
@@ -253,6 +262,19 @@ function checkedRecoveryCallbacks(options: ConnectedNightSendOptions, checkSelec
   };
 }
 
+async function supportedRecipient(
+  options: ConnectedNightSendOptions,
+  network: NetworkConfig,
+  address: string,
+  networkId: string,
+) {
+  const observed = await options.isSupportedRecipient(address, networkId);
+  const detected = observed === true ? network.bindingId : observed;
+  return detected === network.bindingId || (detected === 'acc-s3r1.1' && options.oldRecipient)
+    ? detected
+    : false;
+}
+
 function depositPort(
   options: ConnectedNightSendOptions,
   scope: BrowserNightSendScope,
@@ -262,7 +284,7 @@ function depositPort(
   checkSelected: () => void,
   deps: ConnectedNightSendDeps,
 ) {
-  return async (intent: NightSendIntent, withdrawal: NightSendLeg) => {
+  return async (intent: NightSendIntent, withdrawal: NightSendLeg, repairReviewId?: string) => {
     checkSelected();
     const recipient =
       intent.recipientBindingId === 'acc-s3r1.1' && options.oldRecipient
@@ -296,15 +318,91 @@ function depositPort(
         recipient.network.bindingId === network.bindingId && !!options.provisionalLocal,
     });
     checkSelected();
-    const original = await bridge.prepareDeposit({ scope, target: intent.target, output, proven });
+    const original = await bridge.prepareDeposit({
+      scope,
+      target: intent.target,
+      output,
+      proven,
+      ...(repairReviewId && { repairReviewId }),
+    });
     return {
       original,
+      async releaseIfSuperseded() {
+        if (!repairReviewId) return false;
+        checkSelected();
+        return bridge.releaseUnfencedDeposit(original, repairReviewId);
+      },
       async dispatch() {
         checkSelected();
         await bridge.submitDeposit(original);
       },
     };
   };
+}
+
+async function repairConnectedDeposit(input: {
+  options: ConnectedNightSendOptions;
+  deps: ConnectedNightSendDeps;
+  factory: IDBFactory;
+  scope: BrowserNightSendScope;
+  network: NetworkConfig;
+  bridge: NonNullable<DevWallet['nightBridge']>;
+  rawBridge: string;
+  isSupportedRecipient: (address: string, networkId: string) => Promise<boolean | string>;
+  finalized: (leg: NightSendLeg) => ReturnType<typeof readFinalizedNightLeg>;
+  prepareDeposit: (
+    intent: NightSendIntent,
+    withdrawal: NightSendLeg,
+  ) => ReturnType<ReturnType<typeof depositPort>>;
+  checkSelected: () => void;
+}) {
+  const { options, deps, factory, scope, network, bridge, rawBridge } = input;
+  input.checkSelected();
+  if (!options.reviewFailedDeposit)
+    throw new Error('Failed NIGHT deposit repair requires explicit review.');
+  if ((await bridge.getAddress()) !== rawBridge)
+    throw new Error('The saved NIGHT bridge differs from this wallet.');
+  const journal = await deps.journal(factory, scope);
+  try {
+    const saved = await journal.readIntent();
+    if (!saved || saved.bridge !== rawBridge)
+      throw new Error('The saved NIGHT bridge differs from this wallet.');
+    const result = await repairFailedNightDeposit({
+      names: options.names,
+      journal,
+      isSupportedRecipient: input.isSupportedRecipient,
+      finalized: async (leg) => !!(await input.finalized(leg)),
+      failed: async (leg) => !!(await deps.failed?.(network.indexerUrl, network.nodeUrl, leg)),
+      review: options.reviewFailedDeposit,
+      prepareDeposit: input.prepareDeposit,
+      checkScope: input.checkSelected,
+    });
+    if (result.phase === 'completed') {
+      const retained = await journal.readIntent();
+      if (!retained) throw new Error('The original NIGHT payment intent is missing.');
+      await journal.archiveCompleted(
+        retained,
+        result.withdrawal,
+        result.deposit,
+        async (leg) => !!(await input.finalized(leg)),
+      );
+    }
+    return result;
+  } finally {
+    journal.close();
+  }
+}
+
+async function checkDeviceWalletNetwork(wallet: DevWallet, network: NetworkConfig) {
+  const connected = await wallet.descriptor.connect(network.networkId);
+  const configuration = await connected.getConfiguration();
+  if (
+    configuration.networkId !== network.networkId ||
+    configuration.indexerUri !== network.indexerUrl ||
+    configuration.indexerWsUri !== network.indexerWsUrl ||
+    configuration.substrateNodeUri !== network.nodeUrl
+  )
+    throw new Error('The device wallet and named-send chain configuration differ.');
 }
 
 /** Compose the owner and device-held wallet without giving the resolver signing authority. */
@@ -328,15 +426,7 @@ export async function createConnectedNightSend(
       throw new Error('The selected NIGHT owner changed. Reopen the original payment.');
   };
   checkSelected();
-  const connected = await wallet.descriptor.connect(network.networkId);
-  const configuration = await connected.getConfiguration();
-  if (
-    configuration.networkId !== network.networkId ||
-    configuration.indexerUri !== network.indexerUrl ||
-    configuration.indexerWsUri !== network.indexerWsUrl ||
-    configuration.substrateNodeUri !== network.nodeUrl
-  )
-    throw new Error('The device wallet and named-send chain configuration differ.');
+  await checkDeviceWalletNetwork(wallet, network);
   const rawBridge = await bridge.getAddress();
   if (!ADDRESS.test(rawBridge)) throw new Error('The device-held NIGHT bridge is invalid.');
   const finalized = async (original: NightSendLeg) =>
@@ -359,6 +449,8 @@ export async function createConnectedNightSend(
     checkSelected,
     deps,
   );
+  const isSupportedRecipient = (address: string, networkId: string) =>
+    supportedRecipient(options, network, address, networkId);
   return {
     async send(request: NightSendRequest) {
       checkSelected();
@@ -370,16 +462,7 @@ export async function createConnectedNightSend(
         const result = await sendNightByName(request, {
           names: options.names,
           journal,
-          isSupportedRecipient: async (address, networkId) => {
-            const observed = await options.isSupportedRecipient(address, networkId);
-            // Existing single-binding hosts can still return true. New mixed
-            // hosts must return the independently observed recipient binding.
-            const detected = observed === true ? network.bindingId : observed;
-            return detected === network.bindingId ||
-              (detected === 'acc-s3r1.1' && options.oldRecipient)
-              ? detected
-              : false;
-          },
+          isSupportedRecipient,
           readSourceBalance: options.readSourceBalance,
           async review(intent, balance) {
             checkSelected();
@@ -407,6 +490,8 @@ export async function createConnectedNightSend(
             }
           },
           finalized: async (original) => !!(await finalized(original)),
+          failed: async (original) =>
+            !!(await deps.failed?.(network.indexerUrl, network.nodeUrl, original)),
           prepareDeposit,
         });
         if (result.phase === 'completed' && result.deposit) {
@@ -442,6 +527,21 @@ export async function createConnectedNightSend(
       } finally {
         journal.close();
       }
+    },
+    async repairFailedDeposit() {
+      return repairConnectedDeposit({
+        options,
+        deps,
+        factory,
+        scope,
+        network,
+        bridge,
+        rawBridge,
+        isSupportedRecipient,
+        finalized,
+        prepareDeposit,
+        checkSelected,
+      });
     },
     async readActive(): Promise<BrowserNightSendRecord | undefined> {
       checkSelected();

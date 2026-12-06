@@ -165,9 +165,11 @@ async function connectedJourney(
   recoverUnavailable = false,
   mixedRecipient = false,
   preSubmitFailure = false,
+  terminal?: 'withdrawal' | 'deposit',
 ) {
   const factory = new IDBFactory();
   const finalized = new Set<string>();
+  const failed = new Set<string>();
   const calls: string[] = [];
   let address = bridgeAddress;
   let indexerUri = network.indexerUrl;
@@ -177,6 +179,8 @@ async function connectedJourney(
   let namedTarget = target;
   let nameUnavailable = false;
   let switchAt: 'review' | 'withdrawal' | undefined;
+  const replacement = { hash: '8'.repeat(64), identifiers: ['02' + '9'.repeat(64)] };
+  let nextDeposit = deposit;
   const originalTransaction: NightBridgeTransaction = {
     transactionHash: () => withdrawal.hash,
     identifiers: () => [...withdrawal.identifiers],
@@ -262,16 +266,22 @@ async function connectedJourney(
       prepareDeposit: async (value) => {
         assert.deepEqual(value.output, output);
         assert.deepEqual(value.proven, Uint8Array.of(7));
+        if (nextDeposit.hash !== deposit.hash)
+          assert.match(value.repairReviewId ?? '', /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
         assert.deepEqual((await host.readActive())?.withdrawal, withdrawal);
         calls.push('prepare-deposit');
-        return deposit;
+        return nextDeposit;
       },
       submitDeposit: async (original) => {
-        assert.deepEqual(original, deposit);
-        assert.deepEqual((await host.readActive())?.deposit, deposit);
+        assert.deepEqual(original, nextDeposit);
+        assert.deepEqual((await host.readActive())?.deposit, nextDeposit);
         calls.push('submit-deposit');
         if (loseDepositReply) throw new Error('deposit response lost after dispatch');
         return '00' + 'f'.repeat(64);
+      },
+      releaseUnfencedDeposit: async () => {
+        calls.push('release-unfenced-deposit');
+        return true;
       },
       balanceWithdrawalFee: async () => {
         throw new Error('The receive fixture must not balance a withdrawal.');
@@ -314,6 +324,10 @@ async function connectedJourney(
         review: async () => {
           calls.push('review');
           if (refusal === 'repoint-after-review') namedTarget = '6'.repeat(64);
+          return true;
+        },
+        reviewFailedDeposit: async () => {
+          calls.push('failed-repair-review');
           return true;
         },
         ...(recoverRepoint && {
@@ -376,6 +390,18 @@ async function connectedJourney(
           finalized.has(original.hash)
             ? { transaction: originalTransaction, blockHash: '4'.repeat(64), blockHeight: 7 }
             : undefined,
+        failed: async (_indexer, _node, original) =>
+          failed.has(original.hash)
+            ? {
+                transaction: {
+                  transactionHash: () => original.hash,
+                  identifiers: () => [...original.identifiers],
+                  intents: new Map(),
+                },
+                blockHash: '4'.repeat(64),
+                blockHeight: 7,
+              }
+            : undefined,
         prove: async (value) => {
           assert.equal(value.target, target);
           assert.equal(value.amount, 4n);
@@ -436,6 +462,14 @@ async function connectedJourney(
   assert.deepEqual((await host.readActive())?.withdrawal, withdrawal);
   host = await openHost();
   assert.deepEqual((await host.readActive())?.withdrawal, withdrawal);
+  if (terminal === 'withdrawal') {
+    failed.add(withdrawal.hash);
+    assert.equal((await host.send(request)).phase, 'withdrawal-failed');
+    assert.deepEqual((await host.readActive())?.withdrawal, withdrawal);
+    assert.equal((await host.readActive())?.deposit, undefined);
+    assert.deepEqual(calls, ['review', 'owner', 'approved']);
+    return;
+  }
   finalized.add(withdrawal.hash);
   await assert.rejects(
     () => host.send(request),
@@ -471,6 +505,37 @@ async function connectedJourney(
   assert.deepEqual((await host.readActive())?.deposit, deposit);
   host = await openHost();
   assert.deepEqual((await host.readActive())?.deposit, deposit);
+  if (terminal === 'deposit') {
+    failed.add(deposit.hash);
+    assert.equal((await host.send(request)).phase, 'deposit-failed');
+    assert.deepEqual((await host.readActive())?.deposit, deposit);
+    assert.equal(calls.filter((call) => call === 'submit-deposit').length, 1);
+    address = '5'.repeat(64);
+    const wrongWallet = await openHost();
+    await assert.rejects(() => wrongWallet.repairFailedDeposit(), /saved NIGHT bridge differs/);
+    assert.equal(calls.includes('failed-repair-review'), false);
+    address = bridgeAddress;
+    nextDeposit = replacement;
+    host = await openHost();
+    const repaired = await host.repairFailedDeposit();
+    assert.equal(repaired.phase, 'deposit-pending');
+    assert.deepEqual((await host.readActive())?.deposit, replacement);
+    assert.deepEqual((await host.readActive())?.failedDepositRepairs?.[0]?.failedDeposit, deposit);
+    assert.equal(calls.filter((call) => call === 'owner').length, 1);
+    assert.equal(calls.filter((call) => call === 'failed-repair-review').length, 1);
+    loseDepositReply = false;
+    finalized.add(replacement.hash);
+    host = await openHost();
+    assert.equal((await host.send(request)).phase, 'completed');
+    const archived = await openBrowserNightSendJournal(factory, selectedScope);
+    assert.deepEqual(
+      (await archived.readArchived(request.requestId))?.failedDepositRepairs?.[0]
+        ?.replacementDeposit,
+      replacement,
+    );
+    archived.close();
+    return;
+  }
   loseDepositReply = false;
   finalized.add(deposit.hash);
   assert.equal((await host.send(request)).phase, 'completed');
@@ -588,6 +653,11 @@ async function connectedJourney(
 
 test('connected NIGHT host reopens the original journal through withdrawal, deposit and archive', async () => {
   await connectedJourney(network);
+});
+
+test('connected NIGHT host retains either indexed failed original without resubmission', async () => {
+  for (const leg of ['withdrawal', 'deposit'] as const)
+    await connectedJourney(network, false, undefined, false, false, false, false, leg);
 });
 
 test('pre-submit refusal shows only the fixed fee stage and cleanup through nested causes', () => {

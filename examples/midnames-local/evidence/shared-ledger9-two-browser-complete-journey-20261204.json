@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "scope": "shared-ledger9-two-browser-account-name-fund-and-named-night-payment",
+  "testedSource": "6996f641be045aaab4bafd469a2da26de9725bd0",
+  "networkId": "undeployed",
+  "indexerApi": "v4",
+  "browserProfile": "two fresh isolated headless Chrome profiles with mock PRF passkeys",
+  "registryAddress": "90e8734cc3ddc8aaf649b969ecfb61828f75d580725670a0718ed19a8f4a8fe0",
+  "selectedFinalizedBlock": {
+    "height": 208913,
+    "hash": "56200e4747548cf86e44ed884b6eac9eca36a54d510ed25229608be74720128f"
+  },
+  "privateReceiptSha256": {
+    "registration": "9c0c9b2d4f95f2becc7c9a5053c9d5e8a023c3437059dad59c5c7ccac105e070",
+    "fundingBrowser1": "d0543900ded0024bb04df427ca639900f5fdf354435c76682d8c050e16038dcf",
+    "fundingBrowser2": "9b22274634cb5151e432917ea96281f89b6adcf76a788a8091111fca820c68cf",
+    "walletFunding": "5c2fb045f95af51a84a98c21c856738fc4104d670df120d7010781971d6457b0",
+    "dustRegistration": "13b9d7bc2d4ebf65a9286aa7eb5d94d0a4286fa8ac7354b01784d14c9bec5cef",
+    "namedPayment": "c67e72107edbc88955e01cce71113850d1e829217bb9d8466758ebcbdf7c69ea",
+    "sixTransactionsFinality": "d5ab11e94fbbb27199abf373236d6dc2d16418de928afdc144ba1c4ee6476377",
+    "nameBindingsAfterPayment": "128bdfe3784fee03aebc027196b2547972f0f7cc902bdde62421a9b86ddc7d46"
+  },
+  "registration": {
+    "names": ["e2e381a-cedeb27b1d.night", "e2e381b-6e2814ee0f.night"],
+    "accounts": [
+      "2a6100ba6b594c53a36de4c2a6279a271ed3a20d0e7d524eb859e32c35e235b9",
+      "a3a8f20970edd395f37ae631c306b5e1c28bc2a24b56af51a4d88070ac54ba76"
+    ],
+    "claimTransactionSha256": [
+      "825c61b73f3c9b45063fe3a5f0d0117a0fcae59e707e552bae8a77e29b5f8705",
+      "52e25fac21bfd3ce00c9b6cf894510815e1144e38c6f32ccacddc19540d6741e"
+    ],
+    "dispatchCounts": [1, 1],
+    "lostFirstBrowserResponse": true,
+    "publicParameterGets": [1, 1],
+    "privateProofRequests": [0, 0],
+    "bindingsVerifiedAfterPayment": true
+  },
+  "funding": {
+    "accDepositTransactions": [
+      "f85835bd5b4b69bd648f561286046be02c563bd5959e93d1eb9f86438a62c318",
+      "294aca75a2bf409c2fcd2d3f0466a84dbf940f839c61cec762f46d4b787ea6d9"
+    ],
+    "creditedAccBalances": ["10", "10"],
+    "inventoryRecoveredWithoutManualRefresh": [true, true],
+    "senderWalletFundingTransaction": "3a643e1fdfb0c2822f407c1510f354e798a53f920d55fb86032f4da881bf0e02",
+    "senderDustRegistrationTransaction": "acb30f754f6025fef6d5503eb11dbab4b6d326a92840183b1f4c2fc18624ec25",
+    "senderPositiveDustObserved": true,
+    "creditedAccBalanceUnit": "smallest unit of NIGHT"
+  },
+  "namedPayment": {
+    "recipientName": "e2e381b-6e2814ee0f.night",
+    "senderAccount": "2a6100ba6b594c53a36de4c2a6279a271ed3a20d0e7d524eb859e32c35e235b9",
+    "recipientAccount": "a3a8f20970edd395f37ae631c306b5e1c28bc2a24b56af51a4d88070ac54ba76",
+    "amount": "1",
+    "browserClicks": 1,
+    "before": ["10", "10"],
+    "after": ["9", "11"],
+    "withdrawalTransaction": "bffee975068d51c658cf391698336ee9e4a7f65905721414be61b1233e7e13f7",
+    "depositTransaction": "5d8fa87919bd3152b6a9eb5df73074efc00bd7fb3d19650618567be470fc8b98",
+    "readOnlyReopen": "PASS; no replay and same saved original",
+    "amountUnit": "smallest unit of NIGHT",
+    "accBalanceUnit": "smallest unit of NIGHT"
+  },
+  "nodeFinalizedTransactions": [
+    {
+      "kind": "acc-funding-1",
+      "hash": "f85835bd5b4b69bd648f561286046be02c563bd5959e93d1eb9f86438a62c318",
+      "blockHeight": 208714
+    },
+    {
+      "kind": "acc-funding-2",
+      "hash": "294aca75a2bf409c2fcd2d3f0466a84dbf940f839c61cec762f46d4b787ea6d9",
+      "blockHeight": 208753
+    },
+    {
+      "kind": "browser-wallet-funding",
+      "hash": "3a643e1fdfb0c2822f407c1510f354e798a53f920d55fb86032f4da881bf0e02",
+      "blockHeight": 208829
+    },
+    {
+      "kind": "dust-registration",
+      "hash": "acb30f754f6025fef6d5503eb11dbab4b6d326a92840183b1f4c2fc18624ec25",
+      "blockHeight": 208878
+    },
+    {
+      "kind": "named-withdrawal",
+      "hash": "bffee975068d51c658cf391698336ee9e4a7f65905721414be61b1233e7e13f7",
+      "blockHeight": 208889
+    },
+    {
+      "kind": "named-deposit",
+      "hash": "5d8fa87919bd3152b6a9eb5df73074efc00bd7fb3d19650618567be470fc8b98",
+      "blockHeight": 208899
+    }
+  ],
+  "limits": [
+    "This is one attached shared Ledger 9 local chain with two separately funded demo sponsor lanes and development mock passkeys. The automated browser clicks do not qualify human or physical-passkey consent.",
+    "The first registration lost the browser-facing response after sponsor acceptance; pre-acceptance transport loss is not covered.",
+    "The names are in a locally deployed transitional registry. Public passport.night ownership, a positive online name-to-ACC mapping, independent online writers, and a published release remain unqualified.",
+    "The sender wallet was funded by an explicit guarded local genesis-wallet helper; online funding and named-payment provider portability remain open."
+  ],
+  "registrationSource": "220b62909eac23df0b95c1d1585b3fb1a7b0b3a8",
+  "fundingAndPaymentSource": "6996f641be045aaab4bafd469a2da26de9725bd0",
+  "sourceTransition": "Only documentation and public evidence changed between registration and funding/payment; application, service, and test runtime source was unchanged."
+}

@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "scope": "guarded two-browser named NIGHT payment and interrupted-deposit recovery on shared Ledger 9",
+  "sourceHead": "2509226a8b23fb9011e3f4658b2685e625c5f3db",
+  "networkId": "undeployed",
+  "indexerApi": "v4",
+  "credentialProfile": "two retained independent mock-passkey Chrome profiles",
+  "registryAddress": "90e8734cc3ddc8aaf649b969ecfb61828f75d580725670a0718ed19a8f4a8fe0",
+  "reviewGuard": "Only the exact name, registry, source and recipient ACCs, binding, amount, balance and withdrawal-to-deposit operation sequence were automatically approved. Other browser dialogs were dismissed.",
+  "cases": [
+    {
+      "kind": "ordinary",
+      "browserBalancesBefore": ["35", "45"],
+      "browserBalancesAfter": ["34", "46"],
+      "withdrawal": {
+        "transaction": "a71cc07ca4f4b54fa77d5d73bbe169ba8019b6b8d068ff875e22bed299a89464",
+        "finalizedBlock": 212245
+      },
+      "deposit": {
+        "transaction": "0b1834ddcc071130f90a4373f88d42c67c9274931f0ea04ad487b27cc1c82093",
+        "finalizedBlock": 212258
+      },
+      "reviewMatchedCompletedRequest": true,
+      "nodeCheckedBalancesAfter": ["34", "46"],
+      "nodeFinalizedBlockAfter": 212274,
+      "privateBrowserReceiptSha256": "7b860d723f064c5205a825ebe30bf2dc53c22898ddfb7346f9e16bd89eb20ead",
+      "privateNodeReceiptSha256": "e55712572a4e1b0d689eb434946c0b5d8589426ad0d3175857d7a39460447bf7"
+    },
+    {
+      "kind": "withdrawal-finalized-deposit-proof-interrupted-and-resumed",
+      "browserBalancesBefore": ["34", "46"],
+      "browserBalancesAfter": ["33", "47"],
+      "withdrawal": {
+        "transaction": "da841d787fb01203f2430c9d0de85068eb57caec0c38e21363b5838d7b679031",
+        "finalizedBlock": 212286
+      },
+      "deposit": {
+        "transaction": "69a56296806663d89bf58cb47a89d8bac3c9d50d61459345c03d1d5216d5d2ad",
+        "finalizedBlock": 212302
+      },
+      "blockedDepositProofPosts": 3,
+      "reviewMatchedSavedAndCompletedRequest": true,
+      "sameWithdrawalAfterResume": true,
+      "nodeCheckedBalancesAfter": ["33", "47"],
+      "nodeFinalizedBlockAfter": 212310,
+      "privateBrowserReceiptSha256": "421a1c2a5eba6e1c3b3cb9517f62de87353dd179084020c74ad27fcd82d9ec28",
+      "privateNodeReceiptSha256": "7e677b769324ad6a73b275363afc94dbc72982b04efd4064d367e221ddbd418c"
+    }
+  ],
+  "registryAndAccStateBytesComparedToNode": true,
+  "paymentRunLockReleased": true,
+  "fullLocalGateSha256": "c26a5151872db271db6b5c0aeaa07512360542b88d6cc2f0f4990ad5aaf3d76b",
+  "limits": [
+    "Automated exact-content confirmation is not human approval or a physical passkey-provider test.",
+    "The two node reads followed their respective browser completions; browser displays were not pinned to the same instant.",
+    "These local candidate-binding payments do not qualify online names, public passport.night, independently operated online providers, or a released package."
+  ]
+}

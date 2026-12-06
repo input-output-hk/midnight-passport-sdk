@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   createMidnamesIndexer,
@@ -248,6 +248,7 @@ try {
       ref: isolated0361
         ? fileURLToPath(new URL('./registry-0361-client/', import.meta.url))
         : reference,
+      paramsPath: join(dirname(dirname(journalDir)), 'public-params', 'bls_midnight_2p15'),
       registryProfile,
       ...(candidateBinding && { proverUrl, candidateBinding: true }),
     },

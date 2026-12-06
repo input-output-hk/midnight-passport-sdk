@@ -334,13 +334,27 @@ exception, missing transaction ID, unchanged balance or a current inventory snap
 
 Safe diagnostic logs record the request ID, last durable stage and fixed failure code.
 They intentionally exclude the raw wallet exception, proof data, token and seed.
+In the later source preview, `funding-inventory-observation` host logs distinguish
+`sync-timeout` (an unsynchronized wallet state was seen), `silent-timeout`,
+`stream-error`, `subscribe-error`, `progress-error`, `snapshot-regressed` and
+`teardown-error`. These fixed values contain no wallet balances or addresses; the
+client still receives the same generic unavailable response. A timeout category
+does not identify the upstream wallet cause by itself.
+The next source preview adds a host-only `progress` category to `sync-timeout`:
+`disconnected`, `behind`, `ahead`, `not-complete`, or `unknown`. A `behind`
+observation includes only a bounded lag bucket (`one`, `two-to-ten`, or
+`more-than-ten`) and whether the applied index advanced during that read.
+Raw wallet indices and balances remain absent. These categories distinguish a
+provider-reported disconnection from wallet catch-up without changing deposit admission
+or proving the provider's internal cause. They are not returned to the browser.
 The demo disables unavailable deposits while keeping configured assets visible for ACC balance
 reads and withdrawals. Allowlisting a custom color does not mint it: provision that exact asset
 in this funding wallet on this chain before offering it. Changing chains does not carry inventory
 from an older demo. No automatic faucet mint or old-reservation reset is performed.
 
-These changes are included in RC9 and require matching reference service/funding versions.
-They are absent from RC8 packages/images. Preserve all wallet/journal/chain state and use
+Inventory admission is included in RC9 and requires matching reference service/funding versions.
+It is absent from RC8 packages/images. The host-only progress categories are an unreleased
+source preview. Preserve all wallet/journal/chain state and use
 only the recorded resources belonging to the demo being restarted.
 
 ## Wallet and state ownership

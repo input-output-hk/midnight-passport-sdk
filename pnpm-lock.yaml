@@ -92,6 +92,9 @@ importers:
       '@midnightntwrk/wallet-sdk-unshielded-wallet':
         specifier: 4.0.0-rc.0
         version: 4.0.0-rc.0(ws@8.22.0)
+      '@midnightntwrk/zkir-v3':
+        specifier: 3.2.1
+        version: 3.2.1
       buffer:
         specifier: 6.0.3
         version: 6.0.3
@@ -742,6 +745,9 @@ packages:
 
   '@midnightntwrk/wallet-sdk-utilities@1.2.2-rc.0':
     resolution: {integrity: sha512-X9KlTDg44CleE+hB3N+bOm1V9whw7RmzURIwjd5IY0qNU0eb5nvHixJaMombLGRk0HRlLVsviLIDz3NN6U03mQ==}
+
+  '@midnightntwrk/zkir-v3@3.2.1':
+    resolution: {integrity: sha512-/u2xxjMG2Fs/j9E8lAPS2YLpDEguQuCmAdB5G/luX6oa9fHeIJjcOUteVRZ8s5sxY3TOHQUTxnVHv54NyiAwWg==}
 
   '@msgpackr-extract/msgpackr-extract-darwin-arm64@3.0.4':
     resolution: {integrity: sha512-LCkGo6JDfaBhgST7UpPWgNgLINpcpabaHfyz5OBx75nUYxBsaEPxjnyNjWpeb/xBup/682QnBfRBy2/LvPutZQ==}
@@ -2399,6 +2405,8 @@ snapshots:
     dependencies:
       effect: 3.22.2
       rxjs: 7.8.2
+
+  '@midnightntwrk/zkir-v3@3.2.1': {}
 
   '@msgpackr-extract/msgpackr-extract-darwin-arm64@3.0.4':
     optional: true

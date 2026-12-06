@@ -186,6 +186,15 @@ the supervisor Node wrapper needed termination after it had written its PASS
 receipt and completed cleanup. Physical passkeys and online provider acceptance
 remain unqualified.
 
+A later [shared Ledger 9 two-browser check](../../examples/midnames-local/evidence/shared-ledger9-two-browser-name-open-20261205.json)
+at signed source `dfaf2e43` reopened two previously activated ACCs from their
+separately registered `.night` names. Each isolated headless Chrome profile
+used its own saved mock PRF passkey; both lookups, fresh contract-target
+rechecks, and credentialed opens returned the matching ACC. The read-only
+journey's complete non-GET trace contained only read-only node and indexer
+requests, with no write or proof POST. It reuses earlier
+registrations and does not qualify physical passkeys or online name authority.
+
 For any non-`undeployed` network or non-loopback indexer, the two known-mapping
 inputs and a complete second indexer path are fail-closed readiness gates.
 Before **every** lookup, the adapter reads the known name through both
@@ -332,6 +341,13 @@ separate backends, so it does not enable the online demo profile.
 | [MIP-0007](https://github.com/midnightntwrk/midnight-improvement-proposals/blob/main/mips/mip-0007-name-service-registry-and-resolver.md) contract-call routing | Resolve a canonical path from the configured registry root and accept only its contract target, never its default field or a wallet target. Check the target's deployed ACC verifier roster. | The live Midnames 2.1.0 single-contract registry has a transitional target field, not the proposed delegated operation-context resolver or contract-owned-name arm. |
 | [P2](https://github.com/midnightntwrk/passport/blob/main/docs/plans/PROMISES.md) on-chain name binding | Check the registry's pinned verifier roster and require two configured readers to agree on a contract target for online profiles; require a matching owner commitment and ACC target for claim confirmation. | Each indexer remains a trusted read input. Independent backend/chain-state agreement, public `passport.night` ownership, complete named onboarding, and total-loss continuity remain open. |
 | [P8](https://github.com/midnightntwrk/passport/blob/main/docs/plans/PROMISES.md) substitutable infrastructure | The reader accepts injected providers; local qualification uses an owned indexer and prover rather than a Midnames-hosted lookup service. Online source configuration requires distinct indexer origins and fails closed on disagreement. | Distinct origins alone do not establish independent providers. The online authenticated provider and independently known name-to-contract smoke are unqualified. The optional claim sponsor is a host policy and has no demonstrated online replacement. |
+
+The [local node/indexer comparison](../../examples/midnames-local/evidence/shared-ledger9-independent-node-mapping-20261205.json)
+decodes the same two activated name-to-ACC contract-call mappings from the
+canonical node and the self-hosted Indexer API v4 state at one finalized block.
+It checks each registry and ACC byte string before using either read path.
+This establishes local reader substitution for that block, while online
+operator independence and public `passport.night` remain unqualified.
 
 A [native contract-target routing check](../../examples/midnames-local/evidence/compact0361-native-default-field-contract-target-20261123.json)
 set the same local name's default `profile` field to a different ACC and kept
@@ -486,6 +502,22 @@ pinned registry, account, network and prover gates. Named NIGHT sending remains
 available only with the explicitly isolated `acc-s3r1.1-zkir036` candidate
 binding and the opt-in local send gate described below. The ordinary shared
 demo remains on `standalone-0.35`.
+
+**Current-source proof boundary:** The local claim host builds a browser
+worker for `create_domain`. It serves only hash-pinned public circuit artifacts
+and a verified, cached public parameter file; the worker receives the private
+proof preimage from the page without posting it to the loopback prover. This
+source change has a [two-browser paid claim and node-finalized binding receipt](../../examples/midnames-local/evidence/shared-ledger9-browser-local-owner-proof-20261204.json)
+at signed `63c2615e`. A separate unsent browser proof probe at signed `40cdd9fd`
+observed only public artifact GETs and no private proof POST; the paid run did
+not retain an HTTP trace. Earlier browser and chain receipts below used the
+loopback proof relay and cannot establish this newer on-device boundary.
+A [later paid lost-response run](../../examples/midnames-local/evidence/shared-ledger9-browser-local-owner-proof-lostack-20261204.json)
+on signed `220b6290` retained both browsers' request traces. Each fetched
+public proof parameters by GET, neither called the retired private proof route,
+and both names finalized with one dispatch per browser. The first browser
+reconciled its original after its dispatch response was deliberately lost.
+Physical passkeys and online owner proving remain unqualified.
 
 A subsequent [isolated headless Chromium check](../../examples/midnames-local/evidence/compact0361-browser-owner-proof-20261123.json) used the pinned 0.36.1 browser
 client and a virtual PRF credential to prove a reviewed, **unsent** claim from
@@ -1069,8 +1101,10 @@ reader, pinned `standalone-0.35` registry profile (or explicitly isolated
 `standalone-0.36.1` with the `acc-s3r1.1-zkir036` candidate binding), loopback
 service/indexer/chain endpoints, and `VITE_MIDNAMES_NIGHT_SEND=1`. The Midnames primary HTTP/WS
 indexer pair must match the service-discovered ACC/finality indexer pair;
-a separate verification reader may remain distinct. It checks the recipient ACC
-and source balance, shows the full named route and both ACC operations, then
+a separate verification reader may remain distinct. The page also requires a
+complete local node URL and finalized chain anchor matching the service node.
+It checks the recipient ACC and source balance against node-matched finalized
+indexer state, shows the full named route and both ACC operations, then
 stages that exact route for the actual owner credential review. It retains
 original transaction IDs across reloads and refuses an automatic second owner
 attempt when an existing journal has no withdrawal ID. A
@@ -1078,6 +1112,29 @@ attempt when an existing journal has no withdrawal ID. A
 finalized both original legs of one named payment and recovered those exact IDs
 after reload. It used a synthetic passkey and spans signed heads. Real-provider
 acceptance and online deployment remain open.
+After a finalized withdrawal, a failed deposit preparation with no deposit
+transaction ID is shown as a saved partial payment. The page checks the
+original request and withdrawal before saying that this app did not submit a
+deposit, then offers **Resume original NIGHT payment**. A deposit with a saved
+ID stays in original-only finality reconciliation; an absent withdrawal ID
+still blocks automatic retry.
+The source reader also distinguishes an exact indexer-reported `FAILURE` only after
+checking its ordered identifiers, decoded transaction and node-canonical
+finalized block. A failed withdrawal or deposit remains fenced under the
+original request and is displayed as failed instead of pending. The node checks
+the block's canonical finality, while the result status still comes from the
+configured indexer. On account reopen, a separate read-only check restores the
+failed-leg label when those configured local readers are available; otherwise
+the retained IDs remain visible with a prompt to check finality first. The app does
+not create a replacement transaction from that observation; a reviewed repair
+of a failed deposit and its bridge output still needs qualification.
+The [shared Ledger 9 recovery receipt](../../examples/midnames-local/evidence/shared-ledger9-exact-review-partial-recovery-20261205.json)
+qualifies that message and deposit-only resume with a mock PRF passkey, an
+intercepted pre-service proof request and two fresh Chrome processes. It
+checks canonical withdrawal/deposit finality and both ACC balances at one
+node-pinned finalized block. It does not qualify a physical passkey or an
+online Midnames provider.
+
 A later [one-head local run](../../examples/midnames-local/evidence/candidate-onehead-create-claim-pay-20261122.json)
 created and activated a fresh ACC, registered its own `.night` name, and paid a
 different named ACC in the same persistent browser profile. The first payment
@@ -1196,6 +1253,44 @@ same old-binding named recipient. Both legs finalized on the shared Ledger 9
 chain; source/recipient balances moved 10/6 → 9/7. The earlier ambiguous
 funding original belongs to a different ACC and remains pending. This is
 local mock-passkey evidence, not physical-passkey or online acceptance.
+
+The [later shared-chain two-account receipt](../../examples/midnames-local/evidence/shared-ledger9-sequential-funding-named-night-20261204.json)
+adds sequential funding and a named payment at signed source `c0cd6f4f`.
+One fenced service request credited the first Chrome account; one funding UI
+request credited the second. Inventory temporarily refused new funding after
+each credit, then recovered on the same funding process without a restart.
+One reviewed Chrome payment withdrew 1 smallest NIGHT unit from the first
+ACC and deposited the exact output into the second account's named ACC. Both
+transaction legs finalized; node-checked ACC states and read-only reopening of
+both browsers agreed on 17/23 units. The first funding action did not run
+through the browser UI, and sampled recovery does not prove the provider cause.
+This remains a local mock-passkey result, not an online or physical-provider
+qualification.
+
+The [next exact-head local receipt](../../examples/midnames-local/evidence/shared-ledger9-two-browser-ui-funding-named-night-20261204.json)
+shows one funding UI click in **each** retained mock-passkey Chrome profile,
+using the same running sponsor. Both original credits and all four funding
+transactions finalized; the ACC balances moved 17/23 → 27/33 smallest NIGHT
+units. After strict inventory recovered, one reviewed named NIGHT payment
+finalized both legs.
+Node-checked same-block states and read-only browser reopening agreed on 26/34
+smallest NIGHT units with no observed mutation request. This closes the
+two-browser UI coverage gap for the local synthetic profile, while the provider cause and online and
+physical-provider policies remain open.
+
+A later [guarded two-browser payment run](../../examples/midnames-local/evidence/shared-ledger9-guarded-two-browser-payment-20261204.json)
+at signed source `2509226a` approved only an exact automated name, registry,
+ACC, amount, balance and two-operation review. One ordinary payment finalized
+both legs, moving the saved local ACC balances 35/45 → 34/46 smallest NIGHT
+units. A separate payment blocked deposit proving after its withdrawal
+finalized, then reopened the sender profile and resumed the same original
+withdrawal's deposit; balances moved 34/46 → 33/47. Node-finalized reads
+compared the registry and both ACC states to the canonical node after each
+browser completion. The initial reviewer found that the interrupted runner
+needed to match its active request to the original review before recovery;
+signed source `2509226a` includes that check. These automated mock-passkey
+flows do not establish human approval, physical-provider behavior, online
+resolution, or a released binding.
 
 An [isolated virtual-PRF browser receipt](../../examples/midnames-local/evidence/candidate-virtual-prf-funded-named-night-20261124.json)
 at signed `1a54b95a` adds one continuous fresh-account-to-payment run on the

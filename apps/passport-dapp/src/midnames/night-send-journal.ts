@@ -8,6 +8,13 @@ import {
 import { validNightCredentialHex } from './night-send-credential.js';
 import { localNightBinding } from './local-binding.js';
 import { checkedRecoveryReviews, unresolvedReason } from './night-send-review-record.js';
+import { archiveCompletedNightSend } from './night-send-archive.js';
+import {
+  checkedFailedDepositRecords,
+  failedDepositRepairMethods,
+  type FailedDepositRepair,
+  type FailedDepositReview,
+} from './night-send-failed-deposit-record.js';
 
 const databaseName = 'mn-passport:night-send';
 const activeStore = 'active';
@@ -38,6 +45,10 @@ export interface BrowserNightSendRecord {
   readonly deposit?: NightSendLeg;
   /** Approved observations are retained even when a later proof or fence refuses. */
   readonly recoveryReviews?: readonly NightRecoveryReview[];
+  /** Approved retry of an exact finalized failed deposit; no new leg is fenced yet. */
+  readonly pendingFailedDepositRepair?: FailedDepositReview;
+  /** All failed deposit IDs stay chained to their replacements and review. */
+  readonly failedDepositRepairs?: readonly FailedDepositRepair[];
 }
 type StoredNightSend = BrowserNightSendRecord;
 
@@ -165,6 +176,13 @@ function checkedRow(value: unknown, scope: BrowserNightSendScope): StoredNightSe
   const withdrawal = row.withdrawal === undefined ? undefined : checkedLeg(row.withdrawal);
   const deposit = row.deposit === undefined ? undefined : checkedLeg(row.deposit);
   const recoveryReviews = checkedRecoveryReviews(row.recoveryReviews, intent, withdrawal);
+  const failedRepairs = checkedFailedDepositRecords(
+    row.pendingFailedDepositRepair,
+    row.failedDepositRepairs,
+    intent,
+    withdrawal,
+    deposit,
+  );
   if ((deposit && !withdrawal) || (deposit && deposit.hash === withdrawal?.hash))
     throw new Error('Stored NIGHT payment legs are inconsistent.');
   return {
@@ -179,6 +197,8 @@ function checkedRow(value: unknown, scope: BrowserNightSendScope): StoredNightSe
     ...(withdrawal && { withdrawal }),
     ...(deposit && { deposit }),
     ...(recoveryReviews && { recoveryReviews }),
+    ...(failedRepairs.pending && { pendingFailedDepositRepair: failedRepairs.pending }),
+    ...(failedRepairs.history && { failedDepositRepairs: failedRepairs.history }),
   };
 }
 
@@ -543,43 +563,27 @@ export async function openBrowserNightSendJournal(
       }, true);
     },
     recordRecoveryReview: recoveryReviewMethod(access, scope, key),
+    ...failedDepositRepairMethods(
+      access,
+      key,
+      (value) => checkedIntent(value, scope),
+      checkedLeg,
+      same,
+    ),
     ...ownerAttemptMethods(access, scope, key, historyKey),
   } satisfies NightSendJournal;
 
   return {
     ...journal,
     readActive: () => access((row) => row),
-    archiveCompleted: async (
-      intent: NightSendIntent,
-      withdrawal: NightSendLeg,
-      deposit: NightSendLeg,
-      finalized: (original: NightSendLeg) => Promise<boolean>,
-    ) => {
-      const expected = checkedIntent(intent, scope);
-      const first = checkedLeg(withdrawal);
-      const second = checkedLeg(deposit);
-      if (!(await finalized(first)) || !(await finalized(second)))
-        throw new Error('Both original NIGHT payment legs must be final before archiving.');
-      await access(
-        (row, tx) => {
-          if (
-            !row?.withdrawal ||
-            !row.deposit ||
-            !same(row.intent, expected) ||
-            !same(row.withdrawal, first) ||
-            !same(row.deposit, second)
-          )
-            throw new Error('The original NIGHT payment is not ready to archive.');
-          tx.objectStore(historyStore).add(
-            { ...row, archivedAt: new Date().toISOString() } satisfies ArchivedNightSend,
-            historyKey(row.intent.requestId),
-          );
-          tx.objectStore(activeStore).delete(key);
-        },
-        true,
-        true,
-      );
-    },
+    archiveCompleted: archiveCompletedNightSend(
+      access,
+      key,
+      historyKey,
+      (value) => checkedIntent(value, scope),
+      checkedLeg,
+      same,
+    ),
     readArchived: (requestId: string) =>
       readArchivedPayment(db, scope, historyKey(requestId), requestId),
     readRefused: (requestId: string) =>

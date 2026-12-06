@@ -7,7 +7,7 @@ import {
   exactNightBridgeOutput,
   type NightBridgeOutput,
 } from '../midnames/night-bridge-output.js';
-import { readFinalizedNightLeg } from '../midnames/night-finality.js';
+import { readFinalizedNightFailure, readFinalizedNightLeg } from '../midnames/night-finality.js';
 import type { NightSendLeg } from '../midnames/night-send.js';
 
 function sameLeg(left: NightSendLeg | undefined, right: NightSendLeg): boolean {
@@ -37,6 +37,9 @@ export async function journaledNightBridgeOutput(
   nodeUrl: string,
   factory: IDBFactory = indexedDB,
   finalized: typeof readFinalizedNightLeg = readFinalizedNightLeg,
+  failed: typeof readFinalizedNightFailure = readFinalizedNightFailure,
+  prior?: NightSendLeg,
+  repairReviewId?: string,
 ): Promise<NightBridgeOutput> {
   const proposed = checkedNightBridgeOutput(supplied);
   const journal = await openBrowserNightSendJournal(factory, scope);
@@ -44,13 +47,25 @@ export async function journaledNightBridgeOutput(
     const row = await journal.readActive();
     if (
       !row?.withdrawal ||
-      row.deposit ||
       row.intent.target !== target ||
       row.intent.bridge !== proposed.owner ||
       row.intent.amount !== proposed.value.toString() ||
       row.withdrawal.hash !== proposed.transactionHash
     )
       throw new Error('The NIGHT deposit does not match the active withdrawal journal.');
+    if (row.deposit) {
+      if (
+        !row.pendingFailedDepositRepair ||
+        !repairReviewId ||
+        row.pendingFailedDepositRepair.reviewId !== repairReviewId ||
+        !sameLeg(row.pendingFailedDepositRepair.failedDeposit, row.deposit) ||
+        (prior && !sameLeg(row.deposit, prior)) ||
+        (await finalized(indexerUrl, nodeUrl, row.deposit)) ||
+        !(await failed(indexerUrl, nodeUrl, row.deposit))
+      )
+        throw new Error('The previous NIGHT deposit has no verified failed-leg repair review.');
+    } else if (prior || repairReviewId)
+      throw new Error('The previous NIGHT deposit differs from the active journal.');
     const observed = await finalized(indexerUrl, nodeUrl, row.withdrawal);
     if (!observed) throw new Error('The original NIGHT withdrawal is not finalized.');
     const derived = exactNightBridgeOutput(row.intent, row.withdrawal, observed.transaction);
@@ -83,6 +98,52 @@ export async function exactFencedNightDeposit(
       row.intent.amount === output.value.toString() &&
       row.withdrawal?.hash === output.transactionHash &&
       sameLeg(row.deposit, original)
+    );
+  } finally {
+    journal.close();
+  }
+}
+
+/** A replaced review or a competing replacement fence makes this exact prepared ID impossible to fence. */
+export async function supersededUnfencedNightDeposit(
+  scope: BrowserNightSendScope,
+  original: NightSendLeg,
+  output: NightBridgeOutput,
+  target: string,
+  reviewId: string,
+  factory: IDBFactory = indexedDB,
+): Promise<boolean> {
+  const journal = await openBrowserNightSendJournal(factory, scope);
+  try {
+    const row = await journal.readActive();
+    if (
+      !row?.withdrawal ||
+      !row.deposit ||
+      row.intent.networkId !== scope.networkId ||
+      row.intent.source !== scope.source ||
+      row.credentialId !== scope.credentialId ||
+      row.intent.bridge !== output.owner ||
+      row.intent.target !== target ||
+      row.intent.amount !== output.value.toString() ||
+      row.withdrawal.hash !== output.transactionHash ||
+      sameLeg(row.deposit, original) ||
+      row.failedDepositRepairs?.some(
+        (repair) => repair.reviewId === reviewId || sameLeg(repair.replacementDeposit, original),
+      )
+    )
+      return false;
+    const competingReview = row.pendingFailedDepositRepair;
+    if (
+      competingReview &&
+      competingReview.reviewId !== reviewId &&
+      sameLeg(competingReview.failedDeposit, row.deposit)
+    )
+      return true;
+    const winningFence = row.failedDepositRepairs?.at(-1);
+    return !!(
+      winningFence &&
+      winningFence.reviewId !== reviewId &&
+      sameLeg(winningFence.replacementDeposit, row.deposit)
     );
   } finally {
     journal.close();

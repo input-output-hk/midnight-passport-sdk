@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "kind": "shared-ledger9-saved-name-owner-continuity",
+  "testedSourceHead": "5c568e482dc017d0c76960f1272884e356070c9c",
+  "profile": "local Ledger 9, Indexer API v4, two retained Chrome mock-passkey profiles",
+  "scope": "Read-only completed-original status, saved-credential PRF continuity and current registry binding after fresh browser processes.",
+  "browser": {
+    "freshProcesses": 2,
+    "distinctSavedCredentialsAndAccs": true,
+    "sameOwnerCommitmentsRecovered": 2,
+    "claimRedispatches": 0,
+    "completedOriginalStatusAfterDemoRestart": "PASS for both saved browser profiles; no claim redispatch",
+    "observedClaimFundingPaymentRequests": 0,
+    "observedNonGetOperations": "Only Indexer API v4 GraphQL queries without a mutation operation and exact read-only node RPC methods."
+  },
+  "registry": {
+    "nodeFinalizedBlock": 211120,
+    "nodeFinalizedHash": "fa774459eb224ce6986fa01facbcbc0cb9bed83cea98b4953fdf5137dd6a08f2",
+    "ownerCommitmentsMatched": 2,
+    "originalAccContractTargetsMatched": 2,
+    "originalTransactionStatus": "indexer SUCCESS; current binding checked against node-finalized registry state"
+  },
+  "privateReceiptSha256": {
+    "completedOriginalStatusLog": "91e5047414eb04c09557e5e9c8c062fb0b99307b72d4fa0a0a0f1feee516fc93",
+    "relaunchCompletedOriginalStatusLog": "77fa7000197274472a9698770e883f64bded9380cadb56680fcb236fbfd7f5eb",
+    "browserOwnerContinuity": "1cfad997072ead915a09c24ea0da053d675914908b7d93d3a13d46b1bfe5d654",
+    "nodeFinalizedRegistry": "1f857ce109a2d716aadbb33810b41bf983b95f46ef032f0382db7e3fe8fd3d95"
+  },
+  "independentReview": "APPROVE, no P0-P2 finding for the stated read-only local scope",
+  "issueUpdate": "https://github.com/input-output-hk/midnight-passport-sdk/issues/316#issuecomment-7422542744",
+  "limits": [
+    "The same saved development credential remained available in each restarted browser process.",
+    "This does not qualify Chrome or Safari physical passkeys, another origin or device, total credential loss, online naming, or public passport.night issuance.",
+    "No new claim, payment, deployment or shared-stack lifecycle operation was performed."
+  ]
+}

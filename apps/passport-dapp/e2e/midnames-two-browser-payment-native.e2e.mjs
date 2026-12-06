@@ -17,7 +17,7 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { chromium } from 'playwright-core';
+import { nativeBrowserEngines, openNativeBrowserProfile } from './midnames-native-browser.mjs';
 import { finalizedUnfencedWithdrawal } from './midnames-payment-proof-gate.mjs';
 import {
   claimIsolationLease,
@@ -51,12 +51,21 @@ assert.equal(
   'Native qualification requires a clean source tree.',
 );
 const registration = JSON.parse(readFileSync(join(output, 'two-browser-native.json'), 'utf8'));
+const browserEngines = nativeBrowserEngines(registration);
 assert.equal(registration.schemaVersion, 1);
 assert.match(registration.phase, /^both-registered(?:-after-retry)?$/);
 assert.equal(registration.accounts.length, 2);
 assert.equal(registration.names.length, 2);
 for (const address of registration.accounts) assert.match(address, /^[a-f0-9]{64}$/);
 for (const name of registration.names) assert.match(name, /^e2e381[ab]-[0-9a-f]{10}\.night$/);
+assert.equal(registration.claims.length, 2);
+const registryAddress = registration.claims[0].registryAddress;
+assert.match(registryAddress, /^[a-f0-9]{64}$/);
+for (let index = 0; index < 2; index++) {
+  assert.equal(registration.claims[index].registryAddress, registryAddress);
+  assert.equal(registration.claims[index].accountAddress, registration.accounts[index]);
+  assert.equal(registration.claims[index].name, registration.names[index]);
+}
 const receiptPath = join(output, 'two-browser-payment-' + runId + '.json');
 const lockPath = join(output, 'two-browser-payment-native.lock');
 assert.equal(
@@ -68,6 +77,29 @@ if (sending) {
   for (const file of readdirSync(output)) {
     if (!/^two-browser-payment-(?:native|[a-z0-9-]+)\.json$/.test(file)) continue;
     const previous = JSON.parse(readFileSync(join(output, file), 'utf8'));
+    if (previous.phase === 'reconciled-pre-click') {
+      const failedBytes = readFileSync(join(output, `${file}.failed`));
+      const failed = JSON.parse(failedBytes);
+      assert.equal(failed.phase, 'stopped-for-reconciliation');
+      assert.equal(previous.reconciliation?.kind, 'no-payment-click');
+      assert.equal(previous.reconciliation?.lockReleased, true);
+      assert.equal(
+        previous.reconciliation?.failedReceiptSha256,
+        createHash('sha256').update(failedBytes).digest('hex'),
+      );
+      assert.equal(previous.runId, failed.runId);
+      assert.equal(previous.sourceHead, failed.sourceHead);
+      assert.equal(previous.sourceTree, failed.sourceTree);
+      assert.deepEqual(previous.accounts, failed.accounts);
+      assert.deepEqual(previous.names, failed.names);
+      assert.deepEqual(previous.browserEngines, failed.browserEngines);
+      for (const recorded of [failed, previous]) {
+        assert.equal(recorded.clicks, 0);
+        assert.equal(recorded.review, undefined);
+        assert.equal(recorded.payment, undefined);
+      }
+      continue;
+    }
     assert.equal(previous.phase, 'completed', 'An earlier payment run needs reconciliation.');
   }
 }
@@ -83,6 +115,7 @@ const receipt =
         networkId: 'undeployed',
         accounts: registration.accounts,
         names: registration.names,
+        browserEngines,
         amount: '1',
         scenario: interruptDeposit ? 'deposit-proof-interruption' : 'ordinary',
         clicks: 0,
@@ -92,6 +125,7 @@ assert.equal(receipt.sourceTree, tree);
 assert.equal(receipt.runId, runId);
 assert.deepEqual(receipt.accounts, registration.accounts);
 assert.deepEqual(receipt.names, registration.names);
+assert.deepEqual(receipt.browserEngines ?? ['chromium', 'chromium'], browserEngines);
 assert.equal(receipt.amount, '1');
 if (mode === '--verify') assert.equal(receipt.phase, 'completed');
 const lockOwner = {
@@ -120,18 +154,87 @@ if (sending) {
   saveIsolationReceipt(receiptPath, receipt);
 }
 const origin = 'http://localhost:5173';
-const chrome =
-  process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ??
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+
+/** A native runner may accept only the exact payment it is about to submit. */
+function reviewedPayment(message, balance) {
+  const parts = message.split('\n\n');
+  if (
+    parts.length !== 3 ||
+    parts[0] !== 'Send NIGHT to a Passport name?' ||
+    parts[2] !==
+      'The ACC signs withdrawal to the bridge. This app checks the named destination and deposits that exact output into the recipient ACC. The two legs can finish at different times.'
+  )
+    return undefined;
+  const rows = parts[1].split('\n').map((line) => {
+    const separator = line.indexOf(': ');
+    return separator > 0 ? [line.slice(0, separator), line.slice(separator + 2)] : [];
+  });
+  const labels = [
+    'Name',
+    'Network',
+    'Source binding',
+    'Recipient binding',
+    'Registry',
+    'Source Passport ACC',
+    'Recipient Passport ACC',
+    'Device wallet bridge',
+    'Amount',
+    'Fresh source balance',
+    'Operations',
+    'Request',
+  ];
+  if (rows.length !== labels.length || rows.some((row, index) => row[0] !== labels[index]))
+    return undefined;
+  const fields = Object.fromEntries(rows);
+  if (
+    fields.Name !== registration.names[1] ||
+    fields.Network !== 'undeployed' ||
+    fields['Source binding'] !==
+      'acc-s3r1.1-zkir036 (local candidate 590d3c97db7fce05d5ea85a9bf37c82b7032c498703a2807276ca7ae0ca52e5f)' ||
+    fields['Recipient binding'] !== 'acc-s3r1.1-zkir036' ||
+    fields.Registry !== registryAddress ||
+    fields['Source Passport ACC'] !== registration.accounts[0] ||
+    fields['Recipient Passport ACC'] !== registration.accounts[1] ||
+    !/^[a-f0-9]{64}$/.test(fields['Device wallet bridge']) ||
+    fields.Amount !== '1 NIGHT smallest units' ||
+    fields['Fresh source balance'] !== `${balance} NIGHT smallest units` ||
+    fields.Operations !== 'withdraw_unshielded_with_jubjub → deposit_unshielded' ||
+    !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(fields.Request)
+  )
+    return undefined;
+  return fields.Request;
+}
+
+function reviewedOriginalDeposit(message, requestId, withdrawal) {
+  return (
+    message ===
+    `Original ${requestId}: 1 NIGHT smallest units reviewed for ${registration.names[1]}; original ACC ${registration.accounts[1]} via midnames:${registryAddress}. The current name status may differ. Withdrawal ${withdrawal} is retained. Check its original finality first; only a successful withdrawal can fund its original deposit. Do not withdraw again.\n\nCheck only these original legs now?`
+  );
+}
 
 async function open(index) {
-  const context = await chromium.launchPersistentContext(join(output, 'chrome-' + (index + 1)), {
-    executablePath: chrome,
-    headless: true,
-  });
+  const context = await openNativeBrowserProfile(output, index, browserEngines);
   try {
     const page = await context.newPage();
-    page.on('dialog', (dialog) => void dialog.accept());
+    const dialogs = [];
+    let expectedConfirm;
+    page.on('dialog', (dialog) => {
+      const message = dialog.message();
+      let approved = false;
+      try {
+        approved =
+          dialog.type() === 'confirm' && expectedConfirm !== undefined && expectedConfirm(message);
+      } catch {
+        approved = false;
+      }
+      dialogs.push({
+        type: dialog.type(),
+        approved,
+        sha256: createHash('sha256').update(message).digest('hex'),
+      });
+      expectedConfirm = undefined;
+      void (approved ? dialog.accept() : dialog.dismiss());
+    });
     await page.goto(origin + '/?mockPasskey', { waitUntil: 'domcontentloaded' });
     await page
       .locator('#status')
@@ -155,6 +258,7 @@ async function open(index) {
       .first()
       .getAttribute('title');
     assert.equal(address, registration.accounts[index], 'A different ACC opened in the browser.');
+    assert.deepEqual(dialogs, [], 'An unexpected dialog appeared while opening the ACC.');
     await page.waitForFunction(
       () => {
         const row = [...document.querySelectorAll('#account-facts .fact')].find(
@@ -165,7 +269,16 @@ async function open(index) {
       undefined,
       { timeout: 90_000 },
     );
-    return { context, page };
+    return {
+      context,
+      page,
+      dialogs,
+      approveOneConfirm(check) {
+        assert.deepEqual(dialogs, [], 'A browser dialog appeared before the reviewed action.');
+        assert.equal(expectedConfirm, undefined, 'A review is already armed.');
+        expectedConfirm = check;
+      },
+    };
   } catch (error) {
     await context.close();
     throw error;
@@ -279,10 +392,14 @@ async function showSenderPayment(page) {
   await page.locator('#sendNamedNight').waitFor({ state: 'visible', timeout: 60_000 });
 }
 
-async function waitPaymentOutcome(page, allowFailure = false) {
+async function waitPaymentOutcome(page, dialogs, allowFailure = false) {
   const deadline = Date.now() + 660_000;
   let status = '';
   while (Date.now() < deadline) {
+    assert.ok(
+      dialogs.every((entry) => entry.approved),
+      'An unexpected browser dialog was refused.',
+    );
     const dialog = page.locator('#ceremony-dialog');
     if (await dialog.isVisible()) {
       const button = page.locator('#ceremony-continue');
@@ -312,6 +429,7 @@ async function recordCompletedPayment(page) {
   assert.equal(payment.target, receipt.accounts[1]);
   assert.equal(payment.name, receipt.names[1]);
   assert.equal(payment.amount, '1');
+  assert.equal(payment.requestId, receipt.review.requestId);
   assert.match(payment.withdrawal, /^[a-f0-9]{64}$/);
   assert.match(payment.deposit, /^[a-f0-9]{64}$/);
   assert.notEqual(payment.withdrawal, payment.deposit);
@@ -328,7 +446,7 @@ async function recordCompletedPayment(page) {
 async function verify() {
   const reopened = [];
   for (let index = 0; index < 2; index++) {
-    const { context, page } = await open(index);
+    const { context, page, dialogs } = await open(index);
     try {
       reopened.push(String(await balance(page)));
       if (index === 0) {
@@ -351,6 +469,7 @@ async function verify() {
           'The recipient browser changed an unrelated original.',
         );
       }
+      assert.deepEqual(dialogs, [], 'An unexpected dialog appeared during read-only verification.');
     } finally {
       await context.close();
     }
@@ -378,7 +497,7 @@ if (sending) {
   try {
     const before = [];
     for (let index = 0; index < 2; index++) {
-      const { context, page } = await open(index);
+      const { context, page, dialogs } = await open(index);
       try {
         before.push(String(await balance(page)));
         if (index === 0) {
@@ -392,6 +511,7 @@ if (sending) {
           const rows = await journal(page);
           receipt.recipientActiveBefore = sortedActive(rows.active);
         }
+        assert.deepEqual(dialogs, [], 'An unexpected dialog appeared during payment preflight.');
       } finally {
         await context.close();
       }
@@ -400,7 +520,8 @@ if (sending) {
     receipt.before = before;
     receipt.phase = 'ready';
     saveIsolationReceipt(receiptPath, receipt);
-    const { context, page } = await open(0);
+    const sender = await open(0);
+    const { context, page } = sender;
     let blockedDepositProofs = 0;
     try {
       if (interruptDeposit)
@@ -423,14 +544,28 @@ if (sending) {
       receipt.phase = 'clicked-or-unknown';
       receipt.clicks = 1;
       saveIsolationReceipt(receiptPath, receipt);
+      sender.approveOneConfirm((message) => {
+        const requestId = reviewedPayment(message, receipt.before[0]);
+        if (!requestId) return false;
+        receipt.review = {
+          requestId,
+          sha256: createHash('sha256').update(message).digest('hex'),
+        };
+        saveIsolationReceipt(receiptPath, receipt);
+        return true;
+      });
       await page.locator('#sendNamedNight').click();
-      const outcome = await waitPaymentOutcome(page, interruptDeposit);
+      const outcome = await waitPaymentOutcome(page, sender.dialogs, interruptDeposit);
+      assert.deepEqual(sender.dialogs, [
+        { type: 'confirm', approved: true, sha256: receipt.review.sha256 },
+      ]);
       if (interruptDeposit) {
         assert.equal(outcome, 'failed', 'The deposit proof interruption did not occur.');
         assert.ok(blockedDepositProofs > 0, 'No finalized-withdrawal deposit proof was blocked.');
         const rows = await journal(page);
         const active = rows.active.filter((row) => row.source === receipt.accounts[0]);
         assert.equal(active.length, 1);
+        assert.equal(active[0].requestId, receipt.review.requestId);
         assert.match(active[0].withdrawal, /^[a-f0-9]{64}$/);
         assert.equal(active[0].deposit, null);
         assert.ok(!receipt.priorRequestIds.includes(active[0].requestId));
@@ -478,8 +613,24 @@ if (sending) {
         receipt.phase = 'recovery-clicked-or-unknown';
         receipt.resumeClicks = 1;
         saveIsolationReceipt(receiptPath, receipt);
+        resumed.approveOneConfirm((message) => {
+          if (
+            !reviewedOriginalDeposit(
+              message,
+              receipt.interruption.requestId,
+              receipt.interruption.withdrawal,
+            )
+          )
+            return false;
+          receipt.recoveryReviewSha256 = createHash('sha256').update(message).digest('hex');
+          saveIsolationReceipt(receiptPath, receipt);
+          return true;
+        });
         await resumed.page.locator('#sendNamedNight').click();
-        assert.equal(await waitPaymentOutcome(resumed.page), 'completed');
+        assert.equal(await waitPaymentOutcome(resumed.page, resumed.dialogs), 'completed');
+        assert.deepEqual(resumed.dialogs, [
+          { type: 'confirm', approved: true, sha256: receipt.recoveryReviewSha256 },
+        ]);
         await recordCompletedPayment(resumed.page);
       } finally {
         await resumed.context.close();

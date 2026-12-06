@@ -38,6 +38,7 @@ function fixture() {
     stopBeforeDeposit: false,
     dropDepositReply: false,
     finalized: new Set<string>(),
+    failed: new Set<string>(),
     beforeSign: () => {},
     duringWithdrawalProof: () => {},
     duringDepositProof: () => {},
@@ -131,6 +132,9 @@ function fixture() {
     },
     async finalized(original) {
       return state.finalized.has(original.hash);
+    },
+    async failed(original) {
+      return state.failed.has(original.hash);
     },
   });
   return { state, ports, calls, legs, recoveryRecords };
@@ -251,6 +255,25 @@ test('after a withdrawal and interruption only the original deposit can continue
   state.finalized.add(deposit.hash);
   assert.equal((await sendNightByName(request, ports())).phase, 'completed');
   assert.deepEqual(calls, ['review', 'sign', 'withdraw', 'deposit']);
+});
+
+test('terminal leg failure stays fenced and cannot dispatch a second original', async () => {
+  for (const failedLeg of ['withdrawal', 'deposit'] as const) {
+    const { state, ports, calls, legs } = fixture();
+    if (failedLeg === 'deposit') state.finalized.add(withdrawal.hash);
+    state.failed.add(failedLeg === 'withdrawal' ? withdrawal.hash : deposit.hash);
+    const expected = failedLeg === 'withdrawal' ? 'withdrawal-failed' : 'deposit-failed';
+    assert.equal((await sendNightByName(request, ports())).phase, expected);
+    assert.equal((await sendNightByName(request, ports())).phase, expected);
+    assert.deepEqual(
+      calls,
+      failedLeg === 'withdrawal'
+        ? ['review', 'sign', 'withdraw']
+        : ['review', 'sign', 'withdraw', 'deposit'],
+    );
+    assert.deepEqual(legs.get('withdraw'), withdrawal);
+    assert.deepEqual(legs.get('deposit'), failedLeg === 'deposit' ? deposit : undefined);
+  }
 });
 
 test('a saved withdrawal cannot deposit after the recipient binding changes', async () => {

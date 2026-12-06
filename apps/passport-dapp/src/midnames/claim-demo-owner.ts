@@ -12,7 +12,7 @@ interface OwnerBundle {
 
 const ownerEntry = '/owner-claim/entry.js';
 
-/** Opt-in, same-origin owner bundle. The proof port only receives the open credential. */
+/** Opt-in, same-origin owner bundle; the private naming witness stays in its browser worker. */
 export function demoClaimPreparation(
   enabled: string | undefined,
   currentAccount: () => PassportAccount | undefined,

@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { chromium } from 'playwright-core';
+import { nativeBrowserEngines, openNativeBrowserProfile } from './midnames-native-browser.mjs';
 import { claimReceipt } from '../src/midnames/claim-receipt.ts';
 import { claimDispatchPath } from '../src/midnames/claim-dispatch.ts';
 import { claimStatusPath } from '../src/midnames/claim-preparation-transport.ts';
@@ -36,6 +36,13 @@ assert.ok(
   'Unsupported native resume mode.',
 );
 const resuming = !!resumeMode;
+const requestedSecondBrowser = process.env.PASSPORT_MIDNAMES_SECOND_BROWSER;
+assert.ok(
+  requestedSecondBrowser === undefined ||
+    requestedSecondBrowser === 'chromium' ||
+    requestedSecondBrowser === 'webkit',
+  'Choose chromium or webkit for the second browser.',
+);
 mkdirSync(output, { recursive: true, mode: 0o700 });
 assert.equal(statSync(output).mode & 0o077, 0, 'Output directory must be private.');
 const journalPath = join(output, 'two-browser-native.json');
@@ -48,7 +55,15 @@ const journal = resuming
       accounts: [],
       claims: [],
       dispatches: [],
+      browserEngines: ['chromium', requestedSecondBrowser ?? 'chromium'],
     };
+const browserEngines = nativeBrowserEngines(journal);
+if (resuming && requestedSecondBrowser)
+  assert.equal(
+    browserEngines[1],
+    requestedSecondBrowser,
+    'The saved browser engine differs from this continuation.',
+  );
 if (resuming) {
   assert.equal(journal.schemaVersion, 1);
   if (resumeMode === '--verify-completed')
@@ -89,17 +104,14 @@ const contexts = [];
 const pages = [];
 const sends = [0, 0];
 const network = [];
+const proofNetwork = [
+  { publicParameters: 0, nonGetPublicParameters: 0, privateProofRequests: 0 },
+  { publicParameters: 0, nonGetPublicParameters: 0, privateProofRequests: 0 },
+];
 const droppedResponses = [];
 const origin = 'http://localhost:5173';
-const chrome =
-  process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ??
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-
 async function open(index) {
-  const context = await chromium.launchPersistentContext(join(output, `chrome-${index + 1}`), {
-    executablePath: chrome,
-    headless: true,
-  });
+  const context = await openNativeBrowserProfile(output, index, browserEngines);
   contexts.push(context);
   const page = await context.newPage();
   pages.push(page);
@@ -127,7 +139,13 @@ async function open(index) {
     });
   }
   page.on('request', (request) => {
-    if (request.url().endsWith(claimDispatchPath)) sends[index]++;
+    const path = new URL(request.url()).pathname;
+    if (path === claimDispatchPath) sends[index]++;
+    if (path === '/owner-artifact/params/15') {
+      proofNetwork[index].publicParameters++;
+      if (request.method() !== 'GET') proofNetwork[index].nonGetPublicParameters++;
+    }
+    if (path.startsWith('/owner-proof/')) proofNetwork[index].privateProofRequests++;
   });
   page.on('response', (response) => {
     const path = new URL(response.url()).pathname;
@@ -237,6 +255,20 @@ async function finishPreparation(page, index) {
   );
   assert.equal(original.name, name);
   assert.equal(original.accountAddress, journal.accounts[index]);
+  assert.ok(
+    proofNetwork[index].publicParameters > 0,
+    `browser ${index + 1}: prepared a claim without loading local proof parameters`,
+  );
+  assert.equal(
+    proofNetwork[index].nonGetPublicParameters,
+    0,
+    `browser ${index + 1}: changed the public parameter request method`,
+  );
+  assert.equal(
+    proofNetwork[index].privateProofRequests,
+    0,
+    `browser ${index + 1}: sent a private owner-proof request`,
+  );
   journal.claims[index] = original;
   journal.phase = `claim-${index + 1}-prepared`;
   save();
@@ -391,9 +423,9 @@ try {
       .filter({ hasText: /Waiting for a safe registry turn/ })
       .waitFor({ timeout: 60_000 });
     assert.equal(
-      network.some((entry) => entry.browser === 2 && entry.path === '/owner-proof/prove'),
-      false,
-      'The waiting browser started owner proof before registry admission.',
+      proofNetwork[1].publicParameters,
+      0,
+      'The waiting browser loaded owner proof parameters before registry admission.',
     );
     assert.equal(sends[1], 0, 'The waiting browser sent a fee-bearing claim.');
     journal.phase = 'second-waiting-for-registry-turn';
@@ -460,9 +492,20 @@ try {
       console.log(`two-browser native PASS: ${names.join(' and ')} registered to separate ACCs`);
     }
   }
+  if (!resuming) {
+    assert.deepEqual(
+      proofNetwork.map((entry) => entry.privateProofRequests),
+      [0, 0],
+      'The claim flow must not call the retired private proof route.',
+    );
+    journal.proofNetwork = proofNetwork;
+    journal.network = network;
+    save();
+  }
 } catch (error) {
   if (resumeMode !== '--verify-completed') journal.phase = 'stopped-for-reconciliation';
   journal.network = network;
+  journal.proofNetwork = proofNetwork;
   journal.lastStatus = await Promise.all(
     pages.map(async (page) => {
       try {

@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "scope": "shared-ledger9-two-browser-named-night-between-leg-recovery",
+  "sourceHead": "11ee0360db0c2a9439e6f8ac51867d4bf71516e2",
+  "networkId": "undeployed",
+  "indexerApi": "v4",
+  "browserProfile": "the same two isolated headless Chrome profiles with development mock PRF passkeys as the combined journey",
+  "previousJourney": "shared-ledger9-two-browser-complete-journey-20261204.json",
+  "previousJourneySha256": "4089ae3c010c748f06d08c8268f136a189a9334db66c4135415c495612c87881",
+  "privateReceiptSha256": "7a36ad690150689445513c10cbef2ca25faa6c938f7039775e9c2cbbc4d941e0",
+  "readOnlyVerifyLogSha256": "6b86e73fae5c3bda5758d841e11c6d1a83819e31d36799ac92a264206574f606",
+  "amount": "1",
+  "amountUnit": "smallest unit of NIGHT",
+  "before": ["9", "11"],
+  "after": ["8", "12"],
+  "balanceUnit": "smallest unit of NIGHT",
+  "original": {
+    "reviewedBrowserClicks": 1,
+    "withdrawalTransaction": "a82d3b975adadb7bebdbf6a364636c0295b1699954095a30cbf0280c3af7bde2",
+    "withdrawalFinalizedBlock": {
+      "hash": "9aaf70e66f938cfa990fc2d13978115f395b74bbe36ef73c84b701190991160b",
+      "height": 209182
+    },
+    "depositProofPostRequestsBlockedAfterWithdrawalFinality": 3,
+    "recipientNotCreditedBeforeRecovery": true,
+    "depositOriginalAbsentBeforeRecovery": true
+  },
+  "recovery": {
+    "sameSavedWithdrawal": true,
+    "freshBrowserProcess": true,
+    "resumeBrowserClicks": 1,
+    "secondWithdrawal": false,
+    "depositTransaction": "3c5cd393318c76a24d527027359bc0c4069f9c8eaa26f2eae6ac50f489dff02a",
+    "depositFinalizedBlock": {
+      "hash": "270c815a06e5ea1d37629dd80bb05562976663b4c27e7f91aeada3f44a58a5ac",
+      "height": 209198
+    },
+    "readOnlyReopen": "PASS; same archived original and no active sender intent"
+  },
+  "limits": [
+    "One attached shared Ledger 9 local chain, candidate ACC binding, local claim/payment services, and development mock PRF passkeys were used. This does not qualify human or physical-passkey consent.",
+    "The harness intercepted the sender browser loopback proof POSTs only after the withdrawal was canonically finalized and before a deposit original was fenced. It does not cover every proof-server or network failure.",
+    "The two browsers and funded ACCs were reused from the earlier combined journey. This receipt is not a fresh account/name registration or independent sender-funding test.",
+    "Online name mapping, independent online providers, public passport.night and installed release behavior remain unqualified."
+  ]
+}
