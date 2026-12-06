@@ -1740,9 +1740,9 @@ For a saved NIGHT deposit original, the read-only status diagnostic accepts a
 private JSON file containing its exact `hash` and `identifiers`, plus the
 originally reviewed recipient ACC address in `REVIEWED_ACC_ADDRESS`. Select matching local Ledger 9 node
 and **Indexer API v4** endpoints; write each observation to a fresh private
-path. It decodes the indexed transaction, checks its deposit action and
-two-intent shape, then verifies its reported block against the node's canonical
-finalized chain:
+path. It decodes the indexed transaction, checks one deposit action, one NIGHT
+input, and no extra outputs or effects, then verifies its reported block against
+the node's canonical finalized chain:
 
 ```sh
 cd apps/passport-dapp
@@ -1753,11 +1753,14 @@ nix develop -c node --import tsx \
   /private/deposit-original.json "$REVIEWED_ACC_ADDRESS" /private/new-observation.json
 ```
 
+The shape check does not bind that input to the saved, controlled withdrawal
+output. This status receipt alone cannot authorize bridge release, repair or
+retry; compare the private original output and the dispatch journal separately.
 `UNRESOLVED` means no exact node-finalized indexed result was observed; it is
 **not** proof that submission did not happen or permission to release and retry
-the bridge output. `PARTIAL_SUCCESS` records the indexed segment results but
-does not authorize the failed-deposit repair path without a separate exact
-segment check. A diagnostic `SUCCESS` or `FAILURE` is tied only to this original
+the bridge output. `PARTIAL_SUCCESS` records indexed segment results when present
+and marks them unavailable otherwise; it never authorizes the failed-deposit
+repair path without a separate exact segment check. A diagnostic `SUCCESS` or `FAILURE` is tied only to this original
 and the selected local chain. Keep transaction bytes, wallet keys and proof
 witnesses outside the public receipt.
 

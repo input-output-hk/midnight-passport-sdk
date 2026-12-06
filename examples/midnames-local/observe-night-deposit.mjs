@@ -6,6 +6,7 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFinalizedNightObservation } from '../../apps/passport-dapp/src/midnames/night-finality.ts';
+import { observedNightDepositIntent } from '../../apps/passport-dapp/src/midnames/night-deposit-observation.ts';
 
 const hex64 = /^[a-f0-9]{64}$/;
 const identifier = /^[a-f0-9]{66}$/;
@@ -45,32 +46,7 @@ let block;
 let segments;
 let depositIntent;
 if (observed) {
-  const intents = [...(observed.transaction.intents ?? [])];
-  assert.equal(intents.length, 2, 'The original is not the supported two-intent deposit.');
-  const actions = intents.flatMap(([id, intent]) =>
-    (intent.actions ?? []).map((action) => ({ id, action })),
-  );
-  assert.equal(actions.length, 1, 'The original is not a single-call NIGHT deposit.');
-  assert.equal(actions[0].action.entryPoint, 'deposit_unshielded');
-  assert.equal(actions[0].action.address, target);
-  depositIntent = actions[0].id;
-  const feeIntent = intents.find(([id]) => id !== depositIntent)?.[1];
-  assert.ok(
-    feeIntent &&
-      (feeIntent.actions?.length ?? 0) === 0 &&
-      feeIntent.dustActions?.spends.length > 0 &&
-      !feeIntent.guaranteedUnshieldedOffer &&
-      !feeIntent.fallibleUnshieldedOffer,
-    'The original has an unsupported fee intent.',
-  );
-  assert.equal(
-    intents.find(([id]) => id === depositIntent)?.[1].guaranteedUnshieldedOffer != null,
-    true,
-  );
-  assert.equal(
-    intents.find(([id]) => id === depositIntent)?.[1].fallibleUnshieldedOffer == null,
-    true,
-  );
+  depositIntent = observedNightDepositIntent(observed.transaction, target);
   result = observed.status;
   block = { hash: observed.blockHash, height: observed.blockHeight };
   if (observed.segments != null) {
@@ -107,10 +83,13 @@ const receipt = {
   ...(block && { block }),
   ...(depositIntent !== undefined && { depositIntent }),
   ...(segments && { segments }),
+  ...(result === 'PARTIAL_SUCCESS' && (!segments || segments.length === 0)
+    ? { segmentsUnavailable: true }
+    : {}),
   limits:
     result === 'UNRESOLVED'
       ? 'No exact node-finalized indexer result was observed; absence is not terminal failure or permission to retry.'
-      : 'The indexed transaction bytes and IDs match the original, and its block is node-canonical and finalized. PARTIAL_SUCCESS needs separate segment interpretation before repair.',
+      : 'The indexed transaction bytes and IDs match the original, its block is node-canonical and finalized, and its deposit has one NIGHT input with no extra outputs or effects. The input is not bound to a saved withdrawal output; this diagnostic alone never authorizes repair or retry. PARTIAL_SUCCESS needs separate segment interpretation before repair.',
 };
 writeFileSync(output, JSON.stringify(receipt, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
 console.log(JSON.stringify({ result, block: block ?? null }));
