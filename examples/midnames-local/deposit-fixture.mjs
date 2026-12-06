@@ -49,6 +49,10 @@ http.request = function (...args) {
 };
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const candidateNight = output.split('/').at(-1).startsWith('midnames-night-candidate-');
+const staleDepositProbe = process.env.PASSPORT_MIDNAMES_STALE_DEPOSIT_PROBE === '1';
+assert.ok(
+  !staleDepositProbe || output.split('/').at(-1).startsWith('midnames-night-candidate-stale-'),
+);
 const rosterNegative = output
   .split('/')
   .at(-1)
@@ -888,6 +892,7 @@ try {
       verifyHybridSource,
       candidateAssets: candidateNight ? candidateAssets : undefined,
       candidateManifestSha256: candidateNight ? candidatePin.manifestSha256 : undefined,
+      staleDepositProbe,
       probeRosterNegative,
       step,
     });
@@ -947,22 +952,25 @@ try {
           : undefined,
       claimIdentifier,
       registryAddress,
-      passed: true,
+      passed: !staleDepositProbe,
+      ...(staleDepositProbe && { diagnosticComplete: true, qualifiesRepair: false }),
     });
     step(
-      proofReceipt.declined
-        ? 'verified-native-named-night-decline'
-        : proofReceipt.repointed
-          ? 'verified-native-named-night-repoint-refusal'
-          : proofReceipt.keyProbe
-            ? 'verified-stable-prover-withdrawal-key-response-without-send'
-            : hybridVerifier || fullVerifier
-              ? fullVerifier
-                ? 'verified-stable-prover-full-036-verifier-roster-named-night-send'
-                : 'verified-stable-prover-hybrid-verifier-named-night-send'
-              : candidateNight
-                ? 'verified-candidate-native-named-night-send'
-                : 'verified-native-named-night-send',
+      staleDepositProbe
+        ? 'observed-stale-night-deposit-original-without-repair-claim'
+        : proofReceipt.declined
+          ? 'verified-native-named-night-decline'
+          : proofReceipt.repointed
+            ? 'verified-native-named-night-repoint-refusal'
+            : proofReceipt.keyProbe
+              ? 'verified-stable-prover-withdrawal-key-response-without-send'
+              : hybridVerifier || fullVerifier
+                ? fullVerifier
+                  ? 'verified-stable-prover-full-036-verifier-roster-named-night-send'
+                  : 'verified-stable-prover-hybrid-verifier-named-night-send'
+                : candidateNight
+                  ? 'verified-candidate-native-named-night-send'
+                  : 'verified-native-named-night-send',
     );
   } else {
     await wallet.wallet.stop();

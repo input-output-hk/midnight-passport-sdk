@@ -1764,6 +1764,18 @@ repair path without a separate exact segment check. A diagnostic `SUCCESS` or `F
 and the selected local chain. Keep transaction bytes, wallet keys and proof
 witnesses outside the public receipt.
 
+For a **diagnostic only** stale-state probe, use the isolated candidate command
+below with a fresh output name beginning `midnames-night-candidate-stale-`.
+It prepares the original recipient deposit, verifies a separate competing
+deposit has no overlapping NIGHT input or DUST nullifier, finalizes that
+competing ACC state change, and attempts the original once. The result is
+`OBSERVED`, never a repair qualification pass. The private
+`night-send/stale-deposit-observation.json` records its exact original IDs,
+competing finalized block, submission response and final node/indexer status.
+An unresolved original remains fenced in its preserved private journal and
+wallet state; do not infer terminal rejection from the timeout or submit error.
+This lane never releases the output or prepares a replacement.
+
 If the withdrawal finalized and the deposit has no dispatch fence, continuing
 the original intent can prepare its deposit. After either dispatch fence, check
 the original identifiers. A failed or uncertain original deposit stays fenced

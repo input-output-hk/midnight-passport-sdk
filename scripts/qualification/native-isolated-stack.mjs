@@ -18,6 +18,7 @@ export const ISOLATED_IMAGES = Object.freeze([
 ]);
 // The local Midnames retry lane uses the release stack's immutable image pins.
 // Historical mounted publication plans retain the separate RC image roster above.
+/** @type {readonly {service:NativeRole,tag:string}[]} */
 export const MIDNAMES_RELEASE_IMAGES = Object.freeze([
   {
     service: 'node',
@@ -70,12 +71,24 @@ export function isolatedImages(docker, arch, pins = ISOLATED_IMAGES) {
       pins === MIDNAMES_901_PROVER_IMAGES,
   );
   return pins.map(({ service, tag }) => {
-    const image = inspected(docker(['image', 'inspect', tag]));
+    const pinnedId = /^.+@sha256:([a-f0-9]{64})$/.exec(tag)?.[1];
+    let reference = tag;
+    let image;
+    try {
+      image = inspected(docker(['image', 'inspect', tag]));
+    } catch (error) {
+      if (!pinnedId) throw error;
+      // Docker may cache the same immutable bytes under another registry name.
+      // Resolve only the exact pinned local image ID; never pull or substitute a tag.
+      reference = `sha256:${pinnedId}`;
+      image = inspected(docker(['image', 'inspect', reference]));
+    }
     assert.match(String(image.Id), /^sha256:[a-f0-9]{64}$/);
+    if (pinnedId) assert.equal(image.Id, `sha256:${pinnedId}`);
     assert.equal(image.Os, 'linux');
     assert.equal(image.Architecture, arch);
     assert.ok(service === 'node' || service === 'indexer' || service === 'proof-server');
-    return { service, tag, id: String(image.Id), arch };
+    return { service, tag: reference, id: String(image.Id), arch };
   });
 }
 /** @param {import('./native-isolation-profile.mjs').IsolationProfile} profile

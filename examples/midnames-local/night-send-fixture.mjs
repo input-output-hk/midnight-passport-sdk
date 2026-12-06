@@ -17,8 +17,11 @@ import {
   exactNightBridgeOutput,
   hasExactNightBridgeCoin,
 } from '../../apps/passport-dapp/src/midnames/night-bridge-output.ts';
+import { readFinalizedNightObservation } from '../../apps/passport-dapp/src/midnames/night-finality.ts';
+import { observedNightDepositIntent } from '../../apps/passport-dapp/src/midnames/night-deposit-observation.ts';
 import { readHostConfirmation } from '../../apps/passport-service/src/host-confirmation.ts';
 import { prepareLocalnetNight } from '../../apps/passport-funding-service/src/night-preparation.ts';
+import { assertIndependentResources } from './night-stale-resources.mjs';
 
 import { createOnce } from './create-once.mts';
 import { withMeasuredDeletionCredit } from './deletion-credit.mjs';
@@ -155,9 +158,11 @@ export async function qualifyNightSend({
   verifyHybridSource,
   candidateAssets,
   candidateManifestSha256,
+  staleDepositProbe = false,
   probeRosterNegative,
   step,
 }) {
+  assert.ok(!staleDepositProbe || (candidateAssets && !mixedRecipient));
   const [{ versionOfRecord }, rx, types] = await Promise.all([
     get('@midnight-ntwrk/midnight-js-protocol'),
     get('rxjs'),
@@ -347,6 +352,8 @@ export async function qualifyNightSend({
     signatures = 0;
   const sent = { withdraw: 0, deposit: 0 };
   const finals = new Map();
+  let staleCompeting;
+  let staleSubmit;
   const browserReviewRequested = process.env.PASSPORT_MIDNAMES_BROWSER_REVIEW === '1';
   const manualBrowserReview = process.env.PASSPORT_MIDNAMES_BROWSER_MANUAL === '1';
   const browserDecline = process.env.PASSPORT_MIDNAMES_BROWSER_DECISION === 'decline';
@@ -532,8 +539,48 @@ export async function qualifyNightSend({
     return {
       original,
       async dispatch() {
+        if (staleDepositProbe && leg === 'deposit') {
+          assert.equal(staleCompeting, undefined, 'Only one stale-state mutation is allowed.');
+          const competing = await makeCall(target, 'deposit_unshielded', [color, 1n]);
+          observedNightDepositIntent(competing.tx, target);
+          assertIndependentResources(balanced.tx, competing.tx);
+          const competingOriginal = {
+            hash: competing.tx.transactionHash(),
+            identifiers: competing.tx.identifiers(),
+          };
+          await providers.midnightProvider.submitTx(competing);
+          assert.ok(await until(() => balance(target).then((value) => value === 1n)));
+          const finalized = await until(() =>
+            canonicalReceipt(competingOriginal, ledger, versionOfRecord).catch(() => undefined),
+          );
+          assert.ok(finalized, 'The competing ACC state change did not finalize.');
+          staleCompeting = {
+            ...competingOriginal,
+            blockHash: finalized.blockHash,
+            blockHeight: finalized.blockHeight,
+          };
+          createOnce(join(directory, 'stale-competing.json'), JSON.stringify(staleCompeting));
+        }
         sent[leg]++;
-        await providers.midnightProvider.submitTx(balanced);
+        if (!staleDepositProbe || leg !== 'deposit') {
+          await providers.midnightProvider.submitTx(balanced);
+          return;
+        }
+        const timer = new AbortController();
+        try {
+          await Promise.race([
+            providers.midnightProvider.submitTx(balanced),
+            delay(60_000, undefined, { signal: timer.signal }).then(() => {
+              throw new Error('The original deposit submission wait timed out.');
+            }),
+          ]);
+          staleSubmit = 'returned';
+        } catch (error) {
+          staleSubmit = error instanceof Error ? error.message.slice(0, 200) : String(error);
+          throw error;
+        } finally {
+          timer.abort();
+        }
       },
     };
   }
@@ -759,6 +806,43 @@ export async function qualifyNightSend({
     request,
     openPorts(() => {}),
   );
+  if (staleDepositProbe) {
+    assert.ok(staleCompeting, 'The competing state change was not finalized.');
+    assert.ok(result.deposit, 'The original deposit was not fenced.');
+    assert.deepEqual(sent, { withdraw: 1, deposit: 1 });
+    const observed = await until(() =>
+      readFinalizedNightObservation(
+        process.env.MN_INDEXER_URL,
+        process.env.MN_NODE_URL,
+        result.deposit,
+      ),
+    );
+    const depositIntent = observed
+      ? observedNightDepositIntent(observed.transaction, target)
+      : undefined;
+    const originalResult = observed?.status ?? 'UNRESOLVED';
+    const diagnostic = {
+      diagnosticOnly: true,
+      qualifiesRepair: false,
+      originalResult,
+      withdrawal: result.withdrawal,
+      deposit: result.deposit,
+      competing: staleCompeting,
+      submitOutcome: staleSubmit,
+      ...(observed && {
+        block: { hash: observed.blockHash, height: observed.blockHeight },
+        depositIntent,
+      }),
+      balances: {
+        source: String(await balance(source)),
+        target: String(await balance(target)),
+      },
+      limits:
+        'This probe never releases or retries the saved bridge output. An absent finalized result is unresolved, not FAILURE.',
+    };
+    createOnce(join(directory, 'stale-deposit-observation.json'), JSON.stringify(diagnostic));
+    return { staleProbe: true, ...diagnostic, sent, approvals, signatures };
+  }
   assert.equal(result.phase, 'completed');
   const replay = await sendNightByName(
     request,
