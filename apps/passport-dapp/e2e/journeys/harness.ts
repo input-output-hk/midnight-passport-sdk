@@ -53,6 +53,7 @@ export function createJourneyHarness(
 ): JourneyHarness {
   const h: JourneyHarness = {
     ...evidence,
+    sourceBase: base,
     arm,
     done,
     state: {

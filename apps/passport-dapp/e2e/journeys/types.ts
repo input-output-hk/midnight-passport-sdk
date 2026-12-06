@@ -46,6 +46,7 @@ export interface JourneyEvidence {
   closingContexts: WeakSet<BrowserContext>;
 }
 export interface JourneyHarness extends JourneyEvidence {
+  readonly sourceBase: string;
   arm: JourneyArm;
   state: FixtureState;
   flags: JourneyFlags;
