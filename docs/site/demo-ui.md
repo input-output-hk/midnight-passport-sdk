@@ -110,6 +110,11 @@ Stored hints and navigation do not set the verified-open state.
 
 The illustration and CSS are demo-owned. SDK consumers can compose the same
 headless account capabilities with their own brand, layout and consent host.
+The initial document contains the opening status and an empty workspace root.
+The app loads its checked-in control fragments while the page is hidden, attaches
+handlers and composes the current workspace before revealing it. The obsolete
+grid of raw controls is no longer an initial page. If startup fails, the status
+asks the user to reload instead of exposing an unfinished UI.
 
 ### Passport account operations
 

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import type { Route } from 'playwright-core';
 import type { JourneyHarness } from './types.js';
+import { interceptJourney } from './network.js';
 
 import { click, navClick, select, approve } from './ui.js';
 
@@ -7,6 +9,46 @@ export async function checkSignedOutLandingHidesWorkspaceNavigationAnd(h: Journe
   const { newPage, calls, done } = h;
 
   const owner = await newPage();
+  const initialHtml = await owner.evaluate(async () => {
+    const response = await fetch('/');
+    if (!response.ok) throw new Error('Initial document unavailable');
+    return response.text();
+  });
+  assert.match(initialHtml, /<main id="main" class="container"><\/main>/);
+  assert.doesNotMatch(initialHtml, /id="control-actions"|id="create"|id="open"/);
+  assert.equal(await owner.locator('#control-actions').count(), 0);
+  const browser = owner.context().browser();
+  assert.ok(browser);
+  // A fresh context prevents a previously loaded raw module from satisfying the import cache.
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  await context.route('**/*', (route) => interceptJourney(h, route, h.sourceBase));
+  let blockedFragments = 0;
+  const blockFragment = (route: Route) => {
+    if (!route.request().url().includes('control-fragments.html')) return route.fallback();
+    blockedFragments++;
+    return route.abort();
+  };
+  await context.route('**/*', blockFragment);
+  const blockedPage = await context.newPage();
+  try {
+    await blockedPage.goto(new URL('/?mockPasskey', owner.url()).toString());
+    await blockedPage
+      .locator("body[data-app-state='ready'], body[data-app-state='failed']")
+      .waitFor();
+    assert.equal(
+      await blockedPage.locator('body').getAttribute('data-app-state'),
+      'failed',
+      `Blocked fragment requests: ${blockedFragments}`,
+    );
+    await blockedPage
+      .locator('#startup-status')
+      .filter({ hasText: 'Passport could not open. Reload the page to try again.' })
+      .waitFor();
+    assert.equal(blockedFragments, 1);
+    assert.equal(await blockedPage.locator('#create').count(), 0);
+  } finally {
+    await context.close();
+  }
   assert.equal(await owner.locator('#main').getAttribute('data-landing'), 'true');
   assert.equal(await owner.locator('#workspace-overview').isVisible(), true);
   assert.equal(await owner.locator('.workspace-nav').isVisible(), false);

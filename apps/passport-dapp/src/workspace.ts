@@ -46,9 +46,11 @@ export function createDemoWorkspace(config: {
   center.append(...Object.values(views));
   main.append(nav, center);
   const move = (view: WorkspaceId, item: HTMLElement) => views[view].append(item);
-  const intro = main.querySelector<HTMLElement>('.intro')!;
+  const intro = node('section');
+  intro.className = 'intro';
+  intro.setAttribute('aria-label', 'About this demo');
   move('overview', intro);
-  const oldActions = main.querySelector<HTMLElement>('.panel-actions')!;
+  const controlActions = byId('control-actions');
   const actions = (parent: HTMLElement, ids: readonly string[]) => {
     const list = node('ul');
     list.className = 'actions';
@@ -235,7 +237,7 @@ export function createDemoWorkspace(config: {
   });
   quick.append(quickStatus, quickManage);
   views.account.querySelector('.account-context')!.append(quick);
-  oldActions.remove();
+  controlActions.remove();
 
   const progress = panelOf('activity-title');
   const auditLog = node('section');

@@ -255,50 +255,7 @@ code {
   font-weight: 600;
 }
 
-.site-footer {
-  margin-top: auto;
-  border-top: 1px solid var(--border);
-}
-
-.footer-inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding-top: 1.25rem;
-  padding-bottom: 1.25rem;
-  color: var(--dim);
-  font-size: 0.9rem;
-}
-
-.footer-inner .lace-badge {
-  margin-left: 0;
-}
-
-/* --- layout ----------------------------------------------------------------------------- */
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1.25rem;
-  padding-top: 1.5rem;
-  padding-bottom: 2.5rem;
-}
-
-@media (min-width: 1000px) {
-  .layout {
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-    align-items: start;
-  }
-
-  .intro,
-  .panel-actions,
-  .evidence,
-  .notes {
-    grid-column: 1 / -1;
-  }
-}
-
+/* --- workspace content ------------------------------------------------------------------ */
 .intro {
   max-width: 68ch;
   color: var(--muted);
@@ -952,10 +909,8 @@ body.workspace-app {
 .workspace-app > .mock-banner {
   flex-shrink: 0;
 }
-.workspace-app > .site-footer {
-  display: none;
-}
 main.workspace-shell {
+  display: grid;
   flex: 1;
   min-height: 0;
   max-width: 1600px;
