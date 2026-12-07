@@ -1185,6 +1185,15 @@ qualification yet. `PARTIAL_SUCCESS` and unavailable evidence
 still stay unresolved. Reopening the account checks the exact originals
 read-only and restores the failed-leg label when the configured local chain
 readers are available.
+The pinned candidate ACC's `deposit_unshielded` call uses a guaranteed
+transcript. In the isolated stale-state probe, a competing deposit finalized
+first and the saved original returned a submission error without an exact
+finalized result. This is **unresolved**, not the `FAILURE` needed for the
+reviewed repair. Its bridge output remains fenced; a future recovery path
+must prove terminal non-inclusion after the original's validity window before
+reuse. The current demo does not automate that recovery.
+[Issue #401](https://github.com/input-output-hk/midnight-passport-sdk/issues/401)
+tracks the required terminal-reconciliation path.
 If two tabs race after preparing a repair, the losing tab cannot submit its
 unfenced deposit. Its worker releases that exact unattempted reservation only
 after the shared journal proves a competing review or fence won. Reopen and

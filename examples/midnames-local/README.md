@@ -1759,11 +1759,8 @@ retry; compare the private original output and the dispatch journal separately.
 `UNRESOLVED` means no exact node-finalized indexed result was observed; it is
 **not** proof that submission did not happen or permission to release and retry
 the bridge output. `PARTIAL_SUCCESS` records indexed segment results when present
-and marks them unavailable otherwise. `depositSegmentFailed` is true only when
-the exact three-segment map shows the base segment and fee intent succeeded and
-the sole ACC deposit segment failed. This is diagnostic: it does not bind the
-NIGHT input to the saved bridge output or authorize the failed-deposit repair
-path. A diagnostic `SUCCESS` or `FAILURE` is tied only to this original
+and marks them unavailable otherwise; it does not authorize the failed-deposit
+repair path. A diagnostic `SUCCESS` or `FAILURE` is tied only to this original
 and the selected local chain. Keep transaction bytes, wallet keys and proof
 witnesses outside the public receipt.
 
@@ -1789,6 +1786,18 @@ original appeared in the bounded node/indexer observation, so its status is
 `UNRESOLVED`. Its private original, bridge output and isolated chain volumes
 remain preserved. This demonstrates the safe observation boundary; it does
 not qualify a failed-deposit replacement or recovery from a finalized failure.
+The [redacted transcript-classification receipt](evidence/candidate-guaranteed-night-deposit-20261207.json)
+records read-only decoding of that saved original: `deposit_unshielded` is in a
+**guaranteed** transcript, not a fallible one. The competing state change
+therefore did not exercise a failed fallible deposit segment. The observed
+pre-inclusion submission error is consistent with the [upstream node report
+on guaranteed-state conflicts](https://github.com/midnightntwrk/midnight-node/issues/2056),
+but it does not prove which node rejection path this original took. Do not
+relabel it as a finalized `FAILURE` or `PARTIAL_SUCCESS`; the original remains
+fenced. A safe terminal path for a state-invalid guaranteed original needs
+separate node/indexer and expiry qualification before any bridge release.
+[Issue #401](https://github.com/input-output-hk/midnight-passport-sdk/issues/401)
+tracks this distinct guaranteed-original recovery.
 
 If the withdrawal finalized and the deposit has no dispatch fence, continuing
 the original intent can prepare its deposit. After either dispatch fence, check

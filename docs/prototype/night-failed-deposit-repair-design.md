@@ -13,6 +13,20 @@ request, credential, source binding, reviewed name, recipient ACC, withdrawal
 ID, and failed deposit ID. A pending, unavailable, or `PARTIAL_SUCCESS` deposit
 is **not** eligible.
 
+This terminal-result repair is a narrow path. The pinned candidate ACC's
+saved `deposit_unshielded` call has a guaranteed transcript. A deliberate
+stale-state competitor in the 2026-12-07 isolated run caused an original
+submission error with no exact finalized result, not a failed fallible
+segment. That original remains `UNRESOLVED` and fenced. The upstream
+[node report on guaranteed-state conflicts](https://github.com/midnightntwrk/midnight-node/issues/2056)
+documents pre-dispatch rejection and silent mempool eviction on a related
+Ledger 9 path; it does not establish a terminal result for our original.
+No expiry, absent indexer row or lost watch reply alone authorizes reuse of
+its bridge output. State-invalid guaranteed deposits require a separately
+qualified terminal-reconciliation path; do not broaden this `FAILURE` repair
+by interpreting a submission error as a finalized failure. [Issue #401](https://github.com/input-output-hk/midnight-passport-sdk/issues/401)
+tracks that distinct guaranteed-original recovery.
+
 ## Required transition
 
 1. Reopen the exact journal. Verify the withdrawal `SUCCESS` and deposit

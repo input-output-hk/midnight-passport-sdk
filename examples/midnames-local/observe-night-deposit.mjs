@@ -6,10 +6,7 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFinalizedNightObservation } from '../../apps/passport-dapp/src/midnames/night-finality.ts';
-import {
-  observedNightDepositIntent,
-  observedPartialNightDepositFailure,
-} from '../../apps/passport-dapp/src/midnames/night-deposit-observation.ts';
+import { observedNightDepositIntent } from '../../apps/passport-dapp/src/midnames/night-deposit-observation.ts';
 
 const hex64 = /^[a-f0-9]{64}$/;
 const identifier = /^[a-f0-9]{66}$/;
@@ -48,7 +45,6 @@ let result = 'UNRESOLVED';
 let block;
 let segments;
 let depositIntent;
-let depositSegmentFailed = false;
 if (observed) {
   depositIntent = observedNightDepositIntent(observed.transaction, target);
   result = observed.status;
@@ -66,12 +62,6 @@ if (observed) {
     });
     assert.equal(new Set(segments.map(({ id }) => id)).size, segments.length);
   }
-  if (result === 'PARTIAL_SUCCESS')
-    depositSegmentFailed = observedPartialNightDepositFailure(
-      observed.transaction,
-      target,
-      segments,
-    );
 }
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -93,14 +83,13 @@ const receipt = {
   ...(block && { block }),
   ...(depositIntent !== undefined && { depositIntent }),
   ...(segments && { segments }),
-  ...(result === 'PARTIAL_SUCCESS' && { depositSegmentFailed }),
   ...(result === 'PARTIAL_SUCCESS' && (!segments || segments.length === 0)
     ? { segmentsUnavailable: true }
     : {}),
   limits:
     result === 'UNRESOLVED'
       ? 'No exact node-finalized indexer result was observed; absence is not terminal failure or permission to retry.'
-      : 'The indexed transaction bytes and IDs match the original, its block is node-canonical and finalized, and its deposit has one NIGHT input with no extra outputs or effects. The input is not bound to a saved withdrawal output; this diagnostic alone never authorizes repair or retry. A failed deposit segment in PARTIAL_SUCCESS is diagnostic only and needs bridge-output and journal reconciliation before repair.',
+      : 'The indexed transaction bytes and IDs match the original, its block is node-canonical and finalized, and its deposit has one NIGHT input with no extra outputs or effects. The input is not bound to a saved withdrawal output; this diagnostic alone never authorizes repair or retry. PARTIAL_SUCCESS needs separate segment interpretation before repair.',
 };
 writeFileSync(output, JSON.stringify(receipt, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
 console.log(JSON.stringify({ result, block: block ?? null }));
