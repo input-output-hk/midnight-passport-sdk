@@ -25,6 +25,23 @@ export interface DeviceNightDepositRequest {
   readonly proven: Uint8Array;
   /** Exact durable failed-deposit approval, required only for a replacement. */
   readonly repairReviewId?: string;
+  /** Terminal absence has a separate, evidence-bound approval from finalized FAILURE. */
+  readonly repairKind?: 'terminal';
+}
+
+function checkedRepair(row: Record<string, unknown>) {
+  if (
+    (row.repairReviewId !== undefined &&
+      (typeof row.repairReviewId !== 'string' ||
+        !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(row.repairReviewId))) ||
+    (row.repairKind !== undefined &&
+      (row.repairKind !== 'terminal' || row.repairReviewId === undefined))
+  )
+    throw new Error('Invalid NIGHT deposit repair request.');
+  return {
+    ...(typeof row.repairReviewId === 'string' && { repairReviewId: row.repairReviewId }),
+    ...(row.repairKind === 'terminal' && { repairKind: 'terminal' as const }),
+  };
 }
 
 /** The worker does not trust a page-to-worker TypeScript cast or a mutated buffer. */
@@ -48,9 +65,6 @@ export function checkedDeviceNightDepositRequest(value: unknown): DeviceNightDep
     !(row.proven instanceof Uint8Array) ||
     row.proven.length === 0 ||
     row.proven.length > MAX_PROVEN_BYTES ||
-    (row.repairReviewId !== undefined &&
-      (typeof row.repairReviewId !== 'string' ||
-        !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(row.repairReviewId))) ||
     ((scope.bindingId !== undefined || scope.manifestSha256 !== undefined) && !candidate)
   )
     throw new Error('Invalid NIGHT deposit request.');
@@ -67,7 +81,7 @@ export function checkedDeviceNightDepositRequest(value: unknown): DeviceNightDep
     target: row.target,
     output: checkedNightBridgeOutput(row.output),
     proven: Uint8Array.from(row.proven),
-    ...(typeof row.repairReviewId === 'string' && { repairReviewId: row.repairReviewId }),
+    ...checkedRepair(row),
   };
 }
 
@@ -121,6 +135,7 @@ type VerifyDepositOutput = (
   output: NightBridgeOutput,
   prior?: NightSendLeg,
   repairReviewId?: string,
+  repairKind?: 'terminal',
 ) => Promise<NightBridgeOutput>;
 
 async function sealedPreparedLeg(
@@ -141,6 +156,25 @@ async function sealedPreparedLeg(
     identifiers: [...original.identifiers],
     ...(sealedOriginal && { sealedOriginal }),
   };
+}
+
+function exactPrepared(pending: PreparedDeposit | undefined, leg: NightSendLeg): boolean {
+  return (
+    !!pending &&
+    leg.hash === pending.original.hash &&
+    JSON.stringify(leg.identifiers) === JSON.stringify(pending.original.identifiers)
+  );
+}
+
+function requestForBridge(
+  request: DeviceNightDepositRequest,
+  bridge: string,
+  networkId: string,
+  enabled: boolean,
+): boolean {
+  return (
+    networkId === 'undeployed' && enabled && HEX.test(bridge) && request.output.owner === bridge
+  );
 }
 
 async function releaseUnfencedNightDeposit(
@@ -222,12 +256,7 @@ export function deviceNightDeposit(
       let reservation: Parameters<DepositFacade['revert']>[0] | undefined;
       try {
         const request = checkedDeviceNightDepositRequest(value);
-        if (
-          networkId !== 'undeployed' ||
-          !enabled ||
-          !HEX.test(bridge) ||
-          request.output.owner !== bridge
-        )
+        if (!requestForBridge(request, bridge, networkId, enabled))
           throw new Error('The original controlled NIGHT output is unavailable to this wallet.');
         const verified = checkedNightBridgeOutput(
           await verifyOutput(
@@ -236,10 +265,13 @@ export function deviceNightDeposit(
             request.output,
             prepared?.original,
             request.repairReviewId,
+            request.repairKind,
           ),
         );
         // The worker can release an attempted in-memory original only after
         // its own journal and canonical failed-leg check accepted the repair.
+        if (request.repairKind === 'terminal' && prepared?.attempted)
+          await facade.revert(prepared.finalized);
         prepared = undefined;
         if (
           verified.owner !== bridge ||
@@ -285,13 +317,7 @@ export function deviceNightDeposit(
     async submit(original: NightSendLeg): Promise<string> {
       const checked = checkedDeviceNightLeg(original);
       const pending = prepared;
-      if (
-        releasing ||
-        !pending ||
-        pending.attempted ||
-        checked.hash !== pending.original.hash ||
-        JSON.stringify(checked.identifiers) !== JSON.stringify(pending.original.identifiers)
-      )
+      if (releasing || !pending || pending.attempted || !exactPrepared(pending, checked))
         throw new Error('Only the fenced original NIGHT deposit can be dispatched once.');
       // Reserve before the asynchronous IndexedDB read: concurrent worker RPCs must not both dispatch.
       pending.attempted = true;

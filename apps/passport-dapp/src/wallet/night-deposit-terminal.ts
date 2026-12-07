@@ -14,11 +14,14 @@ export async function inspectSavedNightDeposit(
   scope: BrowserNightSendScope,
   key: CryptoKey,
   config: DevWalletConfig,
+  throughHeight?: number,
   factory: IDBFactory = indexedDB,
   scan: typeof scanGuaranteedNightDeposit = scanGuaranteedNightDeposit,
 ): Promise<GuaranteedNightDepositScan> {
   if (config.networkId !== scope.networkId)
     throw new Error('The saved NIGHT original belongs to another wallet network.');
+  if (throughHeight !== undefined && (!Number.isSafeInteger(throughHeight) || throughHeight < 0))
+    throw new Error('The NIGHT terminal scan block height is invalid.');
   const journal = await openBrowserNightSendJournal(factory, scope);
   try {
     const saved = await journal.readActive();
@@ -36,6 +39,7 @@ export async function inspectSavedNightDeposit(
         leg: deposit,
         target: intent.target,
         beforeSubmit: depositEvidence.beforeSubmit,
+        ...(throughHeight !== undefined && { throughHeight }),
         nodeUrl: config.nodeUri,
         indexerUrl: config.indexerUri,
       });

@@ -111,9 +111,9 @@ export async function createDevWallet(
         throw walletBackgroundError(error, 'deposit-release');
       }
     },
-    async inspectSavedDeposit(scope) {
+    async inspectSavedDeposit(scope, throughHeight) {
       try {
-        const result = await client.request('inspectSavedNightDeposit', scope);
+        const result = await client.request('inspectSavedNightDeposit', { scope, throughHeight });
         return checkedNightTerminalReply(result);
       } catch (error) {
         throw walletBackgroundError(error);

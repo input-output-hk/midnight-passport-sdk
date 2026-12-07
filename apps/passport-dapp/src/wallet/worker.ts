@@ -88,8 +88,18 @@ const methods: Record<string, (input: unknown) => Promise<unknown>> = {
   async inspectSavedNightDeposit(input) {
     if (!wallet?.nightBridge || !input || typeof input !== 'object' || Array.isArray(input))
       throw new Error('Invalid NIGHT terminal inspection request.');
+    const row = input as Record<string, unknown>;
+    if (
+      !row.scope ||
+      typeof row.scope !== 'object' ||
+      Array.isArray(row.scope) ||
+      (row.throughHeight !== undefined &&
+        (!Number.isSafeInteger(row.throughHeight) || (row.throughHeight as number) < 0))
+    )
+      throw new Error('Invalid NIGHT terminal inspection request.');
     return wallet.nightBridge.inspectSavedDeposit(
-      input as Parameters<NonNullable<DevWallet['nightBridge']>['inspectSavedDeposit']>[0],
+      row.scope as Parameters<NonNullable<DevWallet['nightBridge']>['inspectSavedDeposit']>[0],
+      row.throughHeight as number | undefined,
     );
   },
   async balanceNightWithdrawalFee(input) {

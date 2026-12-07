@@ -415,3 +415,66 @@ test('attempted worker original is released only after the failed-leg repair gua
   await deposit.submit(replacementLeg);
   assert.equal(dispatches, 2);
 });
+
+test('attempted terminal original is reverted only after the worker accepts its exact review', async () => {
+  const reviewId = '12345678-1234-1234-1234-123456789abc';
+  let approved = false;
+  let reverted = 0;
+  let dispatches = 0;
+  let nextHash = depositHash;
+  const facade = Object.assign(Object.create(null) as WalletFacade, {
+    adoptTransaction: () => ({}),
+    balanceUnboundTransaction: async () => ({}),
+    signRecipe: async () => ({}),
+    finalizeRecipe: async () => ({ serialize: () => Uint8Array.of(7) }),
+    submitTransaction: async () => {
+      dispatches++;
+      if (dispatches === 1) throw new Error('lost original reply');
+      return identifier;
+    },
+    revert: async () => {
+      reverted++;
+    },
+  });
+  const deposit = deviceNightDeposit(
+    facade,
+    async () => {
+      throw new Error('No real signature');
+    },
+    async () => [coin],
+    bridge,
+    'undeployed',
+    true,
+    async (_scope, _target, _output, prior, id, kind) => {
+      if (
+        prior &&
+        (!approved || prior.hash !== depositHash || id !== reviewId || kind !== 'terminal')
+      )
+        throw new Error('Terminal original is not approved.');
+      return output;
+    },
+    async (_scope, leg) => leg.hash === nextHash,
+    () => ({ ...transaction, transactionHash: () => nextHash }),
+    (owner) => String(owner),
+  );
+  await deposit.prepare(request);
+  await assert.rejects(deposit.submit(original), /lost original reply/);
+  await assert.rejects(
+    deposit.prepare({ ...request, repairReviewId: reviewId, repairKind: 'terminal' }),
+    /not approved/,
+  );
+  assert.equal(reverted, 0);
+  assert.equal(dispatches, 1);
+  approved = true;
+  nextHash = '6'.repeat(64);
+  const replacementLeg = await deposit.prepare({
+    ...request,
+    repairReviewId: reviewId,
+    repairKind: 'terminal',
+  });
+  assert.equal(reverted, 1);
+  assert.equal(replacementLeg.hash, nextHash);
+  await assert.rejects(deposit.submit(original), /fenced original/);
+  await deposit.submit(replacementLeg);
+  assert.equal(dispatches, 2);
+});

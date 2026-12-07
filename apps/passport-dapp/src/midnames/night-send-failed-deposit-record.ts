@@ -112,12 +112,13 @@ function uniqueReplacement(
   next: NightSendLeg,
   previous: NightSendLeg | undefined,
   seen: ReadonlySet<string | undefined>,
+  mixed: boolean,
 ) {
   return (
     !seen.has(failed.hash) &&
     !seen.has(next.hash) &&
     failed.hash !== next.hash &&
-    (!previous || sameFailedDepositLeg(previous, failed))
+    (mixed || !previous || sameFailedDepositLeg(previous, failed))
   );
 }
 
@@ -128,6 +129,7 @@ export function checkedFailedDepositRecords(
   intent: NightSendIntent,
   withdrawal: NightSendLeg | undefined,
   deposit: NightSendLeg | undefined,
+  mixed = false,
 ): { pending?: FailedDepositReview; history?: readonly FailedDepositRepair[] } {
   if ((pending !== undefined || history !== undefined) && (!withdrawal || !deposit))
     throw new Error('Stored NIGHT failed-deposit repair lacks its original legs.');
@@ -144,7 +146,7 @@ export function checkedFailedDepositRecords(
     const row = item as Record<string, unknown>;
     const failed = leg(row.failedDeposit);
     const next = leg(row.replacementDeposit);
-    if (!uniqueReplacement(failed, next, repairs.at(-1)?.replacementDeposit, seen))
+    if (!uniqueReplacement(failed, next, repairs.at(-1)?.replacementDeposit, seen, mixed))
       throw new Error('Stored NIGHT failed-deposit history is inconsistent.');
     const approved = review(row, intent, failed);
     repairs.push({
@@ -157,7 +159,7 @@ export function checkedFailedDepositRecords(
     seen.add(failed.hash);
   }
   const last = repairs.at(-1);
-  if (last && (!deposit || !sameFailedDepositLeg(last.replacementDeposit, deposit)))
+  if (!mixed && last && (!deposit || !sameFailedDepositLeg(last.replacementDeposit, deposit)))
     throw new Error('Stored NIGHT failed-deposit history is inconsistent.');
   const latest = pending === undefined || !deposit ? undefined : review(pending, intent, deposit);
   return {
@@ -201,7 +203,8 @@ export function failedDepositRepairMethods(
           !same(row.intent, expected) ||
           !same(row.withdrawal, first) ||
           !same(row.deposit, failed) ||
-          (row.failedDepositRepairs?.length ?? 0) >= 8
+          row.pendingTerminalDepositRepair ||
+          (row.failedDepositRepairs?.length ?? 0) + (row.terminalDepositRepairs?.length ?? 0) >= 8
         )
           throw new Error('Only the exact failed NIGHT deposit can be reviewed for repair.');
         tx.objectStore('active').put(
@@ -253,7 +256,12 @@ export function failedDepositRepairMethods(
               repair.failedDeposit.hash === next.hash ||
               repair.replacementDeposit.hash === next.hash,
           ) ||
-          (row.failedDepositRepairs?.length ?? 0) >= 8
+          row.terminalDepositRepairs?.some(
+            (repair) =>
+              repair.originalDeposit.hash === next.hash ||
+              repair.replacementDeposit.hash === next.hash,
+          ) ||
+          (row.failedDepositRepairs?.length ?? 0) + (row.terminalDepositRepairs?.length ?? 0) >= 8
         )
           throw new Error('The failed NIGHT deposit repair fence changed or was already used.');
         const {

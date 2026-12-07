@@ -59,7 +59,10 @@ export interface DevWallet {
     ): Promise<NightSendLeg & { readonly sealedOriginal?: SealedNightOriginal }>;
     submitDeposit(original: NightSendLeg): Promise<string>;
     releaseUnfencedDeposit(original: NightSendLeg, reviewId: string): Promise<boolean>;
-    inspectSavedDeposit(scope: BrowserNightSendScope): Promise<GuaranteedNightDepositScan>;
+    inspectSavedDeposit(
+      scope: BrowserNightSendScope,
+      throughHeight?: number,
+    ): Promise<GuaranteedNightDepositScan>;
     balanceWithdrawalFee(request: DeviceNightWithdrawalFeeRequest): Promise<Uint8Array>;
     prepareDustRegistration(): Promise<NightSendLeg>;
     submitDustRegistration(original: NightSendLeg): Promise<string>;

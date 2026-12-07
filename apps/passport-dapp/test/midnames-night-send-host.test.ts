@@ -295,8 +295,9 @@ async function connectedJourney(
         calls.push('release-unfenced-deposit');
         return true;
       },
-      inspectSavedDeposit: async () => {
+      inspectSavedDeposit: async (_scope, throughHeight) => {
         if (!captureEvidence) throw new Error('The send fixture has no terminal evidence.');
+        assert.equal(throughHeight, 8);
         const saved = await host.readActive();
         assert.deepEqual(saved?.deposit, nextDeposit);
         assert.ok(saved.depositEvidence);
@@ -535,7 +536,7 @@ async function connectedJourney(
   assert.deepEqual((await host.readActive())?.deposit, deposit);
   if (captureEvidence)
     assert.equal((await host.readActive())?.depositEvidence?.beforeSubmit.height, 7);
-  if (captureEvidence) assert.equal((await host.inspectSavedDeposit()).releaseAuthorized, false);
+  if (captureEvidence) assert.equal((await host.inspectSavedDeposit(8)).releaseAuthorized, false);
   host = await openHost();
   assert.deepEqual((await host.readActive())?.deposit, deposit);
   if (terminal === 'deposit') {

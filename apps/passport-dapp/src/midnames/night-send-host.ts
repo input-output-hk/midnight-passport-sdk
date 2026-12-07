@@ -13,6 +13,9 @@ import { validNightCredentialBytes } from './night-send-credential.js';
 import { readFinalizedNightFailure, readFinalizedNightLeg } from './night-finality.js';
 import { captureNightDepositAnchor } from './night-send-anchor.js';
 import { repairFailedNightDeposit } from './night-send-deposit-repair.js';
+import { connectedTerminalInspection, terminalRepairAction } from './night-send-host-terminal.js';
+import { selectedOwnerGuard } from './night-send-host-selection.js';
+import type { GuaranteedNightDepositScan } from './night-terminal-scan.js';
 import {
   sendNightByName,
   type NightSendIntent,
@@ -28,7 +31,7 @@ import {
 } from './night-send-journal.js';
 import type { DevWallet } from '../wallet/contracts.js';
 
-interface ConnectedNightSendOptions {
+export interface ConnectedNightSendOptions {
   readonly account: PassportAccount;
   readonly scope: BrowserNightSendScope;
   readonly wallet: DevWallet;
@@ -53,6 +56,13 @@ interface ConnectedNightSendOptions {
     failedDeposit: NightSendLeg,
     current: NightSendIntent | NightUnresolvedObservation,
   ) => Promise<boolean>;
+  readonly reviewTerminalDeposit?: (
+    original: NightSendIntent,
+    withdrawal: NightSendLeg,
+    terminalDeposit: NightSendLeg,
+    current: NightSendIntent | NightUnresolvedObservation,
+    scan: GuaranteedNightDepositScan,
+  ) => Promise<boolean>;
   /** Check that the selected account, credential and wallet still match this host. */
   readonly checkScope: () => void;
   /** Check the exact named route after the actual owner credential ceremony. */
@@ -72,7 +82,7 @@ interface ConnectedNightSendOptions {
   readonly provisionalLocal?: boolean;
 }
 
-interface ConnectedNightSendDeps {
+export interface ConnectedNightSendDeps {
   readonly journal: typeof openBrowserNightSendJournal;
   readonly finalized: typeof readFinalizedNightLeg;
   readonly failed?: typeof readFinalizedNightFailure;
@@ -287,7 +297,12 @@ function depositPort(
   checkSelected: () => void,
   deps: ConnectedNightSendDeps,
 ) {
-  return async (intent: NightSendIntent, withdrawal: NightSendLeg, repairReviewId?: string) => {
+  return async (
+    intent: NightSendIntent,
+    withdrawal: NightSendLeg,
+    repairReviewId?: string,
+    repairKind?: 'terminal',
+  ) => {
     checkSelected();
     const recipient =
       intent.recipientBindingId === 'acc-s3r1.1' && options.oldRecipient
@@ -328,6 +343,7 @@ function depositPort(
       output,
       proven,
       ...(repairReviewId && { repairReviewId }),
+      ...(repairKind && { repairKind }),
     });
     if (beforeSubmit && !original.sealedOriginal)
       throw new Error('The device wallet did not retain the encrypted NIGHT original.');
@@ -415,20 +431,6 @@ async function checkDeviceWalletNetwork(wallet: DevWallet, network: NetworkConfi
     throw new Error('The device wallet and named-send chain configuration differ.');
 }
 
-function connectedTerminalInspection(
-  bridge: NonNullable<DevWallet['nightBridge']>,
-  scope: BrowserNightSendScope,
-  rawBridge: string,
-  checkSelected: () => void,
-) {
-  return async () => {
-    checkSelected();
-    if ((await bridge.getAddress()) !== rawBridge)
-      throw new Error('The saved NIGHT bridge differs from this wallet.');
-    return bridge.inspectSavedDeposit(scope);
-  };
-}
-
 /** Compose the owner and device-held wallet without giving the resolver signing authority. */
 export async function createConnectedNightSend(
   options: ConnectedNightSendOptions,
@@ -437,18 +439,7 @@ export async function createConnectedNightSend(
 ) {
   const { account, wallet } = options;
   const { scope, network, bridge } = checkedSelection(options);
-  const checkSelected = () => {
-    options.checkScope();
-    if (
-      account.address !== scope.source ||
-      account.networkId !== network.networkId ||
-      account.bindingId !== network.bindingId ||
-      account.scheme !== 'jubjub-schnorr' ||
-      !validNightCredentialBytes(account.credentialId) ||
-      hex(account.credentialId) !== scope.credentialId
-    )
-      throw new Error('The selected NIGHT owner changed. Reopen the original payment.');
-  };
+  const checkSelected = selectedOwnerGuard(options, scope, network);
   checkSelected();
   await checkDeviceWalletNetwork(wallet, network);
   const rawBridge = await bridge.getAddress();
@@ -552,8 +543,8 @@ export async function createConnectedNightSend(
         journal.close();
       }
     },
-    async repairFailedDeposit() {
-      return repairConnectedDeposit({
+    repairFailedDeposit: () =>
+      repairConnectedDeposit({
         options,
         deps,
         factory,
@@ -565,8 +556,20 @@ export async function createConnectedNightSend(
         finalized,
         prepareDeposit,
         checkSelected,
-      });
-    },
+      }),
+    repairTerminalDeposit: terminalRepairAction({
+      options,
+      deps,
+      factory,
+      scope,
+      network,
+      bridge,
+      rawBridge,
+      isSupportedRecipient,
+      finalized,
+      prepareDeposit,
+      checkSelected,
+    }),
     inspectSavedDeposit: connectedTerminalInspection(bridge, scope, rawBridge, checkSelected),
     async readActive(): Promise<BrowserNightSendRecord | undefined> {
       checkSelected();

@@ -165,7 +165,7 @@ export async function createWalletRuntime(
     rawBridge,
     config.networkId,
     true,
-    (scope, target, output, prior, repairReviewId) =>
+    (scope, target, output, prior, repairReviewId, repairKind) =>
       journaledNightBridgeOutput(
         scope,
         target,
@@ -177,6 +177,8 @@ export async function createWalletRuntime(
         undefined,
         prior,
         repairReviewId,
+        repairKind,
+        (throughHeight) => inspectSavedNightDeposit(scope, nightSealKey, config, throughHeight),
       ),
     (scope, original, output, target, sealed) =>
       sealed
@@ -224,7 +226,8 @@ export async function createWalletRuntime(
     prepareDeposit: (request) => deposit.prepare(request),
     submitDeposit: (original) => deposit.submit(original),
     releaseUnfencedDeposit: (original, reviewId) => deposit.releaseUnfenced(original, reviewId),
-    inspectSavedDeposit: (scope) => inspectSavedNightDeposit(scope, nightSealKey, config),
+    inspectSavedDeposit: (scope, throughHeight) =>
+      inspectSavedNightDeposit(scope, nightSealKey, config, throughHeight),
     balanceWithdrawalFee: (request) => withdrawalFee(request),
     prepareDustRegistration: () => dustRegistration.prepare(),
     submitDustRegistration: (original) => dustRegistration.submit(original),

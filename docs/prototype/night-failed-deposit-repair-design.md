@@ -34,8 +34,13 @@ retains the previous ciphertext in its history. This is evidence retention,
 not terminal proof or permission to release and reuse the bridge output.
 The selected wallet worker can decrypt that exact saved original and run the
 bounded node/Indexer API v4 terminal scan without returning the signed bytes
-to the page. The result remains read-only and always refuses release; it is
-not wired to the reviewed replacement transition.
+to the page. The scan result remains read-only and always refuses release. A
+separate local source transition requires fresh review, an unchanged name
+observation and original recipient binding, a durable approval, and a second
+worker-held scan pinned to the same finalized block before wallet reservation
+release. The journal fences a distinct replacement while retaining every
+original ID and its encrypted evidence. This terminal path has focused tests;
+its live Ledger 9 failure-to-success qualification is still open.
 
 ## Required transition
 

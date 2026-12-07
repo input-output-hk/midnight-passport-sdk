@@ -12,11 +12,16 @@ export function failedNamedNightStatus({ leg, hash }: FailedOriginal): string {
   return `The original NIGHT ${leg} ${hash} is indexed as FAILURE in a node-canonical finalized block. Keep the original IDs and inspect the saved payment. Do not retry or start another payment automatically.`;
 }
 
-export function settledNamedNightStatus(result: ConnectedNightResult, repaired = false): string {
+export function settledNamedNightStatus(
+  result: ConnectedNightResult,
+  repaired: boolean | 'terminal' = false,
+): string {
   if (result.phase === 'completed')
-    return repaired
-      ? 'The saved withdrawal and replacement NIGHT deposit finalized. The failed deposit ID remains in the audit history. Refresh the originally reviewed recipient ACC to check its balance.'
-      : 'Both original NIGHT payment legs finalized. Refresh the originally reviewed recipient ACC to check its balance.';
+    return repaired === 'terminal'
+      ? 'The saved withdrawal and reviewed replacement NIGHT deposit finalized. The expired absent deposit ID remains in the audit history. Refresh the originally reviewed recipient ACC to check its balance.'
+      : repaired
+        ? 'The saved withdrawal and replacement NIGHT deposit finalized. The failed deposit ID remains in the audit history. Refresh the originally reviewed recipient ACC to check its balance.'
+        : 'Both original NIGHT payment legs finalized. Refresh the originally reviewed recipient ACC to check its balance.';
   if (result.phase === 'withdrawal-failed' || result.phase === 'deposit-failed') {
     const leg = result.phase === 'withdrawal-failed' ? result.withdrawal : result.deposit;
     if (!leg) throw new Error('The failed original NIGHT leg is missing its transaction ID.');

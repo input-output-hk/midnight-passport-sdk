@@ -50,6 +50,7 @@ test('selected wallet decrypts only the saved original for a read-only terminal 
     assert.deepEqual(input.beforeSubmit, { height: 7, hash: '5'.repeat(64) });
     assert.equal(input.nodeUrl, config.nodeUri);
     assert.equal(input.indexerUrl, config.indexerUri);
+    assert.equal(input.throughHeight, 8);
     scanned = input.original;
     return {
       status: 'ABSENT_AFTER_TTL' as const,
@@ -65,7 +66,7 @@ test('selected wallet decrypts only the saved original for a read-only terminal 
     await journal.createIntent(intent);
     await journal.fenceLeg('withdraw', withdrawal);
     await assert.rejects(
-      inspectSavedNightDeposit(scope, key, config, factory, scan),
+      inspectSavedNightDeposit(scope, key, config, 8, factory, scan),
       /no encrypted terminal evidence/,
     );
     await journal.fenceDeposit(deposit, {
@@ -81,12 +82,17 @@ test('selected wallet decrypts only the saved original for a read-only terminal 
         scope,
         await nightOriginalSealKey(new Uint8Array(64).fill(8)),
         config,
+        8,
         factory,
         scan,
       ),
     );
     assert.equal(calls, 0);
-    const result = await inspectSavedNightDeposit(scope, key, config, factory, scan);
+    await assert.rejects(
+      inspectSavedNightDeposit(scope, key, config, -1, factory, scan),
+      /height is invalid/,
+    );
+    const result = await inspectSavedNightDeposit(scope, key, config, 8, factory, scan);
     assert.equal(result.status, 'ABSENT_AFTER_TTL');
     assert.equal(result.releaseAuthorized, false);
     assert.deepEqual(scanned, new Uint8Array(3));

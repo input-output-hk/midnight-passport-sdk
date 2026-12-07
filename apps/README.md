@@ -1191,21 +1191,28 @@ first and the saved original returned a submission error without an exact
 finalized result. This is **unresolved**, not the `FAILURE` needed for the
 reviewed repair. Its bridge output remains fenced; a future recovery path
 must prove terminal non-inclusion after the original's validity window before
-reuse. The current demo does not automate that recovery.
-The next local source slice prepares that proof by capturing a node-canonical
+reuse. The current source offers a separately reviewed replacement after a
+bounded terminal scan, but has no native failure-to-success qualification.
+It captures a node-canonical
 finalized block before deposit preparation and sealing the exact signed
 deposit transaction under a purpose-separated key derived inside the passkey
 wallet worker. The browser fences only the encrypted bytes, original IDs and
 anchor in one IndexedDB transaction. The worker checks that same ciphertext
 before dispatch, and a reviewed failed-deposit replacement keeps the prior
-encrypted evidence in its history. This does **not** yet authorize retry:
-terminal non-inclusion, wallet output release, fresh review and a native
-failure-to-success run are still required.
+encrypted evidence in its history. Terminal non-inclusion alone does not
+authorize retry: the selected wallet independently rescans the same finalized
+block, verifies the exact prior ID and output, then releases an attempted
+local reservation before preparing a distinct replacement.
 The selected wallet worker can reopen and decrypt this evidence for a bounded
 read-only terminal scan. Its page reply contains only the status, block bounds,
 TTL and count; the signed bytes stay in the worker. Even an
 `ABSENT_AFTER_TTL` reply has `releaseAuthorized: false` and does not change the
-saved payment or wallet reservation.
+saved payment or wallet reservation. On **Resume original NIGHT payment**, an
+eligible saved deposit follows a separate consent step naming the original
+recipient, current name observation, saved IDs and finalized scan block. The
+journal atomically fences one replacement and retains the original encrypted
+evidence. The source path has focused worker, journal and page checks; a native
+Ledger 9 failure-to-success demonstration remains open.
 [Issue #401](https://github.com/input-output-hk/midnight-passport-sdk/issues/401)
 tracks the required terminal-reconciliation path.
 If two tabs race after preparing a repair, the losing tab cannot submit its
