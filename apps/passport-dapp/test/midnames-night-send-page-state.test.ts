@@ -3,6 +3,11 @@ import { test } from 'node:test';
 import { NIGHT_SEND_OPERATIONS } from '../src/midnames/night-send.js';
 import type { BrowserNightSendRecord } from '../src/midnames/night-send-journal.js';
 import {
+  namedNightResultStatus,
+  terminalRepairAvailable,
+} from '../src/midnames/night-send-page-result.js';
+import type { DevWallet } from '../src/wallet/contracts.js';
+import {
   localNightChain,
   localNightEndpoint,
   localNightNetwork,
@@ -36,6 +41,46 @@ const record: BrowserNightSendRecord = {
 };
 const withdrawal = { hash: '6'.repeat(64), identifiers: [`07${'8'.repeat(64)}`] };
 const deposit = { hash: '9'.repeat(64), identifiers: [`07${'a'.repeat(64)}`] };
+
+test('unavailable terminal proof leaves the original held with an immediate explanation', async () => {
+  const active = {
+    ...record,
+    withdrawal,
+    deposit,
+    depositEvidence: {
+      beforeSubmit: { height: 7, hash: 'b'.repeat(64) },
+      sealedOriginal: {
+        version: 1 as const,
+        nonce: new Uint8Array(12),
+        ciphertext: new Uint8Array(17),
+      },
+    },
+  };
+  const scope = {
+    networkId: 'undeployed' as const,
+    source: request.source,
+    credentialId: record.credentialId,
+  };
+  const wallet = {
+    nightBridge: {
+      inspectSavedDeposit: async () => {
+        throw new Error('private indexer detail');
+      },
+    },
+  } as unknown as DevWallet;
+  assert.deepEqual(await terminalRepairAvailable(active, undefined, wallet, scope), {
+    available: false,
+    unavailable: true,
+  });
+  const status = namedNightResultStatus(
+    { phase: 'deposit-pending', withdrawal, deposit },
+    undefined,
+    false,
+    true,
+  );
+  assert.match(status, /remains held.*Terminal absence could not be verified/);
+  assert.doesNotMatch(status, /private indexer detail/);
+});
 
 test('opt-in named NIGHT payment accepts only local demo endpoints', () => {
   assert.equal(localNightNetwork('undeployed'), true);

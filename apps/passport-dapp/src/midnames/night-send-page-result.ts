@@ -3,6 +3,7 @@ import { traceOperation } from '../operation-trace.js';
 import type { DevWallet } from '../wallet/contracts.js';
 import type { BrowserNightSendRecord, BrowserNightSendScope } from './night-send-journal.js';
 import type { NightSendRequest } from './night-send.js';
+import type { createConnectedNightSend } from './night-send-host.js';
 import {
   settledNamedNightStatus,
   type ConnectedNightResult,
@@ -67,4 +68,34 @@ export function namedNightResultStatus(
   if (scanUnavailable && result.phase === 'deposit-pending')
     return 'The saved NIGHT deposit remains held. Terminal absence could not be verified; keep its original IDs and check again later.';
   return settledNamedNightStatus(result, repairStatusKind(failed, terminal));
+}
+
+/** Poll only when a terminal proof is available or no terminal scan was needed. */
+export async function settleSubmittedDeposit(
+  initial: ConnectedNightResult,
+  request: NightSendRequest,
+  connected: Awaited<ReturnType<typeof createConnectedNightSend>>,
+  checkScope: () => void,
+  terminalUnavailable: boolean,
+) {
+  if (terminalUnavailable || initial.phase !== 'deposit-pending') return initial;
+  const withdrawalHash = initial.withdrawal.hash;
+  const depositHash = initial.deposit.hash;
+  const deadline = Date.now() + 10 * 60_000;
+  let result: ConnectedNightResult = initial;
+  while (Date.now() < deadline && result.phase === 'deposit-pending') {
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 5_000));
+    checkScope();
+    const retained = await connected.readActive();
+    if (
+      retained?.intent.requestId !== request.requestId ||
+      retained.withdrawal?.hash !== withdrawalHash ||
+      retained.deposit?.hash !== depositHash
+    )
+      throw new Error('The saved NIGHT payment changed while awaiting finality.');
+    result = await connected.send(request);
+    if (result.withdrawal.hash !== withdrawalHash || result.deposit?.hash !== depositHash)
+      throw new Error('The reconciled NIGHT payment differs from its original IDs.');
+  }
+  return result;
 }

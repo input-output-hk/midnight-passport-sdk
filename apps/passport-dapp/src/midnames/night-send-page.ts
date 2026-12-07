@@ -34,7 +34,6 @@ import {
   NightDepositInterrupted,
   type NightSendIntent,
   type NightSendLeg,
-  type NightSendRequest,
   type NightUnresolvedObservation,
 } from './night-send.js';
 import {
@@ -49,12 +48,12 @@ import {
   recordNamedNightResult,
   namedNightResultStatus,
   repairedFrom,
+  settleSubmittedDeposit,
   terminalRepairAvailable,
 } from './night-send-page-result.js';
 import {
   bindSavedNightInspection,
   failedNamedNightStatus,
-  type ConnectedNightResult,
   type FailedOriginal,
 } from './night-send-terminal-page.js';
 
@@ -431,34 +430,6 @@ function createNamedNightInspector(
   };
 }
 
-async function settleSubmittedDeposit(
-  initial: ConnectedNightResult,
-  request: NightSendRequest,
-  connected: Awaited<ReturnType<typeof connectedPageSend>>,
-  checkScope: () => void,
-) {
-  if (initial.phase !== 'deposit-pending') return initial;
-  const withdrawalHash = initial.withdrawal.hash;
-  const depositHash = initial.deposit.hash;
-  const deadline = Date.now() + 10 * 60_000;
-  let result: ConnectedNightResult = initial;
-  while (Date.now() < deadline && result.phase === 'deposit-pending') {
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 5_000));
-    checkScope();
-    const retained = await connected.readActive();
-    if (
-      retained?.intent.requestId !== request.requestId ||
-      retained.withdrawal?.hash !== withdrawalHash ||
-      retained.deposit?.hash !== depositHash
-    )
-      throw new Error('The saved NIGHT payment changed while awaiting finality.');
-    result = await connected.send(request);
-    if (result.withdrawal.hash !== withdrawalHash || result.deposit?.hash !== depositHash)
-      throw new Error('The reconciled NIGHT payment differs from its original IDs.');
-  }
-  return result;
-}
-
 /** Reference-page action; the journal, wallet and owner remain separate authorities. */
 export function createNamedNightPage(
   host: DemoActionHost,
@@ -543,13 +514,19 @@ export function createNamedNightPage(
         repairTerminal,
       );
       host.stage('reconcile');
-      if (submitted.phase === 'deposit-pending')
+      if (submitted.phase === 'deposit-pending' && !terminal.unavailable)
         host.status(
           failed?.leg === 'deposit' || repairTerminal
             ? 'The saved withdrawal and replacement deposit IDs are recorded. Checking finality.'
             : 'Both original NIGHT payment IDs are saved. Checking their finality.',
         );
-      const result = await settleSubmittedDeposit(submitted, request, connected, checkScope);
+      const result = await settleSubmittedDeposit(
+        submitted,
+        request,
+        connected,
+        checkScope,
+        terminal.unavailable,
+      );
       recordNamedNightResult(host, request, result, repairedFrom(failed, repairTerminal, active));
       await inspect();
       const detail = namedNightResultStatus(result, failed, repairTerminal, terminal.unavailable);
