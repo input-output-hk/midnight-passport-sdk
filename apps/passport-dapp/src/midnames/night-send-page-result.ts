@@ -70,6 +70,15 @@ export function namedNightResultStatus(
   return settledNamedNightStatus(result, repairStatusKind(failed, terminal));
 }
 
+/** Keep a held terminal scan failure visible beside the payment form. */
+export function inlineNamedNightResultStatus(
+  result: ConnectedNightResult,
+  detail: string,
+  terminalUnavailable: boolean,
+): string | undefined {
+  return result.phase.endsWith('-failed') || terminalUnavailable ? detail : undefined;
+}
+
 /** Poll only when a terminal proof is available or no terminal scan was needed. */
 export async function settleSubmittedDeposit(
   initial: ConnectedNightResult,

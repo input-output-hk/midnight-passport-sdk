@@ -46,6 +46,7 @@ import {
 import { registryProfile } from './registry-pins.js';
 import {
   recordNamedNightResult,
+  inlineNamedNightResultStatus,
   namedNightResultStatus,
   repairedFrom,
   settleSubmittedDeposit,
@@ -530,7 +531,8 @@ export function createNamedNightPage(
       recordNamedNightResult(host, request, result, repairedFrom(failed, repairTerminal, active));
       await inspect();
       const detail = namedNightResultStatus(result, failed, repairTerminal, terminal.unavailable);
-      if (result.phase.endsWith('-failed')) status.textContent = detail;
+      const inline = inlineNamedNightResultStatus(result, detail, terminal.unavailable);
+      if (inline) status.textContent = inline;
       host.status(detail);
     } catch (error) {
       if (error instanceof NightOwnerPreSubmitRefused)

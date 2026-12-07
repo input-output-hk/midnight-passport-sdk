@@ -209,6 +209,33 @@ try {
   assert.match(terminalReview.message, /Originally reviewed recipient ACC: 78/);
   assert.match(terminalReview.message, /Absent through finalized block: 8/);
   assert.match(terminalReview.message, /never a new withdrawal or a redirected payment/);
+  const heldInlineStatus = await page.evaluate(async () => {
+    const resultUrl = '/src/midnames/night-send-page-result.ts';
+    const { inlineNamedNightResultStatus } = (await import(
+      resultUrl
+    )) as typeof import('../src/midnames/night-send-page-result.js');
+    const inline = document.querySelector<HTMLElement>('#named-night-status');
+    if (!inline) throw new Error('Named NIGHT inline status is missing.');
+    const previous = inline.textContent;
+    try {
+      const detail =
+        'The saved NIGHT deposit remains held. Terminal absence could not be verified.';
+      inline.textContent =
+        inlineNamedNightResultStatus(
+          {
+            phase: 'deposit-pending',
+            withdrawal: { hash: 'ab'.repeat(32), identifiers: [] },
+            deposit: { hash: 'ef'.repeat(32), identifiers: [] },
+          },
+          detail,
+          true,
+        ) ?? previous;
+      return inline.textContent;
+    } finally {
+      inline.textContent = previous;
+    }
+  });
+  assert.match(heldInlineStatus, /remains held.*Terminal absence could not be verified/);
   if (candidate) {
     assert.equal(await page.locator('#withdraw').isVisible(), false);
     assert.equal(await page.locator('#withdraw').isDisabled(), true);

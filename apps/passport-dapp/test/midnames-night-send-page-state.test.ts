@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { NIGHT_SEND_OPERATIONS } from '../src/midnames/night-send.js';
 import type { BrowserNightSendRecord } from '../src/midnames/night-send-journal.js';
 import {
+  inlineNamedNightResultStatus,
   namedNightResultStatus,
   terminalRepairAvailable,
 } from '../src/midnames/night-send-page-result.js';
@@ -80,6 +81,10 @@ test('unavailable terminal proof leaves the original held with an immediate expl
   );
   assert.match(status, /remains held.*Terminal absence could not be verified/);
   assert.doesNotMatch(status, /private indexer detail/);
+  assert.equal(
+    inlineNamedNightResultStatus({ phase: 'deposit-pending', withdrawal, deposit }, status, true),
+    status,
+  );
 });
 
 test('opt-in named NIGHT payment accepts only local demo endpoints', () => {
