@@ -44,6 +44,13 @@ import {
   localNightService,
 } from './night-send-page-state.js';
 import { registryProfile } from './registry-pins.js';
+import {
+  bindSavedNightInspection,
+  failedNamedNightStatus,
+  settledNamedNightStatus,
+  type ConnectedNightResult,
+  type FailedOriginal,
+} from './night-send-terminal-page.js';
 
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -307,16 +314,6 @@ async function connectedPageSend(
   });
 }
 
-type ConnectedNightResult = Awaited<
-  ReturnType<Awaited<ReturnType<typeof connectedPageSend>>['send']>
->;
-
-type FailedOriginal = { readonly leg: 'withdrawal' | 'deposit'; readonly hash: string };
-
-function failedNamedNightStatus({ leg, hash }: FailedOriginal): string {
-  return `The original NIGHT ${leg} ${hash} is indexed as FAILURE in a node-canonical finalized block. Keep the original IDs and inspect the saved payment. Do not retry or start another payment automatically.`;
-}
-
 async function readFailedNamedNightOriginal(
   scope: BrowserNightSendScope,
   record: BrowserNightSendRecord,
@@ -399,6 +396,7 @@ function createNamedNightInspector(
   panel: HTMLElement,
   status: HTMLElement,
   button: HTMLButtonElement,
+  terminalButton: HTMLButtonElement,
   recipient: HTMLInputElement,
   amount: HTMLInputElement,
 ) {
@@ -411,6 +409,8 @@ function createNamedNightInspector(
     const active = await readActive(scope);
     if (host.state.account !== account || sequence !== inspectSequence) return;
     renderNamedNightRecord(active, panel, status, button, recipient, amount);
+    terminalButton.hidden = !active?.depositEvidence;
+    terminalButton.disabled = !active?.depositEvidence || !host.state.devWallet?.nightBridge;
     if (active)
       restoreFailedOriginalStatus(
         scope,
@@ -421,22 +421,6 @@ function createNamedNightInspector(
       );
     return active;
   };
-}
-
-function settledNamedNightStatus(result: ConnectedNightResult, repaired = false): string {
-  if (result.phase === 'completed')
-    return repaired
-      ? 'The saved withdrawal and replacement NIGHT deposit finalized. The failed deposit ID remains in the audit history. Refresh the originally reviewed recipient ACC to check its balance.'
-      : 'Both original NIGHT payment legs finalized. Refresh the originally reviewed recipient ACC to check its balance.';
-  if (result.phase === 'withdrawal-failed' || result.phase === 'deposit-failed') {
-    const leg = result.phase === 'withdrawal-failed' ? result.withdrawal : result.deposit;
-    if (!leg) throw new Error('The failed original NIGHT leg is missing its transaction ID.');
-    return failedNamedNightStatus({
-      leg: result.phase === 'withdrawal-failed' ? 'withdrawal' : 'deposit',
-      hash: leg.hash,
-    });
-  }
-  return 'The original NIGHT payment remains pending. Keep its IDs and resume only those legs.';
 }
 
 async function settleSubmittedDeposit(
@@ -475,9 +459,19 @@ export function createNamedNightPage(
   const recipient = byId<HTMLInputElement>('named-night-recipient');
   const amount = byId<HTMLInputElement>('named-night-amount');
   const button = byId<HTMLButtonElement>('sendNamedNight');
+  const terminalButton = byId<HTMLButtonElement>('inspectNightTerminal');
   const status = byId('named-night-status');
   const panel = byId('account-named-night');
-  const inspect = createNamedNightInspector(host, panel, status, button, recipient, amount);
+  const inspect = createNamedNightInspector(
+    host,
+    panel,
+    status,
+    button,
+    terminalButton,
+    recipient,
+    amount,
+  );
+  bindSavedNightInspection(host, terminalButton, status, selectedScope);
   const send = async () => {
     const account = host.state.account;
     const wallet = host.state.devWallet;

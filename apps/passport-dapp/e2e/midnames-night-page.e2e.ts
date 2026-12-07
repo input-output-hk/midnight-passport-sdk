@@ -166,6 +166,7 @@ try {
     .getByText(/No named NIGHT payment/)
     .waitFor();
   assert.equal(await page.locator('#sendNamedNight').isEnabled(), true);
+  assert.equal(await page.locator('#inspectNightTerminal').isHidden(), true);
 
   if (candidate) {
     const fencePage = await context.newPage();
@@ -269,6 +270,42 @@ try {
       await page.locator('#sendNamedNight').textContent(),
       'Resume original NIGHT payment',
     );
+    assert.equal(await page.locator('#inspectNightTerminal').isHidden(), true);
+    await page.evaluate(async (source) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('mn-passport:night-send', 1);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction('active', 'readwrite');
+        const store = tx.objectStore('active');
+        const key = JSON.stringify(['undeployed', source]);
+        const request = store.get(key);
+        request.onsuccess = () => {
+          store.put(
+            {
+              ...request.result,
+              depositEvidence: {
+                beforeSubmit: { height: 7, hash: 'ab'.repeat(32) },
+                sealedOriginal: {
+                  version: 1,
+                  nonce: new Uint8Array(12).fill(1),
+                  ciphertext: new Uint8Array(17).fill(2),
+                },
+              },
+            },
+            key,
+          );
+        };
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+      });
+      db.close();
+    }, account);
+    await openAccount();
+    assert.equal(await page.locator('#inspectNightTerminal').isVisible(), true);
+    assert.equal(await page.locator('#inspectNightTerminal').isDisabled(), true);
     await page.addInitScript((hash) => {
       (window as Window & { __fixtureFailedNightHash?: string }).__fixtureFailedNightHash = hash;
     }, 'ef'.repeat(32));

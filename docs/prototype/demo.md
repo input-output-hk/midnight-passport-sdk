@@ -31,6 +31,10 @@ original recipient and current name observation. It prepares only a new
 deposit from the saved withdrawal output; the owner withdrawal is not repeated.
 Preserve the journal if the result is pending or unavailable. This source flow
 has focused tests but has not passed a live Ledger 9 failure-to-success run.
+For a newly saved deposit with encrypted evidence, **Check saved NIGHT deposit**
+can run a read-only finalized-chain check through the selected built-in wallet.
+An absent original after its validity window is still held; the check does not
+release the wallet output or offer a retry.
 If another tab wins a simultaneous repair, the losing worker releases its
 unattempted, unfenced reservation only after verifying the competing journal
 review or fence. Reopen and reconcile the saved winning deposit ID before
