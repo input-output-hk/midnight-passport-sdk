@@ -1808,6 +1808,28 @@ never releases a wallet reservation. `ABSENT_AFTER_TTL` describes only this
 exact original on this local chain. The caller must independently retain the
 pre-submit anchor and prove the saved wallet output and host dispatch fence;
 this diagnostic alone does not permit a new deposit, retry, or bridge release.
+For operator-only read-only use, retain a private binary of the **original**
+transaction, a private JSON file with its `hash` and ordered `identifiers`, and
+a private JSON pre-submit anchor `{ "height": 123, "hash": "<64 lowercase hex>" }`
+captured before that original could be sent. Choose a finalized `throughHeight`
+after its latest intent TTL, on the same chain, within 4,096 blocks of the
+anchor. The command writes a fresh private receipt; it does not dispatch:
+
+```sh
+cd apps/passport-dapp
+MN_NODE_URL=http://127.0.0.1:9944 \
+MN_INDEXER_URL=http://127.0.0.1:8088/api/v4/graphql \
+nix develop -c node --import tsx \
+  ../../examples/midnames-local/scan-terminal-night-deposit.mjs \
+  /private/original.bin /private/identity.json "$REVIEWED_ACC_ADDRESS" \
+  /private/pre-submit-anchor.json 456 /private/new-terminal-receipt.json
+```
+
+The original, identity and anchor files must be mode 0600 in a private
+directory. The receipt is mode 0600 and refuses overwrite. A missing
+pre-submit anchor cannot be reconstructed by choosing an earlier block after
+the fact; preserve the original as unresolved. This command supplies one
+evidence component for #401, not an automatic recovery operation.
 
 If the withdrawal finalized and the deposit has no dispatch fence, continuing
 the original intent can prepare its deposit. After either dispatch fence, check
