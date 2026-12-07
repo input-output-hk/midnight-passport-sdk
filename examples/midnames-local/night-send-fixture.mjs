@@ -548,6 +548,24 @@ export async function qualifyNightSend({
           try {
             assert.equal(staleCompeting, undefined, 'Only one stale-state mutation is allowed.');
             observedNightDepositIntentRaw(balanced.tx.serialize(), target);
+            stage = 'competing-funding';
+            const competingSplitId = await prepareLocalnetNight(
+              wallet.wallet,
+              bridgeBytes,
+              (bytes) => wallet.unshieldedKeystore.signDataAsync(bytes),
+              color,
+              1n,
+            );
+            createOnce(
+              join(directory, 'stale-competing-split-id.json'),
+              JSON.stringify(competingSplitId),
+            );
+            assert.ok(
+              await until(async () =>
+                (await availableNight()).some(({ utxo }) => utxo.value === 1n),
+              ),
+              'The independent exact-value NIGHT coin is unavailable.',
+            );
             stage = 'competing-preparation';
             const competing = await makeCall(target, 'deposit_unshielded', [color, 1n]);
             stage = 'resource-check';
