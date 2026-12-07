@@ -1831,6 +1831,36 @@ pre-submit anchor cannot be reconstructed by choosing an earlier block after
 the fact; preserve the original as unresolved. This command supplies one
 evidence component for #401, not an automatic recovery operation.
 
+For a **fresh isolated native terminal-recovery qualification**, use the same
+candidate ACC assets and prepared registry as the stale-state probe, but choose
+an unused output name beginning `midnames-night-candidate-stale-terminal-`:
+
+```sh
+PASSPORT_MIDNAMES_CANDIDATE_ASSETS=/absolute/path/to/pinned-candidate-assets \
+  nix develop -c env -u LD_DYLD_PATH PASSPORT_MIDNAMES_NATIVE=1 PASSPORT_RC_LOCALNET=1 \
+  node examples/midnames-local/qualify-deposit.mjs \
+  midnames-night-candidate-stale-terminal-my-run \
+  /absolute/path/to/prepared-registry /absolute/path/to/acc-reference/contract
+```
+
+This lane uses a new isolated chain and a synthetic owner. It saves a
+pre-submit anchor and the first exact original, finalizes a competing ACC
+state change with disjoint inputs, and submits the original once. An unresolved
+submit response alone does not permit repair. The lane waits past the
+original's TTL, scans every node-canonical block and each Indexer API v4
+original identifier through a finalized bound, and requires exact
+`ABSENT_AFTER_TTL`. It then checks the saved withdrawal output, unchanged name
+target and ACC support, records a synthetic review, releases only the
+terminally absent local wallet reservation, and prepares a distinct deposit.
+A second scan at the same finalized bound and a fresh name read precede its
+single dispatch. `PASS` requires canonical replacement finality, source and
+target balances 6/5, one withdrawal and two deposit submissions, one owner
+signature, unchanged inputs and complete exact-resource cleanup. Preserve the
+private originals, receipts and isolated volumes on any failure; use a fresh
+output name and never resend a saved original. This qualifies the isolated
+chain mechanism only. It does not qualify browser host-to-worker recovery,
+physical passkeys, public providers or release readiness.
+
 If the withdrawal finalized and the deposit has no dispatch fence, continuing
 the original intent can prepare its deposit. After either dispatch fence, check
 the original identifiers. A failed or uncertain original deposit stays fenced

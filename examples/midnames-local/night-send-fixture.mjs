@@ -18,6 +18,8 @@ import {
   hasExactNightBridgeCoin,
 } from '../../apps/passport-dapp/src/midnames/night-bridge-output.ts';
 import { readFinalizedNightObservation } from '../../apps/passport-dapp/src/midnames/night-finality.ts';
+import { captureNightDepositAnchor } from '../../apps/passport-dapp/src/midnames/night-send-anchor.ts';
+import { scanGuaranteedNightDeposit } from '../../apps/passport-dapp/src/midnames/night-terminal-scan.ts';
 import {
   observedNightDepositIntent,
   observedNightDepositIntentRaw,
@@ -162,10 +164,12 @@ export async function qualifyNightSend({
   candidateAssets,
   candidateManifestSha256,
   staleDepositProbe = false,
+  terminalRecovery = false,
   probeRosterNegative,
   step,
 }) {
   assert.ok(!staleDepositProbe || (candidateAssets && !mixedRecipient));
+  assert.ok(!terminalRecovery || staleDepositProbe);
   const [{ versionOfRecord }, rx, types] = await Promise.all([
     get('@midnight-ntwrk/midnight-js-protocol'),
     get('rxjs'),
@@ -358,6 +362,8 @@ export async function qualifyNightSend({
   let staleCompeting;
   let staleSubmit;
   let staleFailure;
+  let staleAnchor;
+  let staleBalanced;
   const browserReviewRequested = process.env.PASSPORT_MIDNAMES_BROWSER_REVIEW === '1';
   const manualBrowserReview = process.env.PASSPORT_MIDNAMES_BROWSER_MANUAL === '1';
   const browserDecline = process.env.PASSPORT_MIDNAMES_BROWSER_DECISION === 'decline';
@@ -525,6 +531,10 @@ export async function qualifyNightSend({
           hasExactNightBridgeCoin(await availableNight(), expected, encodedBridge),
         ),
       );
+      if (terminalRecovery) {
+        staleAnchor = await captureNightDepositAnchor(process.env.MN_NODE_URL + '/');
+        createOnce(join(directory, 'stale-pre-submit-anchor.json'), JSON.stringify(staleAnchor));
+      }
       const balanced = await prepareBalancedDeposit(BigInt(intent.amount));
       assertExactNightBridgeSpend(balanced.tx, expected, ledger.addressFromKey);
       return prepared('deposit', balanced);
@@ -538,6 +548,7 @@ export async function qualifyNightSend({
     },
   });
   function prepared(leg, balanced) {
+    if (terminalRecovery && leg === 'deposit') staleBalanced = balanced;
     const raw = balanced.tx.serialize();
     const original = {
       hash: balanced.tx.transactionHash(),
@@ -896,10 +907,155 @@ export async function qualifyNightSend({
         source: String(await balance(source)),
         target: String(await balance(target)),
       },
-      limits:
-        'This probe never releases or retries the saved bridge output. An absent finalized result is unresolved, not FAILURE.',
+      limits: terminalRecovery
+        ? 'This preliminary observation cannot authorize a replacement. A separate post-TTL canonical scan and exact-output review are required.'
+        : 'This probe never releases or retries the saved bridge output. An absent finalized result is unresolved, not FAILURE.',
     };
     createOnce(join(directory, 'stale-deposit-observation.json'), JSON.stringify(diagnostic));
+    if (terminalRecovery) {
+      assert.equal(originalResult, 'UNRESOLVED', 'The original has an indexed result.');
+      assert.ok(staleAnchor && staleBalanced, 'The saved original has no pre-submit evidence.');
+      const originalRaw = readFileSync(
+        join(directory, 'deposit-' + result.deposit.hash + '.private.bin'),
+      );
+      const originalTx = ledger.Transaction.deserialize(
+        'signature',
+        'proof',
+        'binding',
+        originalRaw,
+      );
+      const expiries = [...originalTx.intents].map(([, intent]) => intent.ttl?.getTime());
+      assert.ok(expiries.length && expiries.every(Number.isSafeInteger));
+      const expiresAt = Math.max(...expiries);
+      assert.ok(expiresAt - Date.now() < 20 * 60_000, 'The original TTL exceeds this run.');
+      step('wait-for-original-ttl-and-finalized-indexer-bound');
+      await delay(Math.max(0, expiresAt - Date.now() + 1_000));
+      const scanInput = {
+        original: originalRaw,
+        leg: result.deposit,
+        target,
+        beforeSubmit: staleAnchor,
+        nodeUrl: process.env.MN_NODE_URL + '/',
+        indexerUrl: process.env.MN_INDEXER_URL,
+      };
+      let terminal;
+      const scanDeadline = Date.now() + 120_000;
+      while (Date.now() < scanDeadline && !terminal) {
+        try {
+          terminal = await scanGuaranteedNightDeposit(scanInput);
+        } catch (error) {
+          if (!String(error).includes('TTL has no node-canonical finalized indexer bound'))
+            throw error;
+          await delay(5_000);
+        }
+      }
+      assert.equal(terminal?.status, 'ABSENT_AFTER_TTL');
+      assert.equal(terminal.releaseAuthorized, false);
+      assert.deepEqual(terminal.beforeSubmit, staleAnchor);
+      createOnce(join(directory, 'terminal-original-scan.json'), JSON.stringify(terminal));
+      step('review-exact-terminal-original-and-current-name');
+      const resolved = await names.resolve({
+        name: request.name,
+        networkId,
+        operation: 'contract-call',
+      });
+      assert.equal(resolved?.accountAddress, target);
+      assert.ok(await recipientReads.isSupportedAccount(target, networkId));
+      assert.equal(String(await balance(source)), '6');
+      assert.equal(String(await balance(target)), '1');
+      const reviewed = {
+        mode: 'synthetic-native-fixture',
+        approved: true,
+        name: request.name,
+        registryAddress,
+        source,
+        target,
+        amount: request.amount,
+        withdrawal: result.withdrawal,
+        oldDeposit: result.deposit,
+        terminalBlock: terminal.finalized,
+        operations: ['deposit_unshielded'],
+      };
+      createOnce(join(directory, 'terminal-replacement-review.json'), JSON.stringify(reviewed));
+      step('release-only-terminally-absent-original-reservation');
+      await wallet.wallet.revertTransaction(staleBalanced.tx);
+      const withdrawalTx = ledger.Transaction.deserialize(
+        'signature',
+        'proof',
+        'binding',
+        readFileSync(join(directory, 'withdraw-' + result.withdrawal.hash + '.private.bin')),
+      );
+      const exactOutput = exactNightBridgeOutput(request, result.withdrawal, withdrawalTx);
+      assert.ok(
+        await until(async () =>
+          hasExactNightBridgeCoin(await availableNight(), exactOutput, encodedBridge),
+        ),
+        'The exact saved withdrawal output is no longer available.',
+      );
+      step('prepare-distinct-reviewed-terminal-replacement');
+      const balanced = await prepareBalancedDeposit(BigInt(request.amount));
+      assertExactNightBridgeSpend(balanced.tx, exactOutput, ledger.addressFromKey);
+      const replacement = {
+        hash: balanced.tx.transactionHash(),
+        identifiers: balanced.tx.identifiers(),
+      };
+      assert.notEqual(replacement.hash, result.deposit.hash);
+      assert.notEqual(replacement.hash, result.withdrawal.hash);
+      createOnce(
+        join(directory, 'terminal-replacement-' + replacement.hash + '.private.bin'),
+        balanced.tx.serialize(),
+      );
+      const rechecked = await scanGuaranteedNightDeposit({
+        ...scanInput,
+        throughHeight: terminal.finalized.height,
+      });
+      assert.equal(rechecked.status, 'ABSENT_AFTER_TTL');
+      assert.deepEqual(rechecked.finalized, terminal.finalized);
+      createOnce(join(directory, 'terminal-replacement-scan.json'), JSON.stringify(rechecked));
+      assert.equal(
+        (await names.resolve({ name: request.name, networkId, operation: 'contract-call' }))
+          ?.accountAddress,
+        target,
+      );
+      createOnce(
+        join(directory, 'terminal-replacement-attempt.json'),
+        JSON.stringify({ withdrawal: result.withdrawal, oldDeposit: result.deposit, replacement }),
+      );
+      step('submit-reviewed-terminal-replacement-once');
+      sent.deposit++;
+      await providers.midnightProvider.submitTx(balanced);
+      const confirmed = await until(() =>
+        canonicalReceipt(replacement, ledger, versionOfRecord).catch(() => undefined),
+      );
+      assert.ok(confirmed, 'The reviewed terminal replacement has no canonical finality.');
+      assert.deepEqual(confirmed.actions, [target]);
+      assert.ok(await until(() => balance(target).then((value) => value === 5n)));
+      const final = {
+        source: String(await balance(source)),
+        target: String(await balance(target)),
+      };
+      assert.deepEqual(final, { source: '6', target: '5' });
+      assert.deepEqual(sent, { withdraw: 1, deposit: 2 });
+      assert.equal(signatures, 1);
+      const recovery = {
+        terminalRecovery: true,
+        qualifiesRepair: true,
+        qualificationScope: 'isolated-local-chain-synthetic-owner',
+        diagnosticOnly: false,
+        originalResult,
+        withdrawal: result.withdrawal,
+        originalDeposit: result.deposit,
+        replacement,
+        terminalBlock: terminal.finalized,
+        replacementBlock: { hash: confirmed.blockHash, height: confirmed.blockHeight },
+        final,
+        sent,
+        signatures,
+        review: reviewed,
+      };
+      createOnce(join(directory, 'terminal-recovery-observation.json'), JSON.stringify(recovery));
+      return { staleProbe: true, ...recovery, approvals, competing: staleCompeting };
+    }
     return { staleProbe: true, ...diagnostic, sent, approvals, signatures };
   }
   assert.equal(result.phase, 'completed');
