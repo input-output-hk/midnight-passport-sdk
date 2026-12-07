@@ -354,6 +354,7 @@ export async function qualifyNightSend({
   const finals = new Map();
   let staleCompeting;
   let staleSubmit;
+  let staleFailure;
   const browserReviewRequested = process.env.PASSPORT_MIDNAMES_BROWSER_REVIEW === '1';
   const manualBrowserReview = process.env.PASSPORT_MIDNAMES_BROWSER_MANUAL === '1';
   const browserDecline = process.env.PASSPORT_MIDNAMES_BROWSER_DECISION === 'decline';
@@ -540,35 +541,50 @@ export async function qualifyNightSend({
       original,
       async dispatch() {
         if (staleDepositProbe && leg === 'deposit') {
-          assert.equal(staleCompeting, undefined, 'Only one stale-state mutation is allowed.');
-          observedNightDepositIntent(balanced.tx, target);
-          const competing = await makeCall(target, 'deposit_unshielded', [color, 1n]);
-          observedNightDepositIntent(competing.tx, target);
-          assertIndependentResources(balanced.tx, competing.tx);
-          const competingOriginal = {
-            hash: competing.tx.transactionHash(),
-            identifiers: competing.tx.identifiers(),
-          };
-          createOnce(
-            join(directory, 'stale-competing-' + competingOriginal.hash + '.private.bin'),
-            competing.tx.serialize(),
-          );
-          createOnce(
-            join(directory, 'stale-competing-attempt.json'),
-            JSON.stringify(competingOriginal),
-          );
-          await providers.midnightProvider.submitTx(competing);
-          assert.ok(await until(() => balance(target).then((value) => value === 1n)));
-          const finalized = await until(() =>
-            canonicalReceipt(competingOriginal, ledger, versionOfRecord).catch(() => undefined),
-          );
-          assert.ok(finalized, 'The competing ACC state change did not finalize.');
-          staleCompeting = {
-            ...competingOriginal,
-            blockHash: finalized.blockHash,
-            blockHeight: finalized.blockHeight,
-          };
-          createOnce(join(directory, 'stale-competing.json'), JSON.stringify(staleCompeting));
+          let stage = 'original-shape';
+          try {
+            assert.equal(staleCompeting, undefined, 'Only one stale-state mutation is allowed.');
+            observedNightDepositIntent(balanced.tx, target);
+            stage = 'competing-preparation';
+            const competing = await makeCall(target, 'deposit_unshielded', [color, 1n]);
+            stage = 'resource-check';
+            observedNightDepositIntent(competing.tx, target);
+            assertIndependentResources(balanced.tx, competing.tx);
+            const competingOriginal = {
+              hash: competing.tx.transactionHash(),
+              identifiers: competing.tx.identifiers(),
+            };
+            stage = 'durable-original';
+            createOnce(
+              join(directory, 'stale-competing-' + competingOriginal.hash + '.private.bin'),
+              competing.tx.serialize(),
+            );
+            createOnce(
+              join(directory, 'stale-competing-attempt.json'),
+              JSON.stringify(competingOriginal),
+            );
+            stage = 'competing-submit';
+            await providers.midnightProvider.submitTx(competing);
+            stage = 'competing-finality';
+            assert.ok(await until(() => balance(target).then((value) => value === 1n)));
+            const finalized = await until(() =>
+              canonicalReceipt(competingOriginal, ledger, versionOfRecord).catch(() => undefined),
+            );
+            assert.ok(finalized, 'The competing ACC state change did not finalize.');
+            staleCompeting = {
+              ...competingOriginal,
+              blockHash: finalized.blockHash,
+              blockHeight: finalized.blockHeight,
+            };
+            createOnce(join(directory, 'stale-competing.json'), JSON.stringify(staleCompeting));
+          } catch (error) {
+            staleFailure = { stage, error: String(error) };
+            createOnce(
+              join(directory, 'stale-dispatch-failure.json'),
+              JSON.stringify(staleFailure),
+            );
+            throw error;
+          }
         }
         sent[leg]++;
         if (!staleDepositProbe || leg !== 'deposit') {
@@ -816,6 +832,8 @@ export async function qualifyNightSend({
     openPorts(() => {}),
   );
   if (staleDepositProbe) {
+    if (staleFailure)
+      throw new Error(`The stale probe stopped at ${staleFailure.stage}: ${staleFailure.error}`);
     assert.ok(staleCompeting, 'The competing state change was not finalized.');
     assert.ok(result.deposit, 'The original deposit was not fenced.');
     assert.deepEqual(sent, { withdraw: 1, deposit: 1 });
