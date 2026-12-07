@@ -1,4 +1,4 @@
-import { ContractCall } from '@midnightntwrk/ledger-v9';
+import { ContractCall, Transaction } from '@midnightntwrk/ledger-v9';
 import type { NightBridgeTransaction } from './night-bridge-output.js';
 
 const HEX = /^[a-f0-9]{64}$/;
@@ -71,4 +71,12 @@ export function observedNightDepositIntent(
     intents.find(([id]) => id !== depositId)?.[1],
   );
   return depositId;
+}
+
+/** Decode fixture bytes with the same pinned Ledger module used by the app's guard. */
+export function observedNightDepositIntentRaw(raw: Uint8Array, target: string): number {
+  return observedNightDepositIntent(
+    Transaction.deserialize('signature', 'proof', 'binding', raw) as NightBridgeTransaction,
+    target,
+  );
 }

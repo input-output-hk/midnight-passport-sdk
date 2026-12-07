@@ -18,7 +18,10 @@ import {
   hasExactNightBridgeCoin,
 } from '../../apps/passport-dapp/src/midnames/night-bridge-output.ts';
 import { readFinalizedNightObservation } from '../../apps/passport-dapp/src/midnames/night-finality.ts';
-import { observedNightDepositIntent } from '../../apps/passport-dapp/src/midnames/night-deposit-observation.ts';
+import {
+  observedNightDepositIntent,
+  observedNightDepositIntentRaw,
+} from '../../apps/passport-dapp/src/midnames/night-deposit-observation.ts';
 import { readHostConfirmation } from '../../apps/passport-service/src/host-confirmation.ts';
 import { prepareLocalnetNight } from '../../apps/passport-funding-service/src/night-preparation.ts';
 import { assertIndependentResources } from './night-stale-resources.mjs';
@@ -544,11 +547,11 @@ export async function qualifyNightSend({
           let stage = 'original-shape';
           try {
             assert.equal(staleCompeting, undefined, 'Only one stale-state mutation is allowed.');
-            observedNightDepositIntent(balanced.tx, target);
+            observedNightDepositIntentRaw(balanced.tx.serialize(), target);
             stage = 'competing-preparation';
             const competing = await makeCall(target, 'deposit_unshielded', [color, 1n]);
             stage = 'resource-check';
-            observedNightDepositIntent(competing.tx, target);
+            observedNightDepositIntentRaw(competing.tx.serialize(), target);
             assertIndependentResources(balanced.tx, competing.tx);
             const competingOriginal = {
               hash: competing.tx.transactionHash(),
