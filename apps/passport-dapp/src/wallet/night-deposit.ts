@@ -11,6 +11,7 @@ import type { NightSendLeg } from '../midnames/night-send.js';
 import type { BrowserNightSendScope } from '../midnames/night-send-journal.js';
 import { validNightCredentialHex } from '../midnames/night-send-credential.js';
 import { localNightBinding } from '../midnames/local-binding.js';
+import type { NightOriginalSealContext, SealedNightOriginal } from './night-original-seal.js';
 
 const HEX = /^[a-f0-9]{64}$/;
 const ID = /^[a-f0-9]{66}$/;
@@ -102,6 +103,7 @@ type PreparedDeposit = {
   readonly finalized: Awaited<ReturnType<DepositFacade['finalizeRecipe']>>;
   readonly original: NightSendLeg;
   readonly request: DeviceNightDepositRequest;
+  readonly sealedOriginal?: SealedNightOriginal;
   attempted: boolean;
 };
 
@@ -120,6 +122,26 @@ type VerifyDepositOutput = (
   prior?: NightSendLeg,
   repairReviewId?: string,
 ) => Promise<NightBridgeOutput>;
+
+async function sealedPreparedLeg(
+  seal:
+    | ((raw: Uint8Array, context: NightOriginalSealContext) => Promise<SealedNightOriginal>)
+    | undefined,
+  raw: Uint8Array,
+  request: DeviceNightDepositRequest,
+  original: NightSendLeg,
+) {
+  const sealedOriginal = await seal?.(raw, {
+    scope: request.scope,
+    target: request.target,
+    original,
+  });
+  return {
+    hash: original.hash,
+    identifiers: [...original.identifiers],
+    ...(sealedOriginal && { sealedOriginal }),
+  };
+}
 
 async function releaseUnfencedNightDeposit(
   original: NightSendLeg,
@@ -176,6 +198,7 @@ export function deviceNightDeposit(
     original: NightSendLeg,
     output: NightBridgeOutput,
     target: string,
+    sealedOriginal?: SealedNightOriginal,
   ) => Promise<boolean>,
   decode: (raw: Uint8Array) => NightBridgeTransaction = (raw) =>
     Transaction.deserialize('signature', 'proof', 'binding', raw) as NightBridgeTransaction,
@@ -183,6 +206,10 @@ export function deviceNightDeposit(
     addressFromKey(owner as Parameters<typeof addressFromKey>[0]),
   encodedBridge?: string,
   superseded: SupersededDeposit = async () => false,
+  sealOriginal?: (
+    raw: Uint8Array,
+    context: NightOriginalSealContext,
+  ) => Promise<SealedNightOriginal>,
 ) {
   let preparing = false;
   let releasing = false;
@@ -232,19 +259,22 @@ export function deviceNightDeposit(
         // The facade's local validation snapshot omits the already deployed ACC.
         // Check the exact call, value and bridge output below; node admission
         // validates the finalized transaction against the live contract state.
-        const transaction = decode(finalized.serialize());
+        const raw = finalized.serialize();
+        const transaction = decode(raw);
         assertExactNightDeposit(transaction, verified, request.target, address);
         const original = checkedDeviceNightLeg({
           hash: transaction.transactionHash(),
           identifiers: transaction.identifiers(),
         });
+        const reply = await sealedPreparedLeg(sealOriginal, raw, request, original);
         prepared = {
           finalized,
           original,
           request: { ...request, output: verified },
+          ...(reply.sealedOriginal && { sealedOriginal: reply.sealedOriginal }),
           attempted: false,
         };
-        return { hash: original.hash, identifiers: [...original.identifiers] };
+        return reply;
       } catch (error) {
         if (reservation) await facade.revert(reservation).catch(() => undefined);
         throw error;
@@ -272,6 +302,7 @@ export function deviceNightDeposit(
           pending.original,
           pending.request.output,
           pending.request.target,
+          pending.sealedOriginal,
         );
       } catch (error) {
         pending.attempted = false;

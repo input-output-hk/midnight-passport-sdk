@@ -10,6 +10,11 @@ import { localNightBinding } from './local-binding.js';
 import { checkedRecoveryReviews, unresolvedReason } from './night-send-review-record.js';
 import { archiveCompletedNightSend } from './night-send-archive.js';
 import {
+  checkedPaymentLegs,
+  fenceDepositEvidenceMethod,
+  type BrowserNightDepositEvidence,
+} from './night-send-evidence-journal.js';
+import {
   checkedFailedDepositRecords,
   failedDepositRepairMethods,
   type FailedDepositRepair,
@@ -43,6 +48,8 @@ export interface BrowserNightSendRecord {
   readonly ownerStartedAt?: string;
   readonly withdrawal?: NightSendLeg;
   readonly deposit?: NightSendLeg;
+  /** Private signed bytes stay encrypted under the selected passkey wallet seed. */
+  readonly depositEvidence?: BrowserNightDepositEvidence;
   /** Approved observations are retained even when a later proof or fence refuses. */
   readonly recoveryReviews?: readonly NightRecoveryReview[];
   /** Approved retry of an exact finalized failed deposit; no new leg is fenced yet. */
@@ -173,8 +180,7 @@ function checkedRow(value: unknown, scope: BrowserNightSendScope): StoredNightSe
   if (!sameBindingProfile(row, scope))
     throw new Error('The original NIGHT payment belongs to another binding.');
   const intent = checkedIntent(row.intent, scope);
-  const withdrawal = row.withdrawal === undefined ? undefined : checkedLeg(row.withdrawal);
-  const deposit = row.deposit === undefined ? undefined : checkedLeg(row.deposit);
+  const { withdrawal, deposit, depositEvidence } = checkedPaymentLegs(row, checkedLeg);
   const recoveryReviews = checkedRecoveryReviews(row.recoveryReviews, intent, withdrawal);
   const failedRepairs = checkedFailedDepositRecords(
     row.pendingFailedDepositRepair,
@@ -183,8 +189,6 @@ function checkedRow(value: unknown, scope: BrowserNightSendScope): StoredNightSe
     withdrawal,
     deposit,
   );
-  if ((deposit && !withdrawal) || (deposit && deposit.hash === withdrawal?.hash))
-    throw new Error('Stored NIGHT payment legs are inconsistent.');
   return {
     version: 1,
     credentialId: scope.credentialId,
@@ -196,6 +200,7 @@ function checkedRow(value: unknown, scope: BrowserNightSendScope): StoredNightSe
     ...(row.ownerStartedAt && { ownerStartedAt: row.ownerStartedAt }),
     ...(withdrawal && { withdrawal }),
     ...(deposit && { deposit }),
+    ...(depositEvidence && { depositEvidence }),
     ...(recoveryReviews && { recoveryReviews }),
     ...(failedRepairs.pending && { pendingFailedDepositRepair: failedRepairs.pending }),
     ...(failedRepairs.history && { failedDepositRepairs: failedRepairs.history }),
@@ -562,6 +567,7 @@ export async function openBrowserNightSendJournal(
         );
       }, true);
     },
+    fenceDeposit: fenceDepositEvidenceMethod(access, key, checkedLeg),
     recordRecoveryReview: recoveryReviewMethod(access, scope, key),
     ...failedDepositRepairMethods(
       access,

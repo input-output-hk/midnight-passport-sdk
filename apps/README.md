@@ -1192,6 +1192,15 @@ finalized result. This is **unresolved**, not the `FAILURE` needed for the
 reviewed repair. Its bridge output remains fenced; a future recovery path
 must prove terminal non-inclusion after the original's validity window before
 reuse. The current demo does not automate that recovery.
+The next local source slice prepares that proof by capturing a node-canonical
+finalized block before deposit preparation and sealing the exact signed
+deposit transaction under a purpose-separated key derived inside the passkey
+wallet worker. The browser fences only the encrypted bytes, original IDs and
+anchor in one IndexedDB transaction. The worker checks that same ciphertext
+before dispatch, and a reviewed failed-deposit replacement keeps the prior
+encrypted evidence in its history. This does **not** yet authorize retry:
+terminal non-inclusion, wallet output release, fresh review and a native
+failure-to-success run are still required.
 [Issue #401](https://github.com/input-output-hk/midnight-passport-sdk/issues/401)
 tracks the required terminal-reconciliation path.
 If two tabs race after preparing a repair, the losing tab cannot submit its

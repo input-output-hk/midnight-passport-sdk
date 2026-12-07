@@ -11,6 +11,7 @@ import { exactNightBridgeOutput } from './night-bridge-output.js';
 import { localNightBinding } from './local-binding.js';
 import { validNightCredentialBytes } from './night-send-credential.js';
 import { readFinalizedNightFailure, readFinalizedNightLeg } from './night-finality.js';
+import { captureNightDepositAnchor } from './night-send-anchor.js';
 import { repairFailedNightDeposit } from './night-send-deposit-repair.js';
 import {
   sendNightByName,
@@ -76,6 +77,7 @@ interface ConnectedNightSendDeps {
   readonly finalized: typeof readFinalizedNightLeg;
   readonly failed?: typeof readFinalizedNightFailure;
   readonly prove: typeof proveUnboundNightDeposit;
+  readonly captureAnchor?: typeof captureNightDepositAnchor;
 }
 
 const live: ConnectedNightSendDeps = {
@@ -83,6 +85,7 @@ const live: ConnectedNightSendDeps = {
   finalized: readFinalizedNightLeg,
   failed: readFinalizedNightFailure,
   prove: proveUnboundNightDeposit,
+  captureAnchor: captureNightDepositAnchor,
 };
 const ADDRESS = /^[a-f0-9]{64}$/;
 const FENCE_PREFLIGHT_ERROR =
@@ -301,6 +304,7 @@ function depositPort(
     if (!(await bridge.hasOutput(output)))
       throw new Error('The device wallet has not observed the original NIGHT output.');
     checkSelected();
+    const beforeSubmit = await deps.captureAnchor?.(network.nodeUrl);
     const keys = await options.wallet.descriptor.connect(network.networkId);
     const addresses = await keys.getShieldedAddresses();
     const proven = await deps.prove({
@@ -325,8 +329,14 @@ function depositPort(
       proven,
       ...(repairReviewId && { repairReviewId }),
     });
+    if (beforeSubmit && !original.sealedOriginal)
+      throw new Error('The device wallet did not retain the encrypted NIGHT original.');
     return {
       original,
+      ...(beforeSubmit &&
+        original.sealedOriginal && {
+          evidence: { beforeSubmit, sealedOriginal: original.sealedOriginal },
+        }),
       async releaseIfSuperseded() {
         if (!repairReviewId) return false;
         checkSelected();

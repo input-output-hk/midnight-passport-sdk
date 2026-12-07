@@ -3,6 +3,11 @@ import { test } from 'node:test';
 import { IDBFactory } from 'fake-indexeddb';
 import { openBrowserNightSendJournal } from '../src/midnames/night-send-journal.js';
 import { NIGHT_SEND_OPERATIONS, type NightSendIntent } from '../src/midnames/night-send.js';
+import {
+  nightOriginalSealKey,
+  openNightOriginal,
+  sealNightOriginal,
+} from '../src/wallet/night-original-seal.js';
 
 const source = 'a'.repeat(64);
 const credentialId = '1'.repeat(32);
@@ -29,6 +34,102 @@ const stableIntent = { ...intent, recipientBindingId: 'acc-s3r1.1' };
 const candidateIntent = { ...intent, recipientBindingId: 'acc-s3r1.1-zkir036' };
 const withdrawal = { hash: 'e'.repeat(64), identifiers: ['0'.repeat(66)] };
 const deposit = { hash: 'f'.repeat(64), identifiers: ['1'.repeat(66)] };
+
+test('one encrypted original and pre-submit anchor fence atomically across tabs and reload', async () => {
+  const factory = new IDBFactory();
+  const first = await openBrowserNightSendJournal(factory, scope);
+  const second = await openBrowserNightSendJournal(factory, scope);
+  await first.createIntent(intent);
+  await first.fenceLeg('withdraw', withdrawal);
+  const key = await nightOriginalSealKey(new Uint8Array(64).fill(17));
+  const raw = Uint8Array.of(7, 8, 9);
+  const sealedOriginal = await sealNightOriginal(key, raw, {
+    scope,
+    target: intent.target,
+    original: deposit,
+  });
+  const evidence = {
+    beforeSubmit: { height: 7, hash: '3'.repeat(64) },
+    sealedOriginal,
+  };
+  await assert.rejects(
+    first.fenceDeposit(deposit, {
+      ...evidence,
+      beforeSubmit: { height: -1, hash: '3'.repeat(64) },
+    }),
+    /anchor is invalid/,
+  );
+  assert.equal((await second.readActive())?.deposit, undefined);
+  await first.fenceDeposit(deposit, evidence);
+  sealedOriginal.ciphertext[0] = sealedOriginal.ciphertext[0]! ^ 1;
+  await assert.rejects(second.fenceDeposit(deposit, evidence), /cannot be fenced/);
+  first.close();
+  second.close();
+  const reopened = await openBrowserNightSendJournal(factory, scope);
+  const saved = await reopened.readActive();
+  assert.deepEqual(saved?.deposit, deposit);
+  assert.deepEqual(saved?.depositEvidence?.beforeSubmit, evidence.beforeSubmit);
+  assert.deepEqual(
+    await openNightOriginal(key, saved!.depositEvidence!.sealedOriginal, {
+      scope,
+      target: intent.target,
+      original: deposit,
+    }),
+    raw,
+  );
+  await assert.rejects(
+    openNightOriginal(key, saved!.depositEvidence!.sealedOriginal, {
+      scope,
+      target: '4'.repeat(64),
+      original: deposit,
+    }),
+  );
+  reopened.close();
+});
+
+test('a failed deposit repair retains prior sealed evidence and fences the replacement atomically', async () => {
+  const factory = new IDBFactory();
+  const journal = await openBrowserNightSendJournal(factory, scope);
+  const replacement = { hash: '8'.repeat(64), identifiers: ['2'.repeat(66)] };
+  const key = await nightOriginalSealKey(new Uint8Array(64).fill(17));
+  const evidence = async (original: typeof deposit) => ({
+    beforeSubmit: { height: 7, hash: '3'.repeat(64) },
+    sealedOriginal: await sealNightOriginal(key, Uint8Array.of(7, 8, 9), {
+      scope,
+      target: intent.target,
+      original,
+    }),
+  });
+  try {
+    await journal.createIntent(intent);
+    await journal.fenceLeg('withdraw', withdrawal);
+    const first = await evidence(deposit);
+    await journal.fenceDeposit(deposit, first);
+    const reviewId = await journal.approveFailedDepositRepair(
+      intent,
+      withdrawal,
+      deposit,
+      stableIntent,
+      async () => true,
+    );
+    const second = await evidence(replacement);
+    await journal.fenceFailedDepositRepair(
+      intent,
+      withdrawal,
+      deposit,
+      replacement,
+      reviewId,
+      async () => true,
+      second,
+    );
+    const saved = await journal.readActive();
+    assert.deepEqual(saved?.deposit, replacement);
+    assert.deepEqual(saved?.depositEvidence, second);
+    assert.deepEqual(saved?.failedDepositRepairs?.[0]?.failedDepositEvidence, first);
+  } finally {
+    journal.close();
+  }
+});
 
 test('candidate-source originals pin an old recipient through reload and recovery review', async () => {
   const factory = new IDBFactory();

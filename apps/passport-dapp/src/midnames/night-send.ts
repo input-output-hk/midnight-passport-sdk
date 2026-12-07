@@ -4,6 +4,7 @@ import {
   type PassportNameService,
 } from '@input-output-hk/mn-passport-account/names';
 import type { PreparedValueSubmission } from '@input-output-hk/mn-passport-protocol';
+import type { BrowserNightDepositEvidence } from './night-send-evidence-journal.js';
 
 const ADDRESS = /^[a-f0-9]{64}$/;
 const isToken = (value: unknown, pattern: RegExp): value is string =>
@@ -54,6 +55,8 @@ export interface NightSendJournal {
   readLeg(leg: 'withdraw' | 'deposit'): Promise<NightSendLeg | undefined>;
   /** Atomically and durably reserve a leg. A duplicate writer must fail. */
   fenceLeg(leg: 'withdraw' | 'deposit', original: NightSendLeg): Promise<void>;
+  /** Browser host atomically retains encrypted original and pre-submit anchor. */
+  fenceDeposit?(original: NightSendLeg, evidence: BrowserNightDepositEvidence): Promise<void>;
   /** Durably mark entry into the owner API before signing or submission can begin. */
   markOwnerStarted?(intent: NightSendIntent): Promise<void>;
   /** Archive a name-recheck refusal only before the owner API was entered. */
@@ -114,6 +117,7 @@ export class NightSendPreflightError extends Error {
 
 interface PreparedLeg {
   readonly original: NightSendLeg;
+  readonly evidence?: BrowserNightDepositEvidence;
   dispatch(): Promise<void>;
 }
 
@@ -357,7 +361,11 @@ async function submitLeg(
         'The originally reviewed ACC no longer has a supported binding.',
       );
   } else assertSameIntent(intent, await resolveIntent(intent, ports));
-  await ports.journal.fenceLeg(leg, original);
+  if (leg === 'deposit' && prepared.evidence) {
+    if (!ports.journal.fenceDeposit)
+      throw new Error('The encrypted NIGHT original has no durable deposit journal.');
+    await ports.journal.fenceDeposit(original, prepared.evidence);
+  } else await ports.journal.fenceLeg(leg, original);
   try {
     await prepared.dispatch();
   } catch {

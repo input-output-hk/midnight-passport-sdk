@@ -1,6 +1,7 @@
 import type { NightBridgeOutput } from '../midnames/night-bridge-output.js';
 import type { NightSendLeg } from '../midnames/night-send.js';
 import type { DeviceNightDepositRequest } from './night-deposit.js';
+import type { SealedNightOriginal } from './night-original-seal.js';
 import type { DeviceNightWithdrawalFeeRequest } from './night-withdrawal-fee.js';
 
 /** The service's `/config` members the wallet needs. */
@@ -51,7 +52,9 @@ export interface DevWallet {
   nightBridge?: {
     getAddress(): Promise<string>;
     hasOutput(expected: NightBridgeOutput): Promise<boolean>;
-    prepareDeposit(request: DeviceNightDepositRequest): Promise<NightSendLeg>;
+    prepareDeposit(
+      request: DeviceNightDepositRequest,
+    ): Promise<NightSendLeg & { readonly sealedOriginal?: SealedNightOriginal }>;
     submitDeposit(original: NightSendLeg): Promise<string>;
     releaseUnfencedDeposit(original: NightSendLeg, reviewId: string): Promise<boolean>;
     balanceWithdrawalFee(request: DeviceNightWithdrawalFeeRequest): Promise<Uint8Array>;

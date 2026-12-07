@@ -126,6 +126,11 @@ test('candidate deposit keeps its binding pin through the worker journal fence',
 test('the signer retains only one checked original and dispatches it once', async () => {
   const steps: string[] = [];
   let durable = false;
+  const sealedOriginal = {
+    version: 1 as const,
+    nonce: new Uint8Array(12).fill(1),
+    ciphertext: new Uint8Array(17).fill(2),
+  };
   const finalized = { serialize: () => Uint8Array.of(7) };
   const facade = Object.assign(Object.create(null) as WalletFacade, {
     adoptTransaction: () => (steps.push('adopt'), {}),
@@ -150,11 +155,21 @@ test('the signer retains only one checked original and dispatches it once', asyn
     'undeployed',
     true,
     async () => output,
-    async () => durable,
+    async (_scope, _original, _output, _target, sealed) => {
+      assert.deepEqual(sealed, sealedOriginal);
+      return durable;
+    },
     () => transaction,
     (owner) => String(owner),
+    undefined,
+    undefined,
+    async (raw, context) => {
+      assert.deepEqual(raw, Uint8Array.of(7));
+      assert.deepEqual(context, { scope, target, original });
+      return sealedOriginal;
+    },
   );
-  assert.deepEqual(await deposit.prepare(request), original);
+  assert.deepEqual(await deposit.prepare(request), { ...original, sealedOriginal });
   await assert.rejects(() => deposit.prepare(request), /Reconcile/);
   await assert.rejects(
     () => deposit.submit({ hash: '3'.repeat(64), identifiers: [identifier] }),

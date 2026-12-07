@@ -9,6 +9,7 @@ import {
 } from '../midnames/night-bridge-output.js';
 import { readFinalizedNightFailure, readFinalizedNightLeg } from '../midnames/night-finality.js';
 import type { NightSendLeg } from '../midnames/night-send.js';
+import type { SealedNightOriginal } from './night-original-seal.js';
 
 function sameLeg(left: NightSendLeg | undefined, right: NightSendLeg): boolean {
   return (
@@ -25,6 +26,17 @@ function sameOutput(left: NightBridgeOutput, right: NightBridgeOutput): boolean 
     left.owner === right.owner &&
     left.type === right.type &&
     left.value === right.value
+  );
+}
+
+function sameSeal(left: SealedNightOriginal | undefined, right: SealedNightOriginal): boolean {
+  return !!(
+    left &&
+    left.version === 1 &&
+    left.nonce.length === right.nonce.length &&
+    left.ciphertext.length === right.ciphertext.length &&
+    left.nonce.every((byte, index) => byte === right.nonce[index]) &&
+    left.ciphertext.every((byte, index) => byte === right.ciphertext[index])
   );
 }
 
@@ -84,6 +96,7 @@ export async function exactFencedNightDeposit(
   output: NightBridgeOutput,
   target: string,
   factory: IDBFactory = indexedDB,
+  expectedSeal?: SealedNightOriginal,
 ): Promise<boolean> {
   const journal = await openBrowserNightSendJournal(factory, scope);
   try {
@@ -97,7 +110,8 @@ export async function exactFencedNightDeposit(
       row.intent.target === target &&
       row.intent.amount === output.value.toString() &&
       row.withdrawal?.hash === output.transactionHash &&
-      sameLeg(row.deposit, original)
+      sameLeg(row.deposit, original) &&
+      (!expectedSeal || sameSeal(row.depositEvidence?.sealedOriginal, expectedSeal))
     );
   } finally {
     journal.close();

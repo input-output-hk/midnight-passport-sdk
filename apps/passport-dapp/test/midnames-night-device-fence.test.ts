@@ -87,6 +87,39 @@ test('worker dispatch requires the matching committed original in IndexedDB', as
   journal.close();
 });
 
+test('worker dispatch binds the signed original to the atomic encrypted evidence fence', async () => {
+  const factory = new IDBFactory();
+  const journal = await openBrowserNightSendJournal(factory, scope);
+  const sealedOriginal = {
+    version: 1 as const,
+    nonce: new Uint8Array(12).fill(1),
+    ciphertext: new Uint8Array(17).fill(2),
+  };
+  try {
+    await journal.createIntent(intent);
+    await journal.fenceLeg('withdraw', withdrawal);
+    assert.equal(
+      await exactFencedNightDeposit(scope, deposit, output, intent.target, factory, sealedOriginal),
+      false,
+    );
+    await journal.fenceDeposit(deposit, {
+      beforeSubmit: { height: 7, hash: '8'.repeat(64) },
+      sealedOriginal,
+    });
+    assert.equal(
+      await exactFencedNightDeposit(scope, deposit, output, intent.target, factory, sealedOriginal),
+      true,
+    );
+    const changed = { ...sealedOriginal, ciphertext: new Uint8Array(17).fill(3) };
+    assert.equal(
+      await exactFencedNightDeposit(scope, deposit, output, intent.target, factory, changed),
+      false,
+    );
+  } finally {
+    journal.close();
+  }
+});
+
 test('only a competing durable review or fence releases an unfenced repair original', async () => {
   const factory = new IDBFactory();
   const journal = await openBrowserNightSendJournal(factory, scope);

@@ -26,6 +26,12 @@ its bridge output. State-invalid guaranteed deposits require a separately
 qualified terminal-reconciliation path; do not broaden this `FAILURE` repair
 by interpreting a submission error as a finalized failure. [Issue #401](https://github.com/input-output-hk/midnight-passport-sdk/issues/401)
 tracks that distinct guaranteed-original recovery.
+The browser now retains an encrypted copy of each newly prepared signed
+deposit original and a canonical finalized pre-submit anchor in the same
+durable fence as its IDs. The selected passkey wallet worker derives the seal
+key and checks the exact ciphertext before dispatch; failed-deposit repair
+retains the previous ciphertext in its history. This is evidence retention,
+not terminal proof or permission to release and reuse the bridge output.
 
 ## Required transition
 
