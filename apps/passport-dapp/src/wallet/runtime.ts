@@ -30,6 +30,8 @@ import { walletSyncReady } from './sync.js';
 import { deviceNightDeposit } from './night-deposit.js';
 import { deviceNightWithdrawalFee } from './night-withdrawal-fee.js';
 import { deviceDustRegistration } from './dust-registration.js';
+import { nightOriginalSealKey, sealNightOriginal } from './night-original-seal.js';
+import { inspectSavedNightDeposit } from './night-deposit-terminal.js';
 import {
   exactFencedNightDeposit,
   journaledNightBridgeOutput,
@@ -88,6 +90,7 @@ export async function createWalletRuntime(
   seed: Uint8Array,
   config: DevWalletConfig,
 ): Promise<DevWallet> {
+  const nightSealKey = await nightOriginalSealKey(seed);
   const hd = HDWallet.fromSeed(seed);
   if (hd.type !== 'seedOk') throw new Error('invalid wallet seed');
   const derived = hd.hdWallet
@@ -162,7 +165,7 @@ export async function createWalletRuntime(
     rawBridge,
     config.networkId,
     true,
-    (scope, target, output, prior, repairReviewId) =>
+    (scope, target, output, prior, repairReviewId, repairKind) =>
       journaledNightBridgeOutput(
         scope,
         target,
@@ -174,12 +177,18 @@ export async function createWalletRuntime(
         undefined,
         prior,
         repairReviewId,
+        repairKind,
+        (throughHeight) => inspectSavedNightDeposit(scope, nightSealKey, config, throughHeight),
       ),
-    exactFencedNightDeposit,
+    (scope, original, output, target, sealed) =>
+      sealed
+        ? exactFencedNightDeposit(scope, original, output, target, undefined, sealed)
+        : Promise.resolve(false),
     undefined,
     undefined,
     encodedBridge,
     supersededUnfencedNightDeposit,
+    (raw, context) => sealNightOriginal(nightSealKey, raw, context),
   );
   const withdrawalFee = deviceNightWithdrawalFee(
     facade,
@@ -217,6 +226,8 @@ export async function createWalletRuntime(
     prepareDeposit: (request) => deposit.prepare(request),
     submitDeposit: (original) => deposit.submit(original),
     releaseUnfencedDeposit: (original, reviewId) => deposit.releaseUnfenced(original, reviewId),
+    inspectSavedDeposit: (scope, throughHeight) =>
+      inspectSavedNightDeposit(scope, nightSealKey, config, throughHeight),
     balanceWithdrawalFee: (request) => withdrawalFee(request),
     prepareDustRegistration: () => dustRegistration.prepare(),
     submitDustRegistration: (original) => dustRegistration.submit(original),

@@ -7,6 +7,7 @@ import { chromium, webkit } from 'playwright-core';
 import { createServer } from 'vite';
 import { reveal } from './journeys/ui.js';
 import { assertNightRepairRace } from './night-repair-race.js';
+import { assertNightTerminalBrowser } from './night-terminal-browser.js';
 
 const candidate = process.env.PASSPORT_NIGHT_PAGE_CANDIDATE === '1';
 const engine = process.env.PASSPORT_NIGHT_PAGE_BROWSER ?? 'chromium';
@@ -153,6 +154,90 @@ try {
     await page.locator('#sendNamedNight').waitFor({ state: 'visible' });
   };
   await openAccount();
+  await assertNightTerminalBrowser(context, origin);
+  const terminalReview = await page.evaluate(async () => {
+    const reviewUrl = '/src/midnames/night-send-failed-review.ts';
+    const { reviewTerminalDepositPage } = (await import(
+      reviewUrl
+    )) as typeof import('../src/midnames/night-send-failed-review.js');
+    const original = {
+      requestId: '12345678-1234-1234-1234-123456789abc',
+      name: 'alice.night',
+      networkId: 'undeployed' as const,
+      source: '34'.repeat(32),
+      bridge: '56'.repeat(32),
+      target: '78'.repeat(32),
+      asset: 'NIGHT' as const,
+      amount: '4',
+      providerId: `midnames:${'12'.repeat(32)}`,
+      namespace: 'night' as const,
+      operations: ['withdraw_unshielded_with_jubjub', 'deposit_unshielded'] as const,
+    };
+    const leg = { hash: 'ab'.repeat(32), identifiers: ['00' + 'cd'.repeat(32)] };
+    const deposit = { hash: 'ef'.repeat(32), identifiers: ['01' + '12'.repeat(32)] };
+    const beforeSubmit = { height: 7, hash: 'ab'.repeat(32) };
+    const scan = {
+      status: 'ABSENT_AFTER_TTL' as const,
+      beforeSubmit,
+      finalized: { height: 8, hash: 'cd'.repeat(32), timestamp: 100 },
+      expiresAt: new Date(99).toISOString(),
+      scannedBlocks: 2,
+      indexerOriginalPresent: false,
+      releaseAuthorized: false as const,
+    };
+    let message = '';
+    const previous = window.confirm;
+    window.confirm = (text) => {
+      message = text ?? '';
+      return true;
+    };
+    try {
+      const approved = await reviewTerminalDepositPage(
+        { stage() {} } as unknown as Parameters<typeof reviewTerminalDepositPage>[0],
+        () => {},
+        original,
+        leg,
+        deposit,
+        original,
+        scan,
+      );
+      return { approved, message };
+    } finally {
+      window.confirm = previous;
+    }
+  });
+  assert.equal(terminalReview.approved, true);
+  assert.match(terminalReview.message, /Saved deposit: ef/);
+  assert.match(terminalReview.message, /Originally reviewed recipient ACC: 78/);
+  assert.match(terminalReview.message, /Absent through finalized block: 8/);
+  assert.match(terminalReview.message, /never a new withdrawal or a redirected payment/);
+  const heldInlineStatus = await page.evaluate(async () => {
+    const resultUrl = '/src/midnames/night-send-page-result.ts';
+    const { inlineNamedNightResultStatus } = (await import(
+      resultUrl
+    )) as typeof import('../src/midnames/night-send-page-result.js');
+    const inline = document.querySelector<HTMLElement>('#named-night-status');
+    if (!inline) throw new Error('Named NIGHT inline status is missing.');
+    const previous = inline.textContent;
+    try {
+      const detail =
+        'The saved NIGHT deposit remains held. Terminal absence could not be verified.';
+      inline.textContent =
+        inlineNamedNightResultStatus(
+          {
+            phase: 'deposit-pending',
+            withdrawal: { hash: 'ab'.repeat(32), identifiers: [] },
+            deposit: { hash: 'ef'.repeat(32), identifiers: [] },
+          },
+          detail,
+          true,
+        ) ?? previous;
+      return inline.textContent;
+    } finally {
+      inline.textContent = previous;
+    }
+  });
+  assert.match(heldInlineStatus, /remains held.*Terminal absence could not be verified/);
   if (candidate) {
     assert.equal(await page.locator('#withdraw').isVisible(), false);
     assert.equal(await page.locator('#withdraw').isDisabled(), true);
@@ -166,6 +251,7 @@ try {
     .getByText(/No named NIGHT payment/)
     .waitFor();
   assert.equal(await page.locator('#sendNamedNight').isEnabled(), true);
+  assert.equal(await page.locator('#inspectNightTerminal').isHidden(), true);
 
   if (candidate) {
     const fencePage = await context.newPage();
@@ -269,6 +355,42 @@ try {
       await page.locator('#sendNamedNight').textContent(),
       'Resume original NIGHT payment',
     );
+    assert.equal(await page.locator('#inspectNightTerminal').isHidden(), true);
+    await page.evaluate(async (source) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('mn-passport:night-send', 1);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction('active', 'readwrite');
+        const store = tx.objectStore('active');
+        const key = JSON.stringify(['undeployed', source]);
+        const request = store.get(key);
+        request.onsuccess = () => {
+          store.put(
+            {
+              ...request.result,
+              depositEvidence: {
+                beforeSubmit: { height: 7, hash: 'ab'.repeat(32) },
+                sealedOriginal: {
+                  version: 1,
+                  nonce: new Uint8Array(12).fill(1),
+                  ciphertext: new Uint8Array(17).fill(2),
+                },
+              },
+            },
+            key,
+          );
+        };
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+      });
+      db.close();
+    }, account);
+    await openAccount();
+    assert.equal(await page.locator('#inspectNightTerminal').isVisible(), true);
+    assert.equal(await page.locator('#inspectNightTerminal').isDisabled(), true);
     await page.addInitScript((hash) => {
       (window as Window & { __fixtureFailedNightHash?: string }).__fixtureFailedNightHash = hash;
     }, 'ef'.repeat(32));

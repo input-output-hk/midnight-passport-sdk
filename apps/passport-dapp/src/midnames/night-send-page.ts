@@ -17,6 +17,7 @@ import {
   confirmPriorNightPayment,
   ensureNamedNightFee,
   reviewFailedDepositPage,
+  reviewTerminalDepositPage,
   selectedNamedNightRequest,
   submitNamedNight,
 } from './night-send-failed-review.js';
@@ -33,7 +34,6 @@ import {
   NightDepositInterrupted,
   type NightSendIntent,
   type NightSendLeg,
-  type NightSendRequest,
   type NightUnresolvedObservation,
 } from './night-send.js';
 import {
@@ -44,6 +44,19 @@ import {
   localNightService,
 } from './night-send-page-state.js';
 import { registryProfile } from './registry-pins.js';
+import {
+  recordNamedNightResult,
+  inlineNamedNightResultStatus,
+  namedNightResultStatus,
+  repairedFrom,
+  settleSubmittedDeposit,
+  terminalRepairAvailable,
+} from './night-send-page-result.js';
+import {
+  bindSavedNightInspection,
+  failedNamedNightStatus,
+  type FailedOriginal,
+} from './night-send-terminal-page.js';
 
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -288,6 +301,8 @@ async function connectedPageSend(
     async reviewFailedDeposit(original, withdrawal, failed, current) {
       return reviewFailedDepositPage(host, checkScope, original, withdrawal, failed, current);
     },
+    reviewTerminalDeposit: (original, withdrawal, deposit, current, scan) =>
+      reviewTerminalDepositPage(host, checkScope, original, withdrawal, deposit, current, scan),
     checkScope,
     checkApproved(intent) {
       host.stage('withdraw');
@@ -305,16 +320,6 @@ async function connectedPageSend(
     }),
     provisionalLocal: !!candidate,
   });
-}
-
-type ConnectedNightResult = Awaited<
-  ReturnType<Awaited<ReturnType<typeof connectedPageSend>>['send']>
->;
-
-type FailedOriginal = { readonly leg: 'withdrawal' | 'deposit'; readonly hash: string };
-
-function failedNamedNightStatus({ leg, hash }: FailedOriginal): string {
-  return `The original NIGHT ${leg} ${hash} is indexed as FAILURE in a node-canonical finalized block. Keep the original IDs and inspect the saved payment. Do not retry or start another payment automatically.`;
 }
 
 async function readFailedNamedNightOriginal(
@@ -399,6 +404,7 @@ function createNamedNightInspector(
   panel: HTMLElement,
   status: HTMLElement,
   button: HTMLButtonElement,
+  terminalButton: HTMLButtonElement,
   recipient: HTMLInputElement,
   amount: HTMLInputElement,
 ) {
@@ -411,6 +417,8 @@ function createNamedNightInspector(
     const active = await readActive(scope);
     if (host.state.account !== account || sequence !== inspectSequence) return;
     renderNamedNightRecord(active, panel, status, button, recipient, amount);
+    terminalButton.hidden = !active?.depositEvidence;
+    terminalButton.disabled = !active?.depositEvidence || !host.state.devWallet?.nightBridge;
     if (active)
       restoreFailedOriginalStatus(
         scope,
@@ -423,50 +431,6 @@ function createNamedNightInspector(
   };
 }
 
-function settledNamedNightStatus(result: ConnectedNightResult, repaired = false): string {
-  if (result.phase === 'completed')
-    return repaired
-      ? 'The saved withdrawal and replacement NIGHT deposit finalized. The failed deposit ID remains in the audit history. Refresh the originally reviewed recipient ACC to check its balance.'
-      : 'Both original NIGHT payment legs finalized. Refresh the originally reviewed recipient ACC to check its balance.';
-  if (result.phase === 'withdrawal-failed' || result.phase === 'deposit-failed') {
-    const leg = result.phase === 'withdrawal-failed' ? result.withdrawal : result.deposit;
-    if (!leg) throw new Error('The failed original NIGHT leg is missing its transaction ID.');
-    return failedNamedNightStatus({
-      leg: result.phase === 'withdrawal-failed' ? 'withdrawal' : 'deposit',
-      hash: leg.hash,
-    });
-  }
-  return 'The original NIGHT payment remains pending. Keep its IDs and resume only those legs.';
-}
-
-async function settleSubmittedDeposit(
-  initial: ConnectedNightResult,
-  request: NightSendRequest,
-  connected: Awaited<ReturnType<typeof connectedPageSend>>,
-  checkScope: () => void,
-) {
-  if (initial.phase !== 'deposit-pending') return initial;
-  const withdrawalHash = initial.withdrawal.hash;
-  const depositHash = initial.deposit.hash;
-  const deadline = Date.now() + 10 * 60_000;
-  let result: ConnectedNightResult = initial;
-  while (Date.now() < deadline && result.phase === 'deposit-pending') {
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 5_000));
-    checkScope();
-    const retained = await connected.readActive();
-    if (
-      retained?.intent.requestId !== request.requestId ||
-      retained.withdrawal?.hash !== withdrawalHash ||
-      retained.deposit?.hash !== depositHash
-    )
-      throw new Error('The saved NIGHT payment changed while awaiting finality.');
-    result = await connected.send(request);
-    if (result.withdrawal.hash !== withdrawalHash || result.deposit?.hash !== depositHash)
-      throw new Error('The reconciled NIGHT payment differs from its original IDs.');
-  }
-  return result;
-}
-
 /** Reference-page action; the journal, wallet and owner remain separate authorities. */
 export function createNamedNightPage(
   host: DemoActionHost,
@@ -475,9 +439,19 @@ export function createNamedNightPage(
   const recipient = byId<HTMLInputElement>('named-night-recipient');
   const amount = byId<HTMLInputElement>('named-night-amount');
   const button = byId<HTMLButtonElement>('sendNamedNight');
+  const terminalButton = byId<HTMLButtonElement>('inspectNightTerminal');
   const status = byId('named-night-status');
   const panel = byId('account-named-night');
-  const inspect = createNamedNightInspector(host, panel, status, button, recipient, amount);
+  const inspect = createNamedNightInspector(
+    host,
+    panel,
+    status,
+    button,
+    terminalButton,
+    recipient,
+    amount,
+  );
+  bindSavedNightInspection(host, terminalButton, status, selectedScope);
   const send = async () => {
     const account = host.state.account;
     const wallet = host.state.devWallet;
@@ -506,8 +480,10 @@ export function createNamedNightPage(
     checkScope();
     checkedActiveNightRecord(active);
     const failed = active ? await readFailedNamedNightOriginal(scope, active) : undefined;
+    const terminal = await terminalRepairAvailable(active, failed, wallet, scope);
+    const repairTerminal = terminal.available;
     checkScope();
-    if (!confirmPriorNightPayment(active, failed?.leg === 'deposit')) return;
+    if (!repairTerminal && !confirmPriorNightPayment(active, failed?.leg === 'deposit')) return;
     const bridge = await wallet.nightBridge.getAddress();
     checkScope();
     const request = selectedNamedNightRequest(
@@ -525,37 +501,38 @@ export function createNamedNightPage(
       scope,
       checkScope,
       active,
-      failed?.leg === 'deposit',
+      failed?.leg === 'deposit' || repairTerminal,
     );
     try {
-      const submitted = await submitNamedNight(connected, request, failed?.leg === 'deposit');
-      host.stage('reconcile');
-      if (submitted.phase === 'deposit-pending')
+      if (terminal.unavailable)
         host.status(
-          failed?.leg === 'deposit'
+          'Terminal absence could not be verified. Checking only the saved original IDs.',
+        );
+      const submitted = await submitNamedNight(
+        connected,
+        request,
+        failed?.leg === 'deposit',
+        repairTerminal,
+      );
+      host.stage('reconcile');
+      if (submitted.phase === 'deposit-pending' && !terminal.unavailable)
+        host.status(
+          failed?.leg === 'deposit' || repairTerminal
             ? 'The saved withdrawal and replacement deposit IDs are recorded. Checking finality.'
             : 'Both original NIGHT payment IDs are saved. Checking their finality.',
         );
-      const result = await settleSubmittedDeposit(submitted, request, connected, checkScope);
-      host.record('namedNightPayment', {
-        requestId: request.requestId,
-        phase: result.phase,
-        withdrawal: result.withdrawal.hash,
-        ...(result.deposit && { deposit: result.deposit.hash }),
-        ...(failed?.leg === 'deposit' && { repairedFrom: failed.hash }),
-      });
-      traceOperation('namedNight.phase', {
-        requestId: request.requestId,
-        phase: result.phase,
-        withdrawal: result.withdrawal.hash,
-        ...(result.deposit && { deposit: result.deposit.hash }),
-        ...(failed?.leg === 'deposit' && { repairedFrom: failed.hash }),
-      });
-      if (result.phase.endsWith('-pending'))
-        traceOperation('namedNight.pending', { requestId: request.requestId });
+      const result = await settleSubmittedDeposit(
+        submitted,
+        request,
+        connected,
+        checkScope,
+        terminal.unavailable,
+      );
+      recordNamedNightResult(host, request, result, repairedFrom(failed, repairTerminal, active));
       await inspect();
-      const detail = settledNamedNightStatus(result, failed?.leg === 'deposit');
-      if (result.phase.endsWith('-failed')) status.textContent = detail;
+      const detail = namedNightResultStatus(result, failed, repairTerminal, terminal.unavailable);
+      const inline = inlineNamedNightResultStatus(result, detail, terminal.unavailable);
+      if (inline) status.textContent = inline;
       host.status(detail);
     } catch (error) {
       if (error instanceof NightOwnerPreSubmitRefused)

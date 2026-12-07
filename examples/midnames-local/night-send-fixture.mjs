@@ -17,8 +17,16 @@ import {
   exactNightBridgeOutput,
   hasExactNightBridgeCoin,
 } from '../../apps/passport-dapp/src/midnames/night-bridge-output.ts';
+import { readFinalizedNightObservation } from '../../apps/passport-dapp/src/midnames/night-finality.ts';
+import { captureNightDepositAnchor } from '../../apps/passport-dapp/src/midnames/night-send-anchor.ts';
+import { scanGuaranteedNightDeposit } from '../../apps/passport-dapp/src/midnames/night-terminal-scan.ts';
+import {
+  observedNightDepositIntent,
+  observedNightDepositIntentRaw,
+} from '../../apps/passport-dapp/src/midnames/night-deposit-observation.ts';
 import { readHostConfirmation } from '../../apps/passport-service/src/host-confirmation.ts';
 import { prepareLocalnetNight } from '../../apps/passport-funding-service/src/night-preparation.ts';
+import { assertIndependentResources } from './night-stale-resources.mjs';
 
 import { createOnce } from './create-once.mts';
 import { withMeasuredDeletionCredit } from './deletion-credit.mjs';
@@ -155,9 +163,13 @@ export async function qualifyNightSend({
   verifyHybridSource,
   candidateAssets,
   candidateManifestSha256,
+  staleDepositProbe = false,
+  terminalRecovery = false,
   probeRosterNegative,
   step,
 }) {
+  assert.ok(!staleDepositProbe || (candidateAssets && !mixedRecipient));
+  assert.ok(!terminalRecovery || staleDepositProbe);
   const [{ versionOfRecord }, rx, types] = await Promise.all([
     get('@midnight-ntwrk/midnight-js-protocol'),
     get('rxjs'),
@@ -347,6 +359,11 @@ export async function qualifyNightSend({
     signatures = 0;
   const sent = { withdraw: 0, deposit: 0 };
   const finals = new Map();
+  let staleCompeting;
+  let staleSubmit;
+  let staleFailure;
+  let staleAnchor;
+  let staleBalanced;
   const browserReviewRequested = process.env.PASSPORT_MIDNAMES_BROWSER_REVIEW === '1';
   const manualBrowserReview = process.env.PASSPORT_MIDNAMES_BROWSER_MANUAL === '1';
   const browserDecline = process.env.PASSPORT_MIDNAMES_BROWSER_DECISION === 'decline';
@@ -355,6 +372,72 @@ export async function qualifyNightSend({
   assert.ok(!browserRepoint || (browserReviewRequested && !manualBrowserReview && !browserDecline));
   assert.equal(!!repointName, browserRepoint);
   let browserReview;
+  const prepareBalancedDeposit = async (value) => {
+    const recipient = mixedRecipient
+      ? {
+          assets: recipientAssets,
+          binding: recipientBinding,
+          providers: recipientProviders,
+          bindingId: 'acc-s3r1.1',
+          manifestSha256: '77fb9c17b0d59047456c43115d9a58f5cb99a226ee73b6b974fd724930c3153f',
+        }
+      : candidateAssets
+        ? {
+            assets: candidateAssets,
+            binding,
+            providers,
+            bindingId: 'acc-s3r1.1-zkir036',
+            manifestSha256: candidateManifestSha256,
+          }
+        : undefined;
+    const balanced = recipient
+      ? await withPinnedArtifacts(recipient.assets, recipient.bindingId, async (artefactUrl) => {
+          const proven = await proveUnboundNightDeposit({
+            network: {
+              networkId,
+              bindingId: recipient.bindingId,
+              manifestSha256: recipient.manifestSha256,
+              nodeUrl: process.env.MN_NODE_URL + '/',
+              indexerUrl: process.env.MN_INDEXER_URL,
+              indexerWsUrl: process.env.MN_INDEXER_WS_URL,
+              artefactUrl,
+            },
+            binding: recipient.binding,
+            recipientVerifierRoster: pinnedVerifierRoster(recipient.bindingId),
+            target,
+            amount: value,
+            walletKeys: {
+              coinPublicKey: recipient.providers.walletProvider.getCoinPublicKey(),
+              encryptionPublicKey: recipient.providers.walletProvider.getEncryptionPublicKey(),
+            },
+            prover: {
+              async proveTx(bytes) {
+                const tx = ledger.Transaction.deserialize(
+                  'signature',
+                  'pre-proof',
+                  'pre-binding',
+                  bytes,
+                );
+                const result = await recipient.providers.proofProvider.proveTx({
+                  version: 'v9',
+                  tx,
+                });
+                assert.equal(result.version, 'v9');
+                return { tx: result.tx.serialize() };
+              },
+            },
+            provisionalLocal: true,
+          });
+          const result = await recipient.providers.walletProvider.balanceTx({
+            version: 'v9',
+            tx: ledger.Transaction.deserialize('signature', 'proof', 'pre-binding', proven),
+          });
+          assert.equal(result.version, 'v9');
+          return result;
+        })
+      : await makeCall(target, 'deposit_unshielded', [color, value]);
+    return balanced;
+  };
   const openPorts = (beforeDeposit) => ({
     names,
     journal: openJournal(directory),
@@ -448,69 +531,11 @@ export async function qualifyNightSend({
           hasExactNightBridgeCoin(await availableNight(), expected, encodedBridge),
         ),
       );
-      const recipient = mixedRecipient
-        ? {
-            assets: recipientAssets,
-            binding: recipientBinding,
-            providers: recipientProviders,
-            bindingId: 'acc-s3r1.1',
-            manifestSha256: '77fb9c17b0d59047456c43115d9a58f5cb99a226ee73b6b974fd724930c3153f',
-          }
-        : candidateAssets
-          ? {
-              assets: candidateAssets,
-              binding,
-              providers,
-              bindingId: 'acc-s3r1.1-zkir036',
-              manifestSha256: candidateManifestSha256,
-            }
-          : undefined;
-      const balanced = recipient
-        ? await withPinnedArtifacts(recipient.assets, recipient.bindingId, async (artefactUrl) => {
-            const proven = await proveUnboundNightDeposit({
-              network: {
-                networkId,
-                bindingId: recipient.bindingId,
-                manifestSha256: recipient.manifestSha256,
-                nodeUrl: process.env.MN_NODE_URL + '/',
-                indexerUrl: process.env.MN_INDEXER_URL,
-                indexerWsUrl: process.env.MN_INDEXER_WS_URL,
-                artefactUrl,
-              },
-              binding: recipient.binding,
-              recipientVerifierRoster: pinnedVerifierRoster(recipient.bindingId),
-              target,
-              amount: BigInt(intent.amount),
-              walletKeys: {
-                coinPublicKey: recipient.providers.walletProvider.getCoinPublicKey(),
-                encryptionPublicKey: recipient.providers.walletProvider.getEncryptionPublicKey(),
-              },
-              prover: {
-                async proveTx(bytes) {
-                  const tx = ledger.Transaction.deserialize(
-                    'signature',
-                    'pre-proof',
-                    'pre-binding',
-                    bytes,
-                  );
-                  const result = await recipient.providers.proofProvider.proveTx({
-                    version: 'v9',
-                    tx,
-                  });
-                  assert.equal(result.version, 'v9');
-                  return { tx: result.tx.serialize() };
-                },
-              },
-              provisionalLocal: true,
-            });
-            const result = await recipient.providers.walletProvider.balanceTx({
-              version: 'v9',
-              tx: ledger.Transaction.deserialize('signature', 'proof', 'pre-binding', proven),
-            });
-            assert.equal(result.version, 'v9');
-            return result;
-          })
-        : await makeCall(target, intent.operations[1], [color, BigInt(intent.amount)]);
+      if (terminalRecovery) {
+        staleAnchor = await captureNightDepositAnchor(process.env.MN_NODE_URL + '/');
+        createOnce(join(directory, 'stale-pre-submit-anchor.json'), JSON.stringify(staleAnchor));
+      }
+      const balanced = await prepareBalancedDeposit(BigInt(intent.amount));
       assertExactNightBridgeSpend(balanced.tx, expected, ledger.addressFromKey);
       return prepared('deposit', balanced);
     },
@@ -523,6 +548,7 @@ export async function qualifyNightSend({
     },
   });
   function prepared(leg, balanced) {
+    if (terminalRecovery && leg === 'deposit') staleBalanced = balanced;
     const raw = balanced.tx.serialize();
     const original = {
       hash: balanced.tx.transactionHash(),
@@ -532,8 +558,97 @@ export async function qualifyNightSend({
     return {
       original,
       async dispatch() {
+        if (staleDepositProbe && leg === 'deposit') {
+          let stage = 'original-shape';
+          try {
+            assert.equal(staleCompeting, undefined, 'Only one stale-state mutation is allowed.');
+            observedNightDepositIntentRaw(balanced.tx.serialize(), target);
+            stage = 'competing-funding';
+            const competingSplitId = await prepareLocalnetNight(
+              wallet.wallet,
+              bridgeBytes,
+              (bytes) => wallet.unshieldedKeystore.signDataAsync(bytes),
+              color,
+              1n,
+            );
+            createOnce(
+              join(directory, 'stale-competing-split-id.json'),
+              JSON.stringify(competingSplitId),
+            );
+            assert.ok(
+              await until(async () =>
+                (await availableNight()).some(({ utxo }) => utxo.value === 1n),
+              ),
+              'The independent exact-value NIGHT coin is unavailable.',
+            );
+            stage = 'competing-preparation';
+            const competing = await prepareBalancedDeposit(1n);
+            stage = 'resource-check';
+            // Both deposits use the pinned call builder and distinct exact coins.
+            const pinnedCompeting = ledger.Transaction.deserialize(
+              'signature',
+              'proof',
+              'binding',
+              competing.tx.serialize(),
+            );
+            observedNightDepositIntentRaw(competing.tx.serialize(), target);
+            assertIndependentResources(balanced.tx, pinnedCompeting);
+            const competingOriginal = {
+              hash: competing.tx.transactionHash(),
+              identifiers: competing.tx.identifiers(),
+            };
+            stage = 'durable-original';
+            createOnce(
+              join(directory, 'stale-competing-' + competingOriginal.hash + '.private.bin'),
+              competing.tx.serialize(),
+            );
+            createOnce(
+              join(directory, 'stale-competing-attempt.json'),
+              JSON.stringify(competingOriginal),
+            );
+            stage = 'competing-submit';
+            await providers.midnightProvider.submitTx(competing);
+            stage = 'competing-finality';
+            assert.ok(await until(() => balance(target).then((value) => value === 1n)));
+            const finalized = await until(() =>
+              canonicalReceipt(competingOriginal, ledger, versionOfRecord).catch(() => undefined),
+            );
+            assert.ok(finalized, 'The competing ACC state change did not finalize.');
+            staleCompeting = {
+              ...competingOriginal,
+              blockHash: finalized.blockHash,
+              blockHeight: finalized.blockHeight,
+            };
+            createOnce(join(directory, 'stale-competing.json'), JSON.stringify(staleCompeting));
+          } catch (error) {
+            staleFailure = { stage, error: String(error) };
+            createOnce(
+              join(directory, 'stale-dispatch-failure.json'),
+              JSON.stringify(staleFailure),
+            );
+            throw error;
+          }
+        }
         sent[leg]++;
-        await providers.midnightProvider.submitTx(balanced);
+        if (!staleDepositProbe || leg !== 'deposit') {
+          await providers.midnightProvider.submitTx(balanced);
+          return;
+        }
+        const timer = new AbortController();
+        try {
+          await Promise.race([
+            providers.midnightProvider.submitTx(balanced),
+            delay(60_000, undefined, { signal: timer.signal }).then(() => {
+              throw new Error('The original deposit submission wait timed out.');
+            }),
+          ]);
+          staleSubmit = 'returned';
+        } catch (error) {
+          staleSubmit = error instanceof Error ? error.message.slice(0, 200) : String(error);
+          throw error;
+        } finally {
+          timer.abort();
+        }
       },
     };
   }
@@ -759,6 +874,190 @@ export async function qualifyNightSend({
     request,
     openPorts(() => {}),
   );
+  if (staleDepositProbe) {
+    if (staleFailure)
+      throw new Error(`The stale probe stopped at ${staleFailure.stage}: ${staleFailure.error}`);
+    assert.ok(staleCompeting, 'The competing state change was not finalized.');
+    assert.ok(result.deposit, 'The original deposit was not fenced.');
+    assert.deepEqual(sent, { withdraw: 1, deposit: 1 });
+    const observed = await until(() =>
+      readFinalizedNightObservation(
+        process.env.MN_INDEXER_URL,
+        process.env.MN_NODE_URL,
+        result.deposit,
+      ),
+    );
+    const depositIntent = observed
+      ? observedNightDepositIntent(observed.transaction, target)
+      : undefined;
+    const originalResult = observed?.status ?? 'UNRESOLVED';
+    const diagnostic = {
+      diagnosticOnly: true,
+      qualifiesRepair: false,
+      originalResult,
+      withdrawal: result.withdrawal,
+      deposit: result.deposit,
+      competing: staleCompeting,
+      submitOutcome: staleSubmit,
+      ...(observed && {
+        block: { hash: observed.blockHash, height: observed.blockHeight },
+        depositIntent,
+      }),
+      balances: {
+        source: String(await balance(source)),
+        target: String(await balance(target)),
+      },
+      limits: terminalRecovery
+        ? 'This preliminary observation cannot authorize a replacement. A separate post-TTL canonical scan and exact-output review are required.'
+        : 'This probe never releases or retries the saved bridge output. An absent finalized result is unresolved, not FAILURE.',
+    };
+    createOnce(join(directory, 'stale-deposit-observation.json'), JSON.stringify(diagnostic));
+    if (terminalRecovery) {
+      assert.equal(originalResult, 'UNRESOLVED', 'The original has an indexed result.');
+      assert.ok(staleAnchor && staleBalanced, 'The saved original has no pre-submit evidence.');
+      const originalRaw = readFileSync(
+        join(directory, 'deposit-' + result.deposit.hash + '.private.bin'),
+      );
+      const originalTx = ledger.Transaction.deserialize(
+        'signature',
+        'proof',
+        'binding',
+        originalRaw,
+      );
+      const expiries = [...originalTx.intents].map(([, intent]) => intent.ttl?.getTime());
+      assert.ok(expiries.length && expiries.every(Number.isSafeInteger));
+      const expiresAt = Math.max(...expiries);
+      assert.ok(expiresAt - Date.now() < 20 * 60_000, 'The original TTL exceeds this run.');
+      step('wait-for-original-ttl-and-finalized-indexer-bound');
+      await delay(Math.max(0, expiresAt - Date.now() + 1_000));
+      const scanInput = {
+        original: originalRaw,
+        leg: result.deposit,
+        target,
+        beforeSubmit: staleAnchor,
+        nodeUrl: process.env.MN_NODE_URL + '/',
+        indexerUrl: process.env.MN_INDEXER_URL,
+      };
+      let terminal;
+      const scanDeadline = Date.now() + 120_000;
+      while (Date.now() < scanDeadline && !terminal) {
+        try {
+          terminal = await scanGuaranteedNightDeposit(scanInput);
+        } catch (error) {
+          if (!String(error).includes('TTL has no node-canonical finalized indexer bound'))
+            throw error;
+          await delay(5_000);
+        }
+      }
+      assert.equal(terminal?.status, 'ABSENT_AFTER_TTL');
+      assert.equal(terminal.releaseAuthorized, false);
+      assert.deepEqual(terminal.beforeSubmit, staleAnchor);
+      createOnce(join(directory, 'terminal-original-scan.json'), JSON.stringify(terminal));
+      step('review-exact-terminal-original-and-current-name');
+      const resolved = await names.resolve({
+        name: request.name,
+        networkId,
+        operation: 'contract-call',
+      });
+      assert.equal(resolved?.accountAddress, target);
+      assert.ok(await recipientReads.isSupportedAccount(target, networkId));
+      assert.equal(String(await balance(source)), '6');
+      assert.equal(String(await balance(target)), '1');
+      const reviewed = {
+        mode: 'synthetic-native-fixture',
+        approved: true,
+        name: request.name,
+        registryAddress,
+        source,
+        target,
+        amount: request.amount,
+        withdrawal: result.withdrawal,
+        oldDeposit: result.deposit,
+        terminalBlock: terminal.finalized,
+        operations: ['deposit_unshielded'],
+      };
+      createOnce(join(directory, 'terminal-replacement-review.json'), JSON.stringify(reviewed));
+      step('release-only-terminally-absent-original-reservation');
+      await wallet.wallet.revertTransaction(staleBalanced.tx);
+      const withdrawalTx = ledger.Transaction.deserialize(
+        'signature',
+        'proof',
+        'binding',
+        readFileSync(join(directory, 'withdraw-' + result.withdrawal.hash + '.private.bin')),
+      );
+      const exactOutput = exactNightBridgeOutput(request, result.withdrawal, withdrawalTx);
+      assert.ok(
+        await until(async () =>
+          hasExactNightBridgeCoin(await availableNight(), exactOutput, encodedBridge),
+        ),
+        'The exact saved withdrawal output is no longer available.',
+      );
+      step('prepare-distinct-reviewed-terminal-replacement');
+      const balanced = await prepareBalancedDeposit(BigInt(request.amount));
+      assertExactNightBridgeSpend(balanced.tx, exactOutput, ledger.addressFromKey);
+      const replacement = {
+        hash: balanced.tx.transactionHash(),
+        identifiers: balanced.tx.identifiers(),
+      };
+      assert.notEqual(replacement.hash, result.deposit.hash);
+      assert.notEqual(replacement.hash, result.withdrawal.hash);
+      createOnce(
+        join(directory, 'terminal-replacement-' + replacement.hash + '.private.bin'),
+        balanced.tx.serialize(),
+      );
+      const rechecked = await scanGuaranteedNightDeposit({
+        ...scanInput,
+        throughHeight: terminal.finalized.height,
+      });
+      assert.equal(rechecked.status, 'ABSENT_AFTER_TTL');
+      assert.deepEqual(rechecked.finalized, terminal.finalized);
+      createOnce(join(directory, 'terminal-replacement-scan.json'), JSON.stringify(rechecked));
+      assert.equal(
+        (await names.resolve({ name: request.name, networkId, operation: 'contract-call' }))
+          ?.accountAddress,
+        target,
+      );
+      createOnce(
+        join(directory, 'terminal-replacement-attempt.json'),
+        JSON.stringify({ withdrawal: result.withdrawal, oldDeposit: result.deposit, replacement }),
+      );
+      step('submit-reviewed-terminal-replacement-once');
+      sent.deposit++;
+      await providers.midnightProvider.submitTx(balanced);
+      const confirmed = await until(() =>
+        canonicalReceipt(replacement, ledger, versionOfRecord).catch(() => undefined),
+      );
+      assert.ok(confirmed, 'The reviewed terminal replacement has no canonical finality.');
+      assert.deepEqual(confirmed.actions, [target]);
+      assert.ok(await until(() => balance(target).then((value) => value === 5n)));
+      const final = {
+        source: String(await balance(source)),
+        target: String(await balance(target)),
+      };
+      assert.deepEqual(final, { source: '6', target: '5' });
+      assert.deepEqual(sent, { withdraw: 1, deposit: 2 });
+      assert.equal(signatures, 1);
+      const recovery = {
+        terminalRecovery: true,
+        qualifiesRepair: true,
+        qualificationScope: 'isolated-local-chain-synthetic-owner',
+        diagnosticOnly: false,
+        originalResult,
+        withdrawal: result.withdrawal,
+        originalDeposit: result.deposit,
+        replacement,
+        terminalBlock: terminal.finalized,
+        replacementBlock: { hash: confirmed.blockHash, height: confirmed.blockHeight },
+        final,
+        sent,
+        signatures,
+        review: reviewed,
+      };
+      createOnce(join(directory, 'terminal-recovery-observation.json'), JSON.stringify(recovery));
+      return { staleProbe: true, ...recovery, approvals, competing: staleCompeting };
+    }
+    return { staleProbe: true, ...diagnostic, sent, approvals, signatures };
+  }
   assert.equal(result.phase, 'completed');
   const replay = await sendNightByName(
     request,

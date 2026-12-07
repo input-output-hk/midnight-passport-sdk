@@ -391,6 +391,10 @@ code {
     color 120ms ease;
 }
 
+.btn[hidden] {
+  display: none;
+}
+
 .btn-primary {
   background: var(--midnight-blue);
   border-color: var(--midnight-blue);

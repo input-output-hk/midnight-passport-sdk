@@ -10,6 +10,7 @@ import {
   type NightUnresolvedObservation,
 } from './night-send.js';
 import type { openBrowserNightSendJournal } from './night-send-journal.js';
+import type { BrowserNightDepositEvidence } from './night-send-evidence-journal.js';
 
 type Journal = Awaited<ReturnType<typeof openBrowserNightSendJournal>>;
 type Observation = NightSendIntent | NightUnresolvedObservation;
@@ -32,6 +33,7 @@ interface RepairPorts {
     reviewId: string,
   ) => Promise<{
     original: NightSendLeg;
+    evidence?: BrowserNightDepositEvidence;
     dispatch(): Promise<void>;
     releaseIfSuperseded(): Promise<boolean>;
   }>;
@@ -86,6 +88,7 @@ export async function repairFailedNightDeposit(ports: RepairPorts) {
       replacement,
       reviewId,
       canonicalFailure,
+      prepared.evidence,
     );
   } catch (error) {
     // The worker alone proves a competing review or fence before reverting its

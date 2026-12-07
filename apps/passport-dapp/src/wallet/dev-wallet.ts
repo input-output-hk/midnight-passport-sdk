@@ -12,6 +12,8 @@ import type {
   DevWalletConfig,
   DevWalletConnectedApi,
 } from './contracts.js';
+import { checkedSealedNightOriginal } from './night-original-seal.js';
+import { checkedNightTerminalReply } from './night-terminal-reply.js';
 export type * from './contracts.js';
 
 export async function createDevWallet(
@@ -107,6 +109,14 @@ export async function createDevWallet(
         return result.released;
       } catch (error) {
         throw walletBackgroundError(error, 'deposit-release');
+      }
+    },
+    async inspectSavedDeposit(scope, throughHeight) {
+      try {
+        const result = await client.request('inspectSavedNightDeposit', { scope, throughHeight });
+        return checkedNightTerminalReply(result);
+      } catch (error) {
+        throw walletBackgroundError(error);
       }
     },
     async balanceWithdrawalFee(request) {
@@ -219,7 +229,13 @@ function checkedNightLegReply(value: unknown) {
     new Set(row.identifiers).size !== row.identifiers.length
   )
     throw new Error('Invalid deposit original reply.');
-  return { hash: row.hash, identifiers: [...row.identifiers] as string[] };
+  return {
+    hash: row.hash,
+    identifiers: [...row.identifiers] as string[],
+    ...(row.sealedOriginal !== undefined && {
+      sealedOriginal: checkedSealedNightOriginal(row.sealedOriginal),
+    }),
+  };
 }
 
 /** Preserve the connector error contract without exposing worker/provider exception text. */

@@ -17,7 +17,11 @@ import {
   isolationEnvironment,
   assertIsolationOverrides,
 } from '../scripts/qualification/native-isolation-profile.mjs';
-import { isolatedStack, isolatedImages } from '../scripts/qualification/native-isolated-stack.mjs';
+import {
+  isolatedStack,
+  isolatedImages,
+  MIDNAMES_RELEASE_IMAGES,
+} from '../scripts/qualification/native-isolated-stack.mjs';
 import { runNativeHostJobs } from '../scripts/qualification/live-host-jobs.mjs';
 import { hostJobExecution } from '../scripts/qualification/native-host-job-execution.mjs';
 import {
@@ -140,6 +144,44 @@ test('cached immutable images and fresh resources retain identity and volumes', 
   const mutations = fake.commands.filter((args) => ['start', 'stop'].includes(args[0] ?? ''));
   assert.ok(
     mutations.every((args) => stack.inventory.containers.some((c) => c.id === args.at(-1))),
+  );
+});
+test('isolated Midnames stack reuses exact manifest digest cached under another registry', () => {
+  const unavailable = new Set(MIDNAMES_RELEASE_IMAGES.slice(0, 2).map(({ tag }) => tag));
+  /** @param {string[]} args */
+  const docker = (args) => {
+    const reference = args[2];
+    assert.ok(reference);
+    if (unavailable.has(reference)) throw new Error('Named registry reference is absent locally');
+    return JSON.stringify([
+      {
+        Id: `sha256:${'1'.repeat(64)}`,
+        RepoDigests: [reference],
+        Os: 'linux',
+        Architecture: 'arm64',
+      },
+    ]);
+  };
+  const selected = isolatedImages(docker, 'arm64', MIDNAMES_RELEASE_IMAGES);
+  assert.deepEqual(
+    selected.map(({ tag }) => tag),
+    MIDNAMES_RELEASE_IMAGES.map(({ tag, cacheReference }) => cacheReference ?? tag),
+  );
+  assert.ok(selected.every(({ id }) => id === `sha256:${'1'.repeat(64)}`));
+  assert.throws(() =>
+    isolatedImages(
+      () =>
+        JSON.stringify([
+          {
+            Id: `sha256:${'1'.repeat(64)}`,
+            RepoDigests: ['other/repository@sha256:' + '0'.repeat(64)],
+            Os: 'linux',
+            Architecture: 'arm64',
+          },
+        ]),
+      'arm64',
+      MIDNAMES_RELEASE_IMAGES,
+    ),
   );
 });
 test('exact recorded ID, image, endpoint, mount and network ownership is rechecked before effects', () => {

@@ -199,7 +199,7 @@ export function requireKnownMidnamesMapping(
       });
       if (!observed || observed.accountAddress !== accountAddress)
         throw new PassportNameError('InvalidRecord');
-      return query.name === name ? observed : service.resolve(query);
+      return query.name === name ? observed : resolvePassportName(service, query);
     },
   });
 }

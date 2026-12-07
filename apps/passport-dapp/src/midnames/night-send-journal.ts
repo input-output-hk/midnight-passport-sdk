@@ -7,14 +7,23 @@ import {
 } from './night-send.js';
 import { validNightCredentialHex } from './night-send-credential.js';
 import { localNightBinding } from './local-binding.js';
-import { checkedRecoveryReviews, unresolvedReason } from './night-send-review-record.js';
+import { unresolvedReason } from './night-send-review-record.js';
 import { archiveCompletedNightSend } from './night-send-archive.js';
 import {
-  checkedFailedDepositRecords,
+  fenceDepositEvidenceMethod,
+  type BrowserNightDepositEvidence,
+} from './night-send-evidence-journal.js';
+import {
   failedDepositRepairMethods,
   type FailedDepositRepair,
   type FailedDepositReview,
 } from './night-send-failed-deposit-record.js';
+import {
+  terminalDepositRepairMethods,
+  type TerminalDepositRepair,
+  type TerminalDepositReview,
+} from './night-send-terminal-record.js';
+import { checkedRow } from './night-send-record.js';
 
 const databaseName = 'mn-passport:night-send';
 const activeStore = 'active';
@@ -43,12 +52,16 @@ export interface BrowserNightSendRecord {
   readonly ownerStartedAt?: string;
   readonly withdrawal?: NightSendLeg;
   readonly deposit?: NightSendLeg;
+  /** Private signed bytes stay encrypted under the selected passkey wallet seed. */
+  readonly depositEvidence?: BrowserNightDepositEvidence;
   /** Approved observations are retained even when a later proof or fence refuses. */
   readonly recoveryReviews?: readonly NightRecoveryReview[];
   /** Approved retry of an exact finalized failed deposit; no new leg is fenced yet. */
   readonly pendingFailedDepositRepair?: FailedDepositReview;
   /** All failed deposit IDs stay chained to their replacements and review. */
   readonly failedDepositRepairs?: readonly FailedDepositRepair[];
+  readonly pendingTerminalDepositRepair?: TerminalDepositReview;
+  readonly terminalDepositRepairs?: readonly TerminalDepositRepair[];
 }
 type StoredNightSend = BrowserNightSendRecord;
 
@@ -152,56 +165,6 @@ function checkedLeg(value: unknown): NightSendLeg {
   return { hash: row.hash, identifiers: [...row.identifiers] };
 }
 
-function sameBindingProfile(row: Record<string, unknown>, scope: BrowserNightSendScope): boolean {
-  return row.bindingId === scope.bindingId && row.manifestSha256 === scope.manifestSha256;
-}
-
-function checkedRow(value: unknown, scope: BrowserNightSendScope): StoredNightSend | undefined {
-  if (value === undefined) return undefined;
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new Error('Stored NIGHT payment is invalid.');
-  const row = value as Record<string, unknown>;
-  if (row.version !== 1 || !validNightCredentialHex(row.credentialId))
-    throw new Error('Stored NIGHT payment is invalid.');
-  if (
-    row.ownerStartedAt !== undefined &&
-    (typeof row.ownerStartedAt !== 'string' || !Number.isFinite(Date.parse(row.ownerStartedAt)))
-  )
-    throw new Error('Stored NIGHT owner attempt is invalid.');
-  if (row.credentialId !== scope.credentialId)
-    throw new Error('The original NIGHT payment belongs to another credential.');
-  if (!sameBindingProfile(row, scope))
-    throw new Error('The original NIGHT payment belongs to another binding.');
-  const intent = checkedIntent(row.intent, scope);
-  const withdrawal = row.withdrawal === undefined ? undefined : checkedLeg(row.withdrawal);
-  const deposit = row.deposit === undefined ? undefined : checkedLeg(row.deposit);
-  const recoveryReviews = checkedRecoveryReviews(row.recoveryReviews, intent, withdrawal);
-  const failedRepairs = checkedFailedDepositRecords(
-    row.pendingFailedDepositRepair,
-    row.failedDepositRepairs,
-    intent,
-    withdrawal,
-    deposit,
-  );
-  if ((deposit && !withdrawal) || (deposit && deposit.hash === withdrawal?.hash))
-    throw new Error('Stored NIGHT payment legs are inconsistent.');
-  return {
-    version: 1,
-    credentialId: scope.credentialId,
-    ...(scope.bindingId && {
-      bindingId: scope.bindingId,
-      manifestSha256: scope.manifestSha256,
-    }),
-    intent,
-    ...(row.ownerStartedAt && { ownerStartedAt: row.ownerStartedAt }),
-    ...(withdrawal && { withdrawal }),
-    ...(deposit && { deposit }),
-    ...(recoveryReviews && { recoveryReviews }),
-    ...(failedRepairs.pending && { pendingFailedDepositRepair: failedRepairs.pending }),
-    ...(failedRepairs.history && { failedDepositRepairs: failedRepairs.history }),
-  };
-}
-
 function same(a: unknown, b: unknown) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
@@ -246,7 +209,12 @@ function readArchivedPayment(
     request.onsuccess = () => {
       try {
         if (request.result === undefined) return;
-        const row = checkedRow(request.result, scope);
+        const row = checkedRow(
+          request.result,
+          scope,
+          (value) => checkedIntent(value, scope),
+          checkedLeg,
+        );
         const archivedAt = (request.result as ArchivedNightSend).archivedAt;
         if (
           !row?.withdrawal ||
@@ -282,7 +250,12 @@ function readRefusedPayment(
     request.onsuccess = () => {
       try {
         if (request.result === undefined) return;
-        const row = checkedRow(request.result, scope);
+        const row = checkedRow(
+          request.result,
+          scope,
+          (value) => checkedIntent(value, scope),
+          checkedLeg,
+        );
         const { refusedAt, reason } = request.result as RefusedNightSend;
         if (
           !row ||
@@ -500,10 +473,14 @@ export async function openBrowserNightSendJournal(
       const request = tx.objectStore(activeStore).get(key);
       request.onsuccess = () => {
         try {
-          result = update(checkedRow(request.result, scope), tx, (error) => {
-            failure = error;
-            tx.abort();
-          });
+          result = update(
+            checkedRow(request.result, scope, (value) => checkedIntent(value, scope), checkedLeg),
+            tx,
+            (error) => {
+              failure = error;
+              tx.abort();
+            },
+          );
         } catch (error) {
           failure = error;
           tx.abort();
@@ -562,8 +539,16 @@ export async function openBrowserNightSendJournal(
         );
       }, true);
     },
+    fenceDeposit: fenceDepositEvidenceMethod(access, key, checkedLeg),
     recordRecoveryReview: recoveryReviewMethod(access, scope, key),
     ...failedDepositRepairMethods(
+      access,
+      key,
+      (value) => checkedIntent(value, scope),
+      checkedLeg,
+      same,
+    ),
+    ...terminalDepositRepairMethods(
       access,
       key,
       (value) => checkedIntent(value, scope),

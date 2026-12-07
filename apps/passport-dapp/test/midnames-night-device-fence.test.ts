@@ -11,6 +11,7 @@ import {
 import { deviceNightDeposit } from '../src/wallet/night-deposit.js';
 import { NIGHT_SEND_OPERATIONS, type NightSendIntent } from '../src/midnames/night-send.js';
 import type { NightBridgeTransaction } from '../src/midnames/night-bridge-output.js';
+import type { GuaranteedNightDepositScan } from '../src/midnames/night-terminal-scan.js';
 import type { readFinalizedNightLeg } from '../src/midnames/night-finality.js';
 
 const scope = {
@@ -87,6 +88,39 @@ test('worker dispatch requires the matching committed original in IndexedDB', as
   journal.close();
 });
 
+test('worker dispatch binds the signed original to the atomic encrypted evidence fence', async () => {
+  const factory = new IDBFactory();
+  const journal = await openBrowserNightSendJournal(factory, scope);
+  const sealedOriginal = {
+    version: 1 as const,
+    nonce: new Uint8Array(12).fill(1),
+    ciphertext: new Uint8Array(17).fill(2),
+  };
+  try {
+    await journal.createIntent(intent);
+    await journal.fenceLeg('withdraw', withdrawal);
+    assert.equal(
+      await exactFencedNightDeposit(scope, deposit, output, intent.target, factory, sealedOriginal),
+      false,
+    );
+    await journal.fenceDeposit(deposit, {
+      beforeSubmit: { height: 7, hash: '8'.repeat(64) },
+      sealedOriginal,
+    });
+    assert.equal(
+      await exactFencedNightDeposit(scope, deposit, output, intent.target, factory, sealedOriginal),
+      true,
+    );
+    const changed = { ...sealedOriginal, ciphertext: new Uint8Array(17).fill(3) };
+    assert.equal(
+      await exactFencedNightDeposit(scope, deposit, output, intent.target, factory, changed),
+      false,
+    );
+  } finally {
+    journal.close();
+  }
+});
+
 test('only a competing durable review or fence releases an unfenced repair original', async () => {
   const factory = new IDBFactory();
   const journal = await openBrowserNightSendJournal(factory, scope);
@@ -138,6 +172,113 @@ test('only a competing durable review or fence releases an unfenced repair origi
   assert.equal(await superseded(replacementA), true);
   assert.equal(await superseded(replacementB, thirdReview), false);
   journal.close();
+});
+
+test('worker terminal repair requires the encrypted original and the same finalized absence block', async () => {
+  const factory = new IDBFactory();
+  const journal = await openBrowserNightSendJournal(factory, scope);
+  const reviewed = { ...intent, recipientBindingId: 'acc-s3r1.1' };
+  const beforeSubmit = { height: 7, hash: '8'.repeat(64) };
+  const evidence = {
+    beforeSubmit,
+    sealedOriginal: {
+      version: 1 as const,
+      nonce: new Uint8Array(12).fill(1),
+      ciphertext: new Uint8Array(17).fill(2),
+    },
+  };
+  const scan = {
+    status: 'ABSENT_AFTER_TTL' as const,
+    beforeSubmit,
+    finalized: { height: 8, hash: '9'.repeat(64), timestamp: 100 },
+    expiresAt: new Date(99).toISOString(),
+    scannedBlocks: 2,
+    indexerOriginalPresent: false,
+    releaseAuthorized: false as const,
+  };
+  const transaction: NightBridgeTransaction = {
+    transactionHash: () => withdrawal.hash,
+    identifiers: () => [...withdrawal.identifiers],
+    intents: new Map([
+      [
+        0,
+        {
+          intentHash: () => output.intentHash,
+          guaranteedUnshieldedOffer: {
+            inputs: [],
+            outputs: [{ owner: output.owner, type: output.type, value: output.value }],
+          },
+        },
+      ],
+    ]),
+  };
+  try {
+    await journal.createIntent(reviewed);
+    await journal.fenceLeg('withdraw', withdrawal);
+    await journal.fenceDeposit(deposit, evidence);
+    const reviewId = await journal.approveTerminalDepositRepair(
+      reviewed,
+      withdrawal,
+      deposit,
+      reviewed,
+      async () => scan,
+    );
+    const verify = (terminal: GuaranteedNightDepositScan, restarted = false) =>
+      journaledNightBridgeOutput(
+        scope,
+        reviewed.target,
+        output,
+        'indexer',
+        'node',
+        factory,
+        async (_indexer, _node, leg) =>
+          leg.hash === withdrawal.hash
+            ? { transaction, blockHash: '9'.repeat(64), blockHeight: 8 }
+            : undefined,
+        async () => undefined,
+        restarted ? undefined : deposit,
+        reviewId,
+        'terminal',
+        async (height) => {
+          assert.equal(height, scan.finalized.height);
+          return terminal;
+        },
+      );
+    assert.deepEqual(await verify(scan), output);
+    // A cold wallet has no in-memory prepared transaction; durable encrypted
+    // evidence and exact unspent coin ownership must still permit recovery.
+    assert.deepEqual(await verify(scan, true), output);
+    await assert.rejects(
+      verify({ ...scan, finalized: { ...scan.finalized, hash: 'a'.repeat(64) } }),
+      /terminal non-inclusion/,
+    );
+    await assert.rejects(
+      verify({ ...scan, status: 'INCLUDED', includedHeight: 8, indexerOriginalPresent: true }),
+      /terminal non-inclusion/,
+    );
+    const competing = await journal.approveTerminalDepositRepair(
+      reviewed,
+      withdrawal,
+      deposit,
+      reviewed,
+      async () => scan,
+    );
+    assert.notEqual(reviewId, competing);
+    assert.equal(
+      await supersededUnfencedNightDeposit(
+        scope,
+        { hash: '4'.repeat(64), identifiers: ['01' + '5'.repeat(64)] },
+        output,
+        reviewed.target,
+        reviewId,
+        factory,
+      ),
+      true,
+    );
+    await assert.rejects(verify(scan), /terminal repair review/);
+  } finally {
+    journal.close();
+  }
 });
 
 test('worker refuses a same-value coin from another withdrawal before signing or deposit fencing', async () => {

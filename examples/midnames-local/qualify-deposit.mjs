@@ -66,6 +66,8 @@ assert.match(
 );
 const candidateAccount = out.startsWith('midnames-acc-candidate-');
 const candidateNight = out.startsWith('midnames-night-candidate-');
+const staleDepositProbe = out.startsWith('midnames-night-candidate-stale-');
+const terminalRecovery = out.startsWith('midnames-night-candidate-stale-terminal-');
 const candidateClaim = out.startsWith('midnames-claim-candidate-');
 const candidateProfile = candidateAccount || candidateNight || candidateClaim;
 assert.ok(candidateAccount ? prepared === '-' : prepared && isAbsolute(prepared));
@@ -318,6 +320,8 @@ try {
     PASSPORT_MIDNAMES_BROWSER_REPOINT: browserRepoint ? '1' : '0',
     PASSPORT_MIDNAMES_DIAG_KEY_DIR: keyProbeDirectory,
     PASSPORT_MIDNAMES_CANDIDATE_ASSETS: candidateAssets,
+    PASSPORT_MIDNAMES_STALE_DEPOSIT_PROBE: staleDepositProbe ? '1' : '0',
+    PASSPORT_MIDNAMES_TERMINAL_RECOVERY: terminalRecovery ? '1' : '0',
   };
   const worker = spawn(
     process.execPath,
@@ -349,8 +353,20 @@ try {
     deadline.aborted,
   ]);
   assert.deepEqual(exit, { code: 0, signal: null });
-  assert.equal(JSON.parse(readFileSync(join(output, 'worker.json'))).passed, true);
-  receipt.status = 'PASS';
+  const workerReceipt = JSON.parse(readFileSync(join(output, 'worker.json')));
+  if (staleDepositProbe) {
+    assert.equal(workerReceipt.terminalRecovery === true, terminalRecovery);
+    assert.equal(workerReceipt.qualifiesRepair, terminalRecovery);
+    assert.equal(workerReceipt.passed, terminalRecovery);
+    if (terminalRecovery)
+      assert.equal(workerReceipt.qualificationScope, 'isolated-local-chain-synthetic-owner');
+    else assert.equal(workerReceipt.diagnosticComplete, true);
+    receipt.status = terminalRecovery ? 'PASS' : 'OBSERVED';
+    receipt.originalResult = workerReceipt.originalResult;
+  } else {
+    assert.equal(workerReceipt.passed, true);
+    receipt.status = 'PASS';
+  }
 } catch (error) {
   receipt.status = 'FAIL';
   receipt.error = String(error);
@@ -390,4 +406,4 @@ try {
   }
   save();
 }
-assert.equal(receipt.status, 'PASS');
+assert.ok(receipt.status === 'PASS' || receipt.status === 'OBSERVED');

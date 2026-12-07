@@ -31,6 +31,18 @@ original recipient and current name observation. It prepares only a new
 deposit from the saved withdrawal output; the owner withdrawal is not repeated.
 Preserve the journal if the result is pending or unavailable. This source flow
 has focused tests but has not passed a live Ledger 9 failure-to-success run.
+For a newly saved deposit with encrypted evidence, **Check saved NIGHT deposit**
+can run a read-only finalized-chain check through the selected built-in wallet.
+An absent original after its validity window is still held; the check does not
+release the wallet output. **Resume original NIGHT payment** then offers a
+separate review if the selected wallet independently confirms terminal absence
+for the exact saved deposit. The review names the original ACC, current name
+observation, saved IDs and finalized block. A successful review prepares only
+a new deposit from the saved withdrawal output. The original signed deposit
+remains encrypted in the audit history. This source path has focused tests but
+has not passed a native Ledger 9 failure-to-success run; preserve the journal
+and do not treat a scan error, pending result or lost reply as permission to
+start another payment.
 If another tab wins a simultaneous repair, the losing worker releases its
 unattempted, unfenced reservation only after verifying the competing journal
 review or fence. Reopen and reconcile the saved winning deposit ID before

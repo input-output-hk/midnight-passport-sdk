@@ -30,6 +30,10 @@ export interface NightBridgeTransaction {
         {
           intentHash(segment: number): string;
           readonly actions?: readonly unknown[];
+          readonly dustActions?: {
+            readonly spends: readonly unknown[];
+            readonly registrations: readonly unknown[];
+          };
           readonly guaranteedUnshieldedOffer?: LedgerOffer;
           readonly fallibleUnshieldedOffer?: LedgerOffer;
         }

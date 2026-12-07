@@ -13,6 +13,37 @@ request, credential, source binding, reviewed name, recipient ACC, withdrawal
 ID, and failed deposit ID. A pending, unavailable, or `PARTIAL_SUCCESS` deposit
 is **not** eligible.
 
+This terminal-result repair is a narrow path. The pinned candidate ACC's
+saved `deposit_unshielded` call has a guaranteed transcript. A deliberate
+stale-state competitor in the 2026-12-07 isolated run caused an original
+submission error with no exact finalized result, not a failed fallible
+segment. That original remains `UNRESOLVED` and fenced. The upstream
+[node report on guaranteed-state conflicts](https://github.com/midnightntwrk/midnight-node/issues/2056)
+documents pre-dispatch rejection and silent mempool eviction on a related
+Ledger 9 path; it does not establish a terminal result for our original.
+No expiry, absent indexer row or lost watch reply alone authorizes reuse of
+its bridge output. State-invalid guaranteed deposits require a separately
+qualified terminal-reconciliation path; do not broaden this `FAILURE` repair
+by interpreting a submission error as a finalized failure. [Issue #401](https://github.com/input-output-hk/midnight-passport-sdk/issues/401)
+tracks that distinct guaranteed-original recovery.
+The browser now retains an encrypted copy of each newly prepared signed
+deposit original and a canonical finalized pre-submit anchor in the same
+durable fence as its IDs. The selected passkey wallet worker derives the seal
+key and checks the exact ciphertext before dispatch; failed-deposit repair
+retains the previous ciphertext in its history. This is evidence retention,
+not terminal proof or permission to release and reuse the bridge output.
+The selected wallet worker can decrypt that exact saved original and run the
+bounded node/Indexer API v4 terminal scan without returning the signed bytes
+to the page. The scan result remains read-only and always refuses release. A
+separate local source transition requires fresh review, an unchanged name
+observation and original recipient binding, a durable approval, and a second
+worker-held scan pinned to the same finalized block before wallet reservation
+release. The journal fences a distinct replacement while retaining every
+original ID and its encrypted evidence. Focused source tests and a Chromium/WebKit
+browser check exercise the coordinator with a real IndexedDB journal across a
+reload. That browser check models its chain and wallet ports; the live Ledger 9
+failure-to-success qualification is still open.
+
 ## Required transition
 
 1. Reopen the exact journal. Verify the withdrawal `SUCCESS` and deposit

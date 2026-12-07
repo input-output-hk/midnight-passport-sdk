@@ -18,14 +18,19 @@ export const ISOLATED_IMAGES = Object.freeze([
 ]);
 // The local Midnames retry lane uses the release stack's immutable image pins.
 // Historical mounted publication plans retain the separate RC image roster above.
+/** @type {readonly {service:NativeRole,tag:string,cacheReference?:string}[]} */
 export const MIDNAMES_RELEASE_IMAGES = Object.freeze([
   {
     service: 'node',
     tag: 'ghcr.io/midnight-ntwrk/midnight-node@sha256:0c1ad548d523c1109aa1f16daab1bf72dcb78c7e17b8a8c6d97424ad0eba7b8a',
+    cacheReference:
+      'midnightntwrk/midnight-node@sha256:0c1ad548d523c1109aa1f16daab1bf72dcb78c7e17b8a8c6d97424ad0eba7b8a',
   },
   {
     service: 'indexer',
     tag: 'ghcr.io/midnight-ntwrk/indexer-standalone@sha256:119f35db548ba1c390845f215bb1e928e73038bef7c315825aee0461bd54499d',
+    cacheReference:
+      'midnightntwrk/indexer-standalone@sha256:119f35db548ba1c390845f215bb1e928e73038bef7c315825aee0461bd54499d',
   },
   {
     service: 'proof-server',
@@ -59,7 +64,7 @@ function inspected(encoded) {
   assert.ok(Array.isArray(result) && result.length === 1);
   return isolationObject(result[0]);
 }
-/** @param {DockerCommand} docker @param {string} arch @param {typeof ISOLATED_IMAGES} [pins] */
+/** @param {DockerCommand} docker @param {string} arch @param {readonly {service:NativeRole,tag:string,cacheReference?:string}[]} [pins] */
 export function isolatedImages(docker, arch, pins = ISOLATED_IMAGES) {
   assert.ok(['arm64', 'amd64'].includes(arch));
   assert.ok(
@@ -69,13 +74,35 @@ export function isolatedImages(docker, arch, pins = ISOLATED_IMAGES) {
       pins === MIDNAMES_900_PROVER_IMAGES ||
       pins === MIDNAMES_901_PROVER_IMAGES,
   );
-  return pins.map(({ service, tag }) => {
-    const image = inspected(docker(['image', 'inspect', tag]));
+  return pins.map(({ service, tag, cacheReference }) => {
+    const pinnedManifest = /^.+@sha256:([a-f0-9]{64})$/.exec(tag)?.[1];
+    if (cacheReference)
+      assert.equal(
+        /^.+@sha256:([a-f0-9]{64})$/.exec(cacheReference)?.[1],
+        pinnedManifest,
+        'Alternate cached reference must pin the same manifest digest.',
+      );
+    let reference = tag;
+    let image;
+    try {
+      image = inspected(docker(['image', 'inspect', tag]));
+    } catch (error) {
+      if (!cacheReference) throw error;
+      // The same manifest digest may be cached under a second explicit registry name.
+      // Docker's config ID is a different hash and cannot establish manifest identity.
+      reference = cacheReference;
+      image = inspected(docker(['image', 'inspect', reference]));
+    }
     assert.match(String(image.Id), /^sha256:[a-f0-9]{64}$/);
+    if (pinnedManifest)
+      assert.ok(
+        Array.isArray(image.RepoDigests) && image.RepoDigests.includes(reference),
+        'Cached image lacks the exact pinned manifest reference.',
+      );
     assert.equal(image.Os, 'linux');
     assert.equal(image.Architecture, arch);
     assert.ok(service === 'node' || service === 'indexer' || service === 'proof-server');
-    return { service, tag, id: String(image.Id), arch };
+    return { service, tag: reference, id: String(image.Id), arch };
   });
 }
 /** @param {import('./native-isolation-profile.mjs').IsolationProfile} profile

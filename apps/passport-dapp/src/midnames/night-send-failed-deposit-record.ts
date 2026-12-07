@@ -1,5 +1,9 @@
 import type { NightSendIntent, NightSendLeg, NightUnresolvedObservation } from './night-send.js';
 import type { BrowserNightSendRecord } from './night-send-journal.js';
+import {
+  checkedDepositEvidence,
+  type BrowserNightDepositEvidence,
+} from './night-send-evidence-journal.js';
 
 const HEX = /^[a-f0-9]{64}$/;
 const ID = /^[a-f0-9]{66}$/;
@@ -20,6 +24,7 @@ export interface FailedDepositReview extends FailedDepositObservation {
 
 export interface FailedDepositRepair extends FailedDepositReview {
   readonly replacementDeposit: NightSendLeg;
+  readonly failedDepositEvidence?: BrowserNightDepositEvidence;
 }
 
 function leg(value: unknown): NightSendLeg {
@@ -107,12 +112,13 @@ function uniqueReplacement(
   next: NightSendLeg,
   previous: NightSendLeg | undefined,
   seen: ReadonlySet<string | undefined>,
+  mixed: boolean,
 ) {
   return (
     !seen.has(failed.hash) &&
     !seen.has(next.hash) &&
     failed.hash !== next.hash &&
-    (!previous || sameFailedDepositLeg(previous, failed))
+    (mixed || !previous || sameFailedDepositLeg(previous, failed))
   );
 }
 
@@ -123,6 +129,7 @@ export function checkedFailedDepositRecords(
   intent: NightSendIntent,
   withdrawal: NightSendLeg | undefined,
   deposit: NightSendLeg | undefined,
+  mixed = false,
 ): { pending?: FailedDepositReview; history?: readonly FailedDepositRepair[] } {
   if ((pending !== undefined || history !== undefined) && (!withdrawal || !deposit))
     throw new Error('Stored NIGHT failed-deposit repair lacks its original legs.');
@@ -139,14 +146,20 @@ export function checkedFailedDepositRecords(
     const row = item as Record<string, unknown>;
     const failed = leg(row.failedDeposit);
     const next = leg(row.replacementDeposit);
-    if (!uniqueReplacement(failed, next, repairs.at(-1)?.replacementDeposit, seen))
+    if (!uniqueReplacement(failed, next, repairs.at(-1)?.replacementDeposit, seen, mixed))
       throw new Error('Stored NIGHT failed-deposit history is inconsistent.');
     const approved = review(row, intent, failed);
-    repairs.push({ ...approved, replacementDeposit: next });
+    repairs.push({
+      ...approved,
+      replacementDeposit: next,
+      ...(row.failedDepositEvidence !== undefined && {
+        failedDepositEvidence: checkedDepositEvidence(row.failedDepositEvidence),
+      }),
+    });
     seen.add(failed.hash);
   }
   const last = repairs.at(-1);
-  if (last && (!deposit || !sameFailedDepositLeg(last.replacementDeposit, deposit)))
+  if (!mixed && last && (!deposit || !sameFailedDepositLeg(last.replacementDeposit, deposit)))
     throw new Error('Stored NIGHT failed-deposit history is inconsistent.');
   const latest = pending === undefined || !deposit ? undefined : review(pending, intent, deposit);
   return {
@@ -190,7 +203,8 @@ export function failedDepositRepairMethods(
           !same(row.intent, expected) ||
           !same(row.withdrawal, first) ||
           !same(row.deposit, failed) ||
-          (row.failedDepositRepairs?.length ?? 0) >= 8
+          row.pendingTerminalDepositRepair ||
+          (row.failedDepositRepairs?.length ?? 0) + (row.terminalDepositRepairs?.length ?? 0) >= 8
         )
           throw new Error('Only the exact failed NIGHT deposit can be reviewed for repair.');
         tx.objectStore('active').put(
@@ -215,11 +229,13 @@ export function failedDepositRepairMethods(
       replacement: NightSendLeg,
       reviewId: string,
       verifyFinality: () => Promise<boolean>,
+      evidence?: BrowserNightDepositEvidence,
     ) {
       const expected = checkedIntent(intent);
       const first = checkedLeg(withdrawal);
       const failed = checkedLeg(failedDeposit);
       const next = checkedLeg(replacement);
+      const checkedEvidence = evidence && checkedDepositEvidence(evidence);
       if (!(await verifyFinality()))
         throw new Error('The saved NIGHT deposit failure is not canonically finalized.');
       await access((row, tx) => {
@@ -240,17 +256,31 @@ export function failedDepositRepairMethods(
               repair.failedDeposit.hash === next.hash ||
               repair.replacementDeposit.hash === next.hash,
           ) ||
-          (row.failedDepositRepairs?.length ?? 0) >= 8
+          row.terminalDepositRepairs?.some(
+            (repair) =>
+              repair.originalDeposit.hash === next.hash ||
+              repair.replacementDeposit.hash === next.hash,
+          ) ||
+          (row.failedDepositRepairs?.length ?? 0) + (row.terminalDepositRepairs?.length ?? 0) >= 8
         )
           throw new Error('The failed NIGHT deposit repair fence changed or was already used.');
-        const { pendingFailedDepositRepair: _pending, ...retained } = row;
+        const {
+          pendingFailedDepositRepair: _pending,
+          depositEvidence: oldEvidence,
+          ...retained
+        } = row;
         tx.objectStore('active').put(
           {
             ...retained,
             deposit: next,
+            ...(checkedEvidence && { depositEvidence: checkedEvidence }),
             failedDepositRepairs: [
               ...(row.failedDepositRepairs ?? []),
-              { ...approved, replacementDeposit: next } satisfies FailedDepositRepair,
+              {
+                ...approved,
+                replacementDeposit: next,
+                ...(oldEvidence && { failedDepositEvidence: oldEvidence }),
+              } satisfies FailedDepositRepair,
             ],
           },
           key,

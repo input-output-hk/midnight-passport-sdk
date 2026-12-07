@@ -1736,6 +1736,131 @@ read of the same intent must leave both dispatch counts at one. The journal
 and proof/node receipts are under `review/<output-name>/night-send/` and
 `worker.json`.
 
+For a saved NIGHT deposit original, the read-only status diagnostic accepts a
+private JSON file containing its exact `hash` and `identifiers`, plus the
+originally reviewed recipient ACC address in `REVIEWED_ACC_ADDRESS`. Select matching local Ledger 9 node
+and **Indexer API v4** endpoints; write each observation to a fresh private
+path. It decodes the indexed transaction, checks one deposit action, one NIGHT
+input, and no extra outputs or effects, then verifies its reported block against
+the node's canonical finalized chain:
+
+```sh
+cd apps/passport-dapp
+MN_INDEXER_URL=http://127.0.0.1:8088/api/v4/graphql \
+MN_NODE_URL=http://127.0.0.1:9944 \
+nix develop -c node --import tsx \
+  ../../examples/midnames-local/observe-night-deposit.mjs \
+  /private/deposit-original.json "$REVIEWED_ACC_ADDRESS" /private/new-observation.json
+```
+
+The shape check does not bind that input to the saved, controlled withdrawal
+output. This status receipt alone cannot authorize bridge release, repair or
+retry; compare the private original output and the dispatch journal separately.
+`UNRESOLVED` means no exact node-finalized indexed result was observed; it is
+**not** proof that submission did not happen or permission to release and retry
+the bridge output. `PARTIAL_SUCCESS` records indexed segment results when present
+and marks them unavailable otherwise; it does not authorize the failed-deposit
+repair path. A diagnostic `SUCCESS` or `FAILURE` is tied only to this original
+and the selected local chain. Keep transaction bytes, wallet keys and proof
+witnesses outside the public receipt.
+
+For a **diagnostic only** stale-state probe, use the isolated candidate command
+below with a fresh output name beginning `midnames-night-candidate-stale-`.
+It prepares the original recipient deposit, verifies a separate competing
+deposit has no overlapping NIGHT input or DUST nullifier, finalizes that
+competing ACC state change, and attempts the original once. The result is
+`OBSERVED`, never a repair qualification pass. The private
+`night-send/stale-deposit-observation.json` records its exact original IDs,
+competing finalized block, submission response and final node/indexer status.
+Before sending the competitor, the fixture durably saves
+`night-send/stale-competing-attempt.json` and its private raw transaction; retain
+those originals if its submission response is lost.
+An unresolved original remains fenced in its preserved private journal and
+wallet state; do not infer terminal rejection from the timeout or submit error.
+This lane never releases the output or prepares a replacement.
+
+The [2026-12-07 isolated candidate receipt](evidence/candidate-stale-night-deposit-20261207.json)
+records a finalized competing deposit with disjoint inputs and an exact
+original submission that returned an error. No finalized result for that
+original appeared in the bounded node/indexer observation, so its status is
+`UNRESOLVED`. Its private original, bridge output and isolated chain volumes
+remain preserved. This demonstrates the safe observation boundary; it does
+not qualify a failed-deposit replacement or recovery from a finalized failure.
+The [redacted transcript-classification receipt](evidence/candidate-guaranteed-night-deposit-20261207.json)
+records read-only decoding of that saved original: `deposit_unshielded` is in a
+**guaranteed** transcript, not a fallible one. The competing state change
+therefore did not exercise a failed fallible deposit segment. The observed
+pre-inclusion submission error is consistent with the [upstream node report
+on guaranteed-state conflicts](https://github.com/midnightntwrk/midnight-node/issues/2056),
+but it does not prove which node rejection path this original took. Do not
+relabel it as a finalized `FAILURE` or `PARTIAL_SUCCESS`; the original remains
+fenced. A safe terminal path for a state-invalid guaranteed original needs
+separate node/indexer and expiry qualification before any bridge release.
+[Issue #401](https://github.com/input-output-hk/midnight-passport-sdk/issues/401)
+tracks this distinct guaranteed-original recovery.
+
+The source-only `scanGuaranteedNightDeposit` diagnostic checks a saved raw
+guaranteed deposit against a caller's **pre-submit** canonical block anchor,
+every node-canonical block body through a finalized block after the latest
+intent TTL, and Indexer API v4 rows for every original identifier. It is bounded
+to 4,096 blocks and two minutes, refuses missing or inconsistent evidence, and
+never releases a wallet reservation. `ABSENT_AFTER_TTL` describes only this
+exact original on this local chain. The caller must independently retain the
+pre-submit anchor and prove the saved wallet output and host dispatch fence;
+this diagnostic alone does not permit a new deposit, retry, or bridge release.
+For operator-only read-only use, retain a private binary of the **original**
+transaction, a private JSON file with its `hash` and ordered `identifiers`, and
+a private JSON pre-submit anchor `{ "height": 123, "hash": "<64 lowercase hex>" }`
+captured before that original could be sent. Choose a finalized `throughHeight`
+after its latest intent TTL, on the same chain, within 4,096 blocks of the
+anchor. The command writes a fresh private receipt; it does not dispatch:
+
+```sh
+cd apps/passport-dapp
+MN_NODE_URL=http://127.0.0.1:9944 \
+MN_INDEXER_URL=http://127.0.0.1:8088/api/v4/graphql \
+nix develop -c node --import tsx \
+  ../../examples/midnames-local/scan-terminal-night-deposit.mjs \
+  /private/original.bin /private/identity.json "$REVIEWED_ACC_ADDRESS" \
+  /private/pre-submit-anchor.json 456 /private/new-terminal-receipt.json
+```
+
+The original, identity and anchor files must be mode 0600 in a private
+directory. The receipt is mode 0600 and refuses overwrite. A missing
+pre-submit anchor cannot be reconstructed by choosing an earlier block after
+the fact; preserve the original as unresolved. This command supplies one
+evidence component for #401, not an automatic recovery operation.
+
+For a **fresh isolated native terminal-recovery qualification**, use the same
+candidate ACC assets and prepared registry as the stale-state probe, but choose
+an unused output name beginning `midnames-night-candidate-stale-terminal-`:
+
+```sh
+PASSPORT_MIDNAMES_CANDIDATE_ASSETS=/absolute/path/to/pinned-candidate-assets \
+  nix develop -c env -u LD_DYLD_PATH PASSPORT_MIDNAMES_NATIVE=1 PASSPORT_RC_LOCALNET=1 \
+  node examples/midnames-local/qualify-deposit.mjs \
+  midnames-night-candidate-stale-terminal-my-run \
+  /absolute/path/to/prepared-registry /absolute/path/to/acc-reference/contract
+```
+
+This lane uses a new isolated chain and a synthetic owner. It saves a
+pre-submit anchor and the first exact original, finalizes a competing ACC
+state change with disjoint inputs, and submits the original once. An unresolved
+submit response alone does not permit repair. The lane waits past the
+original's TTL, scans every node-canonical block and each Indexer API v4
+original identifier through a finalized bound, and requires exact
+`ABSENT_AFTER_TTL`. It then checks the saved withdrawal output, unchanged name
+target and ACC support, records a synthetic review, releases only the
+terminally absent local wallet reservation, and prepares a distinct deposit.
+A second scan at the same finalized bound and a fresh name read precede its
+single dispatch. `PASS` requires canonical replacement finality, source and
+target balances 6/5, one withdrawal and two deposit submissions, one owner
+signature, unchanged inputs and complete exact-resource cleanup. Preserve the
+private originals, receipts and isolated volumes on any failure; use a fresh
+output name and never resend a saved original. This qualifies the isolated
+chain mechanism only. It does not qualify browser host-to-worker recovery,
+physical passkeys, public providers or release readiness.
+
 If the withdrawal finalized and the deposit has no dispatch fence, continuing
 the original intent can prepare its deposit. After either dispatch fence, check
 the original identifiers. A failed or uncertain original deposit stays fenced

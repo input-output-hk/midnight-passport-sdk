@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "scope": "isolated Ledger 9 candidate ACC stale NIGHT deposit diagnostic",
+  "sourceCommit": "0c692053fff50192ca16c9565e11f823f28580e4",
+  "profile": "synthetic owner approval; separate isolated node, Indexer API v4 and prover",
+  "result": "OBSERVED",
+  "diagnosticComplete": true,
+  "originalResult": "UNRESOLVED",
+  "qualifiesRepair": false,
+  "sequence": [
+    "activated two candidate ACCs and registered a local .night recipient",
+    "funded the source ACC and finalized one reviewed 4-unit NIGHT withdrawal",
+    "prepared and fenced the exact 4-unit recipient deposit",
+    "split a separate exact 1-unit NIGHT input, checked disjoint NIGHT and DUST resources, and finalized its competing deposit to the same ACC",
+    "attempted submission of the fenced original deposit once; the submission API returned an error",
+    "observed no exact finalized original result in the bounded window"
+  ],
+  "observedAccBalances": {
+    "source": "6",
+    "recipient": "1"
+  },
+  "cleanup": {
+    "exactOwnedContainersStopped": 3,
+    "volumesRetained": true,
+    "inputsUnchanged": true,
+    "nativeLeaseReleased": true
+  },
+  "privateReceiptSha256": {
+    "parent": "92778fd6a3bc586afc276496ad16f1af5289e33461d8b1914eba557a22031a46",
+    "worker": "5fbad4b505387d558ddef336cf8467181deac38d3a0dbd927b2b839b2de30bd6",
+    "observation": "a80933320a62326ee832d8856d8cc4a1a927c7ceef197af1f82b7d74eb6872c4"
+  },
+  "limit": "Absence of a finalized result is not a finalized FAILURE. The original, bridge output and private chain volumes remain preserved; no replacement or release was attempted. This does not qualify online providers, physical passkeys, repair, or a release."
+}

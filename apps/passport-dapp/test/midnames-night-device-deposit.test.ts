@@ -126,6 +126,11 @@ test('candidate deposit keeps its binding pin through the worker journal fence',
 test('the signer retains only one checked original and dispatches it once', async () => {
   const steps: string[] = [];
   let durable = false;
+  const sealedOriginal = {
+    version: 1 as const,
+    nonce: new Uint8Array(12).fill(1),
+    ciphertext: new Uint8Array(17).fill(2),
+  };
   const finalized = { serialize: () => Uint8Array.of(7) };
   const facade = Object.assign(Object.create(null) as WalletFacade, {
     adoptTransaction: () => (steps.push('adopt'), {}),
@@ -150,11 +155,21 @@ test('the signer retains only one checked original and dispatches it once', asyn
     'undeployed',
     true,
     async () => output,
-    async () => durable,
+    async (_scope, _original, _output, _target, sealed) => {
+      assert.deepEqual(sealed, sealedOriginal);
+      return durable;
+    },
     () => transaction,
     (owner) => String(owner),
+    undefined,
+    undefined,
+    async (raw, context) => {
+      assert.deepEqual(raw, Uint8Array.of(7));
+      assert.deepEqual(context, { scope, target, original });
+      return sealedOriginal;
+    },
   );
-  assert.deepEqual(await deposit.prepare(request), original);
+  assert.deepEqual(await deposit.prepare(request), { ...original, sealedOriginal });
   await assert.rejects(() => deposit.prepare(request), /Reconcile/);
   await assert.rejects(
     () => deposit.submit({ hash: '3'.repeat(64), identifiers: [identifier] }),
@@ -396,6 +411,69 @@ test('attempted worker original is released only after the failed-leg repair gua
   nextHash = replacementHash;
   const replacementLeg = await deposit.prepare({ ...request, repairReviewId: reviewId });
   assert.equal(replacementLeg.hash, replacementHash);
+  await assert.rejects(deposit.submit(original), /fenced original/);
+  await deposit.submit(replacementLeg);
+  assert.equal(dispatches, 2);
+});
+
+test('attempted terminal original is reverted only after the worker accepts its exact review', async () => {
+  const reviewId = '12345678-1234-1234-1234-123456789abc';
+  let approved = false;
+  let reverted = 0;
+  let dispatches = 0;
+  let nextHash = depositHash;
+  const facade = Object.assign(Object.create(null) as WalletFacade, {
+    adoptTransaction: () => ({}),
+    balanceUnboundTransaction: async () => ({}),
+    signRecipe: async () => ({}),
+    finalizeRecipe: async () => ({ serialize: () => Uint8Array.of(7) }),
+    submitTransaction: async () => {
+      dispatches++;
+      if (dispatches === 1) throw new Error('lost original reply');
+      return identifier;
+    },
+    revert: async () => {
+      reverted++;
+    },
+  });
+  const deposit = deviceNightDeposit(
+    facade,
+    async () => {
+      throw new Error('No real signature');
+    },
+    async () => [coin],
+    bridge,
+    'undeployed',
+    true,
+    async (_scope, _target, _output, prior, id, kind) => {
+      if (
+        prior &&
+        (!approved || prior.hash !== depositHash || id !== reviewId || kind !== 'terminal')
+      )
+        throw new Error('Terminal original is not approved.');
+      return output;
+    },
+    async (_scope, leg) => leg.hash === nextHash,
+    () => ({ ...transaction, transactionHash: () => nextHash }),
+    (owner) => String(owner),
+  );
+  await deposit.prepare(request);
+  await assert.rejects(deposit.submit(original), /lost original reply/);
+  await assert.rejects(
+    deposit.prepare({ ...request, repairReviewId: reviewId, repairKind: 'terminal' }),
+    /not approved/,
+  );
+  assert.equal(reverted, 0);
+  assert.equal(dispatches, 1);
+  approved = true;
+  nextHash = '6'.repeat(64);
+  const replacementLeg = await deposit.prepare({
+    ...request,
+    repairReviewId: reviewId,
+    repairKind: 'terminal',
+  });
+  assert.equal(reverted, 1);
+  assert.equal(replacementLeg.hash, nextHash);
   await assert.rejects(deposit.submit(original), /fenced original/);
   await deposit.submit(replacementLeg);
   assert.equal(dispatches, 2);

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "kind": "saved-candidate-night-deposit-transcript-classification",
+  "observedAt": "2026-12-07T16:09:42Z",
+  "readOnlySourceHead": "7b2f2de950346ce7015e6448eb38176df44d7f28",
+  "readOnlySourceDirty": false,
+  "originalPrivateBytesSha256": "930f0a3165bf8a1a6c2c4eefbcafe705bb5ec99e8a9c0ef6bc11b227431125cc",
+  "networkProfile": "isolated Ledger 9 candidate ACC",
+  "contractCall": {
+    "entryPoint": "deposit_unshielded",
+    "intentId": 24399,
+    "guaranteedTranscript": true,
+    "fallibleTranscript": false,
+    "programLength": 35
+  },
+  "priorOriginalResult": "UNRESOLVED",
+  "priorReceipt": "candidate-stale-night-deposit-20261207.json",
+  "limits": "The private original bytes are preserved outside this repository. Decoding proves this saved call's transcript partition, not the node's exact rejection reason or terminal non-inclusion. The original, bridge output and private volumes remain fenced; no replacement, retry or release was attempted."
+}

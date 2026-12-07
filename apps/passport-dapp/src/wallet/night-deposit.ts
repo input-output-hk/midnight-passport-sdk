@@ -11,6 +11,7 @@ import type { NightSendLeg } from '../midnames/night-send.js';
 import type { BrowserNightSendScope } from '../midnames/night-send-journal.js';
 import { validNightCredentialHex } from '../midnames/night-send-credential.js';
 import { localNightBinding } from '../midnames/local-binding.js';
+import type { NightOriginalSealContext, SealedNightOriginal } from './night-original-seal.js';
 
 const HEX = /^[a-f0-9]{64}$/;
 const ID = /^[a-f0-9]{66}$/;
@@ -24,6 +25,23 @@ export interface DeviceNightDepositRequest {
   readonly proven: Uint8Array;
   /** Exact durable failed-deposit approval, required only for a replacement. */
   readonly repairReviewId?: string;
+  /** Terminal absence has a separate, evidence-bound approval from finalized FAILURE. */
+  readonly repairKind?: 'terminal';
+}
+
+function checkedRepair(row: Record<string, unknown>) {
+  if (
+    (row.repairReviewId !== undefined &&
+      (typeof row.repairReviewId !== 'string' ||
+        !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(row.repairReviewId))) ||
+    (row.repairKind !== undefined &&
+      (row.repairKind !== 'terminal' || row.repairReviewId === undefined))
+  )
+    throw new Error('Invalid NIGHT deposit repair request.');
+  return {
+    ...(typeof row.repairReviewId === 'string' && { repairReviewId: row.repairReviewId }),
+    ...(row.repairKind === 'terminal' && { repairKind: 'terminal' as const }),
+  };
 }
 
 /** The worker does not trust a page-to-worker TypeScript cast or a mutated buffer. */
@@ -47,9 +65,6 @@ export function checkedDeviceNightDepositRequest(value: unknown): DeviceNightDep
     !(row.proven instanceof Uint8Array) ||
     row.proven.length === 0 ||
     row.proven.length > MAX_PROVEN_BYTES ||
-    (row.repairReviewId !== undefined &&
-      (typeof row.repairReviewId !== 'string' ||
-        !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(row.repairReviewId))) ||
     ((scope.bindingId !== undefined || scope.manifestSha256 !== undefined) && !candidate)
   )
     throw new Error('Invalid NIGHT deposit request.');
@@ -66,7 +81,7 @@ export function checkedDeviceNightDepositRequest(value: unknown): DeviceNightDep
     target: row.target,
     output: checkedNightBridgeOutput(row.output),
     proven: Uint8Array.from(row.proven),
-    ...(typeof row.repairReviewId === 'string' && { repairReviewId: row.repairReviewId }),
+    ...checkedRepair(row),
   };
 }
 
@@ -102,6 +117,7 @@ type PreparedDeposit = {
   readonly finalized: Awaited<ReturnType<DepositFacade['finalizeRecipe']>>;
   readonly original: NightSendLeg;
   readonly request: DeviceNightDepositRequest;
+  readonly sealedOriginal?: SealedNightOriginal;
   attempted: boolean;
 };
 
@@ -119,7 +135,47 @@ type VerifyDepositOutput = (
   output: NightBridgeOutput,
   prior?: NightSendLeg,
   repairReviewId?: string,
+  repairKind?: 'terminal',
 ) => Promise<NightBridgeOutput>;
+
+async function sealedPreparedLeg(
+  seal:
+    | ((raw: Uint8Array, context: NightOriginalSealContext) => Promise<SealedNightOriginal>)
+    | undefined,
+  raw: Uint8Array,
+  request: DeviceNightDepositRequest,
+  original: NightSendLeg,
+) {
+  const sealedOriginal = await seal?.(raw, {
+    scope: request.scope,
+    target: request.target,
+    original,
+  });
+  return {
+    hash: original.hash,
+    identifiers: [...original.identifiers],
+    ...(sealedOriginal && { sealedOriginal }),
+  };
+}
+
+function exactPrepared(pending: PreparedDeposit | undefined, leg: NightSendLeg): boolean {
+  return (
+    !!pending &&
+    leg.hash === pending.original.hash &&
+    JSON.stringify(leg.identifiers) === JSON.stringify(pending.original.identifiers)
+  );
+}
+
+function requestForBridge(
+  request: DeviceNightDepositRequest,
+  bridge: string,
+  networkId: string,
+  enabled: boolean,
+): boolean {
+  return (
+    networkId === 'undeployed' && enabled && HEX.test(bridge) && request.output.owner === bridge
+  );
+}
 
 async function releaseUnfencedNightDeposit(
   original: NightSendLeg,
@@ -176,6 +232,7 @@ export function deviceNightDeposit(
     original: NightSendLeg,
     output: NightBridgeOutput,
     target: string,
+    sealedOriginal?: SealedNightOriginal,
   ) => Promise<boolean>,
   decode: (raw: Uint8Array) => NightBridgeTransaction = (raw) =>
     Transaction.deserialize('signature', 'proof', 'binding', raw) as NightBridgeTransaction,
@@ -183,6 +240,10 @@ export function deviceNightDeposit(
     addressFromKey(owner as Parameters<typeof addressFromKey>[0]),
   encodedBridge?: string,
   superseded: SupersededDeposit = async () => false,
+  sealOriginal?: (
+    raw: Uint8Array,
+    context: NightOriginalSealContext,
+  ) => Promise<SealedNightOriginal>,
 ) {
   let preparing = false;
   let releasing = false;
@@ -195,12 +256,7 @@ export function deviceNightDeposit(
       let reservation: Parameters<DepositFacade['revert']>[0] | undefined;
       try {
         const request = checkedDeviceNightDepositRequest(value);
-        if (
-          networkId !== 'undeployed' ||
-          !enabled ||
-          !HEX.test(bridge) ||
-          request.output.owner !== bridge
-        )
+        if (!requestForBridge(request, bridge, networkId, enabled))
           throw new Error('The original controlled NIGHT output is unavailable to this wallet.');
         const verified = checkedNightBridgeOutput(
           await verifyOutput(
@@ -209,10 +265,13 @@ export function deviceNightDeposit(
             request.output,
             prepared?.original,
             request.repairReviewId,
+            request.repairKind,
           ),
         );
         // The worker can release an attempted in-memory original only after
         // its own journal and canonical failed-leg check accepted the repair.
+        if (request.repairKind === 'terminal' && prepared?.attempted)
+          await facade.revert(prepared.finalized);
         prepared = undefined;
         if (
           verified.owner !== bridge ||
@@ -232,19 +291,22 @@ export function deviceNightDeposit(
         // The facade's local validation snapshot omits the already deployed ACC.
         // Check the exact call, value and bridge output below; node admission
         // validates the finalized transaction against the live contract state.
-        const transaction = decode(finalized.serialize());
+        const raw = finalized.serialize();
+        const transaction = decode(raw);
         assertExactNightDeposit(transaction, verified, request.target, address);
         const original = checkedDeviceNightLeg({
           hash: transaction.transactionHash(),
           identifiers: transaction.identifiers(),
         });
+        const reply = await sealedPreparedLeg(sealOriginal, raw, request, original);
         prepared = {
           finalized,
           original,
           request: { ...request, output: verified },
+          ...(reply.sealedOriginal && { sealedOriginal: reply.sealedOriginal }),
           attempted: false,
         };
-        return { hash: original.hash, identifiers: [...original.identifiers] };
+        return reply;
       } catch (error) {
         if (reservation) await facade.revert(reservation).catch(() => undefined);
         throw error;
@@ -255,13 +317,7 @@ export function deviceNightDeposit(
     async submit(original: NightSendLeg): Promise<string> {
       const checked = checkedDeviceNightLeg(original);
       const pending = prepared;
-      if (
-        releasing ||
-        !pending ||
-        pending.attempted ||
-        checked.hash !== pending.original.hash ||
-        JSON.stringify(checked.identifiers) !== JSON.stringify(pending.original.identifiers)
-      )
+      if (releasing || !pending || pending.attempted || !exactPrepared(pending, checked))
         throw new Error('Only the fenced original NIGHT deposit can be dispatched once.');
       // Reserve before the asynchronous IndexedDB read: concurrent worker RPCs must not both dispatch.
       pending.attempted = true;
@@ -272,6 +328,7 @@ export function deviceNightDeposit(
           pending.original,
           pending.request.output,
           pending.request.target,
+          pending.sealedOriginal,
         );
       } catch (error) {
         pending.attempted = false;

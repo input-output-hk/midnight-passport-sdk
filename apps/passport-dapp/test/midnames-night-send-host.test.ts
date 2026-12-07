@@ -166,6 +166,8 @@ async function connectedJourney(
   mixedRecipient = false,
   preSubmitFailure = false,
   terminal?: 'withdrawal' | 'deposit',
+  captureEvidence = false,
+  terminalRepair = false,
 ) {
   const factory = new IDBFactory();
   const finalized = new Set<string>();
@@ -181,6 +183,7 @@ async function connectedJourney(
   let switchAt: 'review' | 'withdrawal' | undefined;
   const replacement = { hash: '8'.repeat(64), identifiers: ['02' + '9'.repeat(64)] };
   let nextDeposit = deposit;
+  let outputAvailable = true;
   const originalTransaction: NightBridgeTransaction = {
     transactionHash: () => withdrawal.hash,
     identifiers: () => [...withdrawal.identifiers],
@@ -261,20 +264,35 @@ async function connectedJourney(
       hasOutput: async (candidate) => {
         assert.deepEqual(candidate, output);
         calls.push('observe-output');
-        return true;
+        return outputAvailable;
       },
       prepareDeposit: async (value) => {
         assert.deepEqual(value.output, output);
         assert.deepEqual(value.proven, Uint8Array.of(7));
+        if (value.repairKind === 'terminal') {
+          assert.equal(outputAvailable, false);
+          outputAvailable = true; // the worker independently verified and released its reservation
+        }
         if (nextDeposit.hash !== deposit.hash)
           assert.match(value.repairReviewId ?? '', /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
         assert.deepEqual((await host.readActive())?.withdrawal, withdrawal);
         calls.push('prepare-deposit');
-        return nextDeposit;
+        return captureEvidence
+          ? {
+              ...nextDeposit,
+              sealedOriginal: {
+                version: 1 as const,
+                nonce: new Uint8Array(12).fill(nextDeposit.hash === deposit.hash ? 1 : 3),
+                ciphertext: new Uint8Array(17).fill(2),
+              },
+            }
+          : nextDeposit;
       },
       submitDeposit: async (original) => {
-        assert.deepEqual(original, nextDeposit);
+        assert.deepEqual({ hash: original.hash, identifiers: original.identifiers }, nextDeposit);
         assert.deepEqual((await host.readActive())?.deposit, nextDeposit);
+        if (captureEvidence)
+          assert.equal((await host.readActive())?.depositEvidence?.beforeSubmit.height, 7);
         calls.push('submit-deposit');
         if (loseDepositReply) throw new Error('deposit response lost after dispatch');
         return '00' + 'f'.repeat(64);
@@ -282,6 +300,22 @@ async function connectedJourney(
       releaseUnfencedDeposit: async () => {
         calls.push('release-unfenced-deposit');
         return true;
+      },
+      inspectSavedDeposit: async (_scope, throughHeight) => {
+        if (!captureEvidence) throw new Error('The send fixture has no terminal evidence.');
+        assert.ok(throughHeight === undefined || throughHeight === 8);
+        const saved = await host.readActive();
+        assert.deepEqual(saved?.deposit, terminalRepair ? deposit : nextDeposit);
+        assert.ok(saved.depositEvidence);
+        return {
+          status: 'ABSENT_AFTER_TTL' as const,
+          beforeSubmit: saved.depositEvidence.beforeSubmit,
+          finalized: { height: 8, hash: '5'.repeat(64), timestamp: 100 },
+          expiresAt: new Date(99).toISOString(),
+          scannedBlocks: 2,
+          indexerOriginalPresent: false,
+          releaseAuthorized: false as const,
+        };
       },
       balanceWithdrawalFee: async () => {
         throw new Error('The receive fixture must not balance a withdrawal.');
@@ -330,6 +364,12 @@ async function connectedJourney(
           calls.push('failed-repair-review');
           return true;
         },
+        ...(terminalRepair && {
+          reviewTerminalDeposit: async () => {
+            calls.push('terminal-repair-review');
+            return true;
+          },
+        }),
         ...(recoverRepoint && {
           reviewOriginalDeposit: async (
             original: { target: string; requestId: string },
@@ -386,6 +426,9 @@ async function connectedJourney(
       factory,
       {
         journal: openBrowserNightSendJournal,
+        ...(captureEvidence && {
+          captureAnchor: async () => ({ height: 7, hash: '4'.repeat(64) }),
+        }),
         finalized: async (_indexer, _node, original) =>
           finalized.has(original.hash)
             ? { transaction: originalTransaction, blockHash: '4'.repeat(64), blockHeight: 7 }
@@ -503,8 +546,38 @@ async function connectedJourney(
   loseDepositReply = true;
   assert.equal((await host.send(request)).phase, 'deposit-pending');
   assert.deepEqual((await host.readActive())?.deposit, deposit);
+  if (captureEvidence)
+    assert.equal((await host.readActive())?.depositEvidence?.beforeSubmit.height, 7);
+  if (captureEvidence) assert.equal((await host.inspectSavedDeposit(8)).releaseAuthorized, false);
   host = await openHost();
   assert.deepEqual((await host.readActive())?.deposit, deposit);
+  if (terminalRepair) {
+    outputAvailable = false;
+    nextDeposit = replacement;
+    const observations = calls.filter((call) => call === 'observe-output').length;
+    const repaired = await host.repairTerminalDeposit();
+    assert.equal(repaired.phase, 'deposit-pending');
+    assert.equal(calls.filter((call) => call === 'observe-output').length, observations);
+    assert.equal(calls.filter((call) => call === 'terminal-repair-review').length, 1);
+    assert.equal(calls.filter((call) => call === 'owner').length, 1);
+    assert.equal(outputAvailable, true);
+    assert.deepEqual((await host.readActive())?.deposit, replacement);
+    assert.deepEqual(
+      (await host.readActive())?.terminalDepositRepairs?.[0]?.originalDeposit,
+      deposit,
+    );
+    finalized.add(replacement.hash);
+    host = await openHost();
+    assert.equal((await host.send(request)).phase, 'completed');
+    const archived = await openBrowserNightSendJournal(factory, selectedScope);
+    assert.deepEqual(
+      (await archived.readArchived(request.requestId))?.terminalDepositRepairs?.[0]
+        ?.originalDeposit,
+      deposit,
+    );
+    archived.close();
+    return;
+  }
   if (terminal === 'deposit') {
     failed.add(deposit.hash);
     assert.equal((await host.send(request)).phase, 'deposit-failed');
@@ -521,6 +594,12 @@ async function connectedJourney(
     assert.equal(repaired.phase, 'deposit-pending');
     assert.deepEqual((await host.readActive())?.deposit, replacement);
     assert.deepEqual((await host.readActive())?.failedDepositRepairs?.[0]?.failedDeposit, deposit);
+    if (captureEvidence)
+      assert.equal(
+        (await host.readActive())?.failedDepositRepairs?.[0]?.failedDepositEvidence?.beforeSubmit
+          .height,
+        7,
+      );
     assert.equal(calls.filter((call) => call === 'owner').length, 1);
     assert.equal(calls.filter((call) => call === 'failed-repair-review').length, 1);
     loseDepositReply = false;
@@ -724,6 +803,19 @@ test('pinned local candidate reopens the same two-leg original and rejects a non
   await connectedJourney(candidate, true, undefined, true);
   await connectedJourney(candidate, true, undefined, false, false, true);
   await connectedJourney(candidate, true, undefined, true, false, true);
+  await connectedJourney(candidate, true, undefined, false, false, false, false, 'deposit', true);
+  await connectedJourney(
+    candidate,
+    true,
+    undefined,
+    false,
+    false,
+    false,
+    false,
+    undefined,
+    true,
+    true,
+  );
   await connectedJourney(candidate, true, undefined, false, false, false, true);
   await assert.rejects(
     () => connectedJourney({ ...candidate, indexerUrl: 'http://remote/api/v4/graphql' }, true),
