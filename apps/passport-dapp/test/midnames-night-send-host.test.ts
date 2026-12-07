@@ -295,6 +295,21 @@ async function connectedJourney(
         calls.push('release-unfenced-deposit');
         return true;
       },
+      inspectSavedDeposit: async () => {
+        if (!captureEvidence) throw new Error('The send fixture has no terminal evidence.');
+        const saved = await host.readActive();
+        assert.deepEqual(saved?.deposit, nextDeposit);
+        assert.ok(saved.depositEvidence);
+        return {
+          status: 'ABSENT_AFTER_TTL' as const,
+          beforeSubmit: saved.depositEvidence.beforeSubmit,
+          finalized: { height: 8, hash: '5'.repeat(64), timestamp: 100 },
+          expiresAt: new Date(99).toISOString(),
+          scannedBlocks: 2,
+          indexerOriginalPresent: false,
+          releaseAuthorized: false as const,
+        };
+      },
       balanceWithdrawalFee: async () => {
         throw new Error('The receive fixture must not balance a withdrawal.');
       },
@@ -520,6 +535,7 @@ async function connectedJourney(
   assert.deepEqual((await host.readActive())?.deposit, deposit);
   if (captureEvidence)
     assert.equal((await host.readActive())?.depositEvidence?.beforeSubmit.height, 7);
+  if (captureEvidence) assert.equal((await host.inspectSavedDeposit()).releaseAuthorized, false);
   host = await openHost();
   assert.deepEqual((await host.readActive())?.deposit, deposit);
   if (terminal === 'deposit') {

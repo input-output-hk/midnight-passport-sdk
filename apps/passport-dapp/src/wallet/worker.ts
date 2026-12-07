@@ -85,6 +85,13 @@ const methods: Record<string, (input: unknown) => Promise<unknown>> = {
     );
     return { released };
   },
+  async inspectSavedNightDeposit(input) {
+    if (!wallet?.nightBridge || !input || typeof input !== 'object' || Array.isArray(input))
+      throw new Error('Invalid NIGHT terminal inspection request.');
+    return wallet.nightBridge.inspectSavedDeposit(
+      input as Parameters<NonNullable<DevWallet['nightBridge']>['inspectSavedDeposit']>[0],
+    );
+  },
   async balanceNightWithdrawalFee(input) {
     if (!wallet?.nightBridge) throw new Error('Wallet unavailable.');
     const { checkedNightWithdrawalFeeRequest, NightWithdrawalFeeFailure } =

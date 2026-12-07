@@ -1201,6 +1201,11 @@ before dispatch, and a reviewed failed-deposit replacement keeps the prior
 encrypted evidence in its history. This does **not** yet authorize retry:
 terminal non-inclusion, wallet output release, fresh review and a native
 failure-to-success run are still required.
+The selected wallet worker can reopen and decrypt this evidence for a bounded
+read-only terminal scan. Its page reply contains only the status, block bounds,
+TTL and count; the signed bytes stay in the worker. Even an
+`ABSENT_AFTER_TTL` reply has `releaseAuthorized: false` and does not change the
+saved payment or wallet reservation.
 [Issue #401](https://github.com/input-output-hk/midnight-passport-sdk/issues/401)
 tracks the required terminal-reconciliation path.
 If two tabs race after preparing a repair, the losing tab cannot submit its

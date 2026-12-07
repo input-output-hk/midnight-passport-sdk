@@ -32,6 +32,10 @@ durable fence as its IDs. The selected passkey wallet worker derives the seal
 key and checks the exact ciphertext before dispatch; failed-deposit repair
 retains the previous ciphertext in its history. This is evidence retention,
 not terminal proof or permission to release and reuse the bridge output.
+The selected wallet worker can decrypt that exact saved original and run the
+bounded node/Indexer API v4 terminal scan without returning the signed bytes
+to the page. The result remains read-only and always refuses release; it is
+not wired to the reviewed replacement transition.
 
 ## Required transition
 

@@ -13,6 +13,7 @@ import type {
   DevWalletConnectedApi,
 } from './contracts.js';
 import { checkedSealedNightOriginal } from './night-original-seal.js';
+import { checkedNightTerminalReply } from './night-terminal-reply.js';
 export type * from './contracts.js';
 
 export async function createDevWallet(
@@ -108,6 +109,14 @@ export async function createDevWallet(
         return result.released;
       } catch (error) {
         throw walletBackgroundError(error, 'deposit-release');
+      }
+    },
+    async inspectSavedDeposit(scope) {
+      try {
+        const result = await client.request('inspectSavedNightDeposit', scope);
+        return checkedNightTerminalReply(result);
+      } catch (error) {
+        throw walletBackgroundError(error);
       }
     },
     async balanceWithdrawalFee(request) {

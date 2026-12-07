@@ -31,6 +31,7 @@ import { deviceNightDeposit } from './night-deposit.js';
 import { deviceNightWithdrawalFee } from './night-withdrawal-fee.js';
 import { deviceDustRegistration } from './dust-registration.js';
 import { nightOriginalSealKey, sealNightOriginal } from './night-original-seal.js';
+import { inspectSavedNightDeposit } from './night-deposit-terminal.js';
 import {
   exactFencedNightDeposit,
   journaledNightBridgeOutput,
@@ -223,6 +224,7 @@ export async function createWalletRuntime(
     prepareDeposit: (request) => deposit.prepare(request),
     submitDeposit: (original) => deposit.submit(original),
     releaseUnfencedDeposit: (original, reviewId) => deposit.releaseUnfenced(original, reviewId),
+    inspectSavedDeposit: (scope) => inspectSavedNightDeposit(scope, nightSealKey, config),
     balanceWithdrawalFee: (request) => withdrawalFee(request),
     prepareDustRegistration: () => dustRegistration.prepare(),
     submitDustRegistration: (original) => dustRegistration.submit(original),

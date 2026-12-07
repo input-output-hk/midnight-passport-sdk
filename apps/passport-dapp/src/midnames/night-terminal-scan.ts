@@ -16,7 +16,7 @@ const INDEXER_BLOCK =
 const INDEXER_ORIGINAL =
   'query NightTerminalOriginal($offset: TransactionOffset!) { transactions(offset:$offset) { hash } }';
 
-interface Anchor {
+export interface Anchor {
   readonly height: number;
   readonly hash: string;
 }
@@ -292,3 +292,5 @@ export async function scanGuaranteedNightDeposit(input: ScanRequest) {
     releaseAuthorized: false as const,
   };
 }
+
+export type GuaranteedNightDepositScan = Awaited<ReturnType<typeof scanGuaranteedNightDeposit>>;

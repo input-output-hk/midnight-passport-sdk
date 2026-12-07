@@ -1,5 +1,7 @@
 import type { NightBridgeOutput } from '../midnames/night-bridge-output.js';
 import type { NightSendLeg } from '../midnames/night-send.js';
+import type { BrowserNightSendScope } from '../midnames/night-send-journal.js';
+import type { GuaranteedNightDepositScan } from '../midnames/night-terminal-scan.js';
 import type { DeviceNightDepositRequest } from './night-deposit.js';
 import type { SealedNightOriginal } from './night-original-seal.js';
 import type { DeviceNightWithdrawalFeeRequest } from './night-withdrawal-fee.js';
@@ -57,6 +59,7 @@ export interface DevWallet {
     ): Promise<NightSendLeg & { readonly sealedOriginal?: SealedNightOriginal }>;
     submitDeposit(original: NightSendLeg): Promise<string>;
     releaseUnfencedDeposit(original: NightSendLeg, reviewId: string): Promise<boolean>;
+    inspectSavedDeposit(scope: BrowserNightSendScope): Promise<GuaranteedNightDepositScan>;
     balanceWithdrawalFee(request: DeviceNightWithdrawalFeeRequest): Promise<Uint8Array>;
     prepareDustRegistration(): Promise<NightSendLeg>;
     submitDustRegistration(original: NightSendLeg): Promise<string>;

@@ -86,6 +86,7 @@ export function devWalletSession(
         submitDeposit: guardedDeposit,
         releaseUnfencedDeposit: (original, reviewId) =>
           guard(() => nightBridge.releaseUnfencedDeposit(original, reviewId))(),
+        inspectSavedDeposit: (scope) => guard(() => nightBridge.inspectSavedDeposit(scope))(),
         balanceWithdrawalFee: (request: Parameters<typeof nightBridge.balanceWithdrawalFee>[0]) =>
           guard(() => nightBridge.balanceWithdrawalFee(request))(),
         prepareDustRegistration: () => guard(() => nightBridge.prepareDustRegistration())(),

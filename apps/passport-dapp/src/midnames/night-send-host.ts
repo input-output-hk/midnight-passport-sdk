@@ -415,6 +415,20 @@ async function checkDeviceWalletNetwork(wallet: DevWallet, network: NetworkConfi
     throw new Error('The device wallet and named-send chain configuration differ.');
 }
 
+function connectedTerminalInspection(
+  bridge: NonNullable<DevWallet['nightBridge']>,
+  scope: BrowserNightSendScope,
+  rawBridge: string,
+  checkSelected: () => void,
+) {
+  return async () => {
+    checkSelected();
+    if ((await bridge.getAddress()) !== rawBridge)
+      throw new Error('The saved NIGHT bridge differs from this wallet.');
+    return bridge.inspectSavedDeposit(scope);
+  };
+}
+
 /** Compose the owner and device-held wallet without giving the resolver signing authority. */
 export async function createConnectedNightSend(
   options: ConnectedNightSendOptions,
@@ -553,6 +567,7 @@ export async function createConnectedNightSend(
         checkSelected,
       });
     },
+    inspectSavedDeposit: connectedTerminalInspection(bridge, scope, rawBridge, checkSelected),
     async readActive(): Promise<BrowserNightSendRecord | undefined> {
       checkSelected();
       const journal = await deps.journal(factory, scope);
