@@ -5,6 +5,7 @@ import {
   resolvePassportContractCallName,
   resolvePassportName,
   type PassportNameErrorCode,
+  type PassportNameService,
 } from '@input-output-hk/mn-passport-account/names';
 import { configureMidnames, configuredNameService } from '../src/midnames/config.js';
 import type { MidnamesIndexerBlock } from '../src/midnames/chain-finality.js';
@@ -586,4 +587,27 @@ test('online known mapping is checked fresh and never turns absence or outage in
     code('InvalidQuery'),
   );
   assert.equal((await resolvePassportName(service, known))?.accountAddress, account);
+});
+
+test('known-mapping wrapper checks a different name even when called directly', async () => {
+  const known = { name: query.name, networkId: profile.networkId };
+  const other = { name: 'bob.passport.night', networkId: profile.networkId };
+  const provider: PassportNameService = {
+    provider: {
+      id: 'midnames:' + profile.registryAddress,
+      namespace: profile.namespace,
+      mode: 'external',
+    },
+    async resolve(request) {
+      return {
+        name: request.name,
+        networkId: request.name === known.name ? request.networkId : 'preprod',
+        namespace: profile.namespace,
+        accountAddress: account,
+      };
+    },
+  };
+  const guarded = requireKnownMidnamesMapping(provider, known.networkId, known.name, account);
+  assert.equal((await guarded.resolve(known))?.accountAddress, account);
+  await assert.rejects(guarded.resolve(other), code('InvalidRecord'));
 });
