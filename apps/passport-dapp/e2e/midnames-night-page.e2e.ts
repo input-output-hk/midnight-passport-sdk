@@ -153,6 +153,62 @@ try {
     await page.locator('#sendNamedNight').waitFor({ state: 'visible' });
   };
   await openAccount();
+  const terminalReview = await page.evaluate(async () => {
+    const reviewUrl = '/src/midnames/night-send-failed-review.ts';
+    const { reviewTerminalDepositPage } = (await import(
+      reviewUrl
+    )) as typeof import('../src/midnames/night-send-failed-review.js');
+    const original = {
+      requestId: '12345678-1234-1234-1234-123456789abc',
+      name: 'alice.night',
+      networkId: 'undeployed' as const,
+      source: '34'.repeat(32),
+      bridge: '56'.repeat(32),
+      target: '78'.repeat(32),
+      asset: 'NIGHT' as const,
+      amount: '4',
+      providerId: `midnames:${'12'.repeat(32)}`,
+      namespace: 'night' as const,
+      operations: ['withdraw_unshielded_with_jubjub', 'deposit_unshielded'] as const,
+    };
+    const leg = { hash: 'ab'.repeat(32), identifiers: ['00' + 'cd'.repeat(32)] };
+    const deposit = { hash: 'ef'.repeat(32), identifiers: ['01' + '12'.repeat(32)] };
+    const beforeSubmit = { height: 7, hash: 'ab'.repeat(32) };
+    const scan = {
+      status: 'ABSENT_AFTER_TTL' as const,
+      beforeSubmit,
+      finalized: { height: 8, hash: 'cd'.repeat(32), timestamp: 100 },
+      expiresAt: new Date(99).toISOString(),
+      scannedBlocks: 2,
+      indexerOriginalPresent: false,
+      releaseAuthorized: false as const,
+    };
+    let message = '';
+    const previous = window.confirm;
+    window.confirm = (text) => {
+      message = text ?? '';
+      return true;
+    };
+    try {
+      const approved = await reviewTerminalDepositPage(
+        { stage() {} } as unknown as Parameters<typeof reviewTerminalDepositPage>[0],
+        () => {},
+        original,
+        leg,
+        deposit,
+        original,
+        scan,
+      );
+      return { approved, message };
+    } finally {
+      window.confirm = previous;
+    }
+  });
+  assert.equal(terminalReview.approved, true);
+  assert.match(terminalReview.message, /Saved deposit: ef/);
+  assert.match(terminalReview.message, /Originally reviewed recipient ACC: 78/);
+  assert.match(terminalReview.message, /Absent through finalized block: 8/);
+  assert.match(terminalReview.message, /never a new withdrawal or a redirected payment/);
   if (candidate) {
     assert.equal(await page.locator('#withdraw').isVisible(), false);
     assert.equal(await page.locator('#withdraw').isDisabled(), true);

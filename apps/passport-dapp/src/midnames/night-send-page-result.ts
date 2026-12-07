@@ -3,7 +3,11 @@ import { traceOperation } from '../operation-trace.js';
 import type { DevWallet } from '../wallet/contracts.js';
 import type { BrowserNightSendRecord, BrowserNightSendScope } from './night-send-journal.js';
 import type { NightSendRequest } from './night-send.js';
-import type { ConnectedNightResult, FailedOriginal } from './night-send-terminal-page.js';
+import {
+  settledNamedNightStatus,
+  type ConnectedNightResult,
+  type FailedOriginal,
+} from './night-send-terminal-page.js';
 
 export function recordNamedNightResult(
   host: DemoActionHost,
@@ -30,9 +34,14 @@ export async function terminalRepairAvailable(
   wallet: DevWallet,
   scope: BrowserNightSendScope,
 ) {
-  if (!active?.depositEvidence || failed || !wallet.nightBridge) return false;
-  const scan = await wallet.nightBridge.inspectSavedDeposit(scope).catch(() => undefined);
-  return scan?.status === 'ABSENT_AFTER_TTL';
+  if (!active?.depositEvidence || failed || !wallet.nightBridge)
+    return { available: false, unavailable: false };
+  try {
+    const scan = await wallet.nightBridge.inspectSavedDeposit(scope);
+    return { available: scan.status === 'ABSENT_AFTER_TTL', unavailable: false };
+  } catch {
+    return { available: false, unavailable: true };
+  }
 }
 
 export function repairedFrom(
@@ -47,4 +56,15 @@ export function repairedFrom(
 export function repairStatusKind(failed: FailedOriginal | undefined, terminal: boolean) {
   if (terminal) return 'terminal' as const;
   return failed?.leg === 'deposit';
+}
+
+export function namedNightResultStatus(
+  result: ConnectedNightResult,
+  failed: FailedOriginal | undefined,
+  terminal: boolean,
+  scanUnavailable: boolean,
+) {
+  if (scanUnavailable && result.phase === 'deposit-pending')
+    return 'The saved NIGHT deposit remains held. Terminal absence could not be verified; keep its original IDs and check again later.';
+  return settledNamedNightStatus(result, repairStatusKind(failed, terminal));
 }

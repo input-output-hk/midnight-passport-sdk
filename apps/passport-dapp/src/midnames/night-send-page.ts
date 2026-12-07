@@ -47,14 +47,13 @@ import {
 import { registryProfile } from './registry-pins.js';
 import {
   recordNamedNightResult,
+  namedNightResultStatus,
   repairedFrom,
-  repairStatusKind,
   terminalRepairAvailable,
 } from './night-send-page-result.js';
 import {
   bindSavedNightInspection,
   failedNamedNightStatus,
-  settledNamedNightStatus,
   type ConnectedNightResult,
   type FailedOriginal,
 } from './night-send-terminal-page.js';
@@ -509,7 +508,8 @@ export function createNamedNightPage(
     checkScope();
     checkedActiveNightRecord(active);
     const failed = active ? await readFailedNamedNightOriginal(scope, active) : undefined;
-    const repairTerminal = await terminalRepairAvailable(active, failed, wallet, scope);
+    const terminal = await terminalRepairAvailable(active, failed, wallet, scope);
+    const repairTerminal = terminal.available;
     checkScope();
     if (!repairTerminal && !confirmPriorNightPayment(active, failed?.leg === 'deposit')) return;
     const bridge = await wallet.nightBridge.getAddress();
@@ -532,6 +532,10 @@ export function createNamedNightPage(
       failed?.leg === 'deposit' || repairTerminal,
     );
     try {
+      if (terminal.unavailable)
+        host.status(
+          'Terminal absence could not be verified. Checking only the saved original IDs.',
+        );
       const submitted = await submitNamedNight(
         connected,
         request,
@@ -548,7 +552,7 @@ export function createNamedNightPage(
       const result = await settleSubmittedDeposit(submitted, request, connected, checkScope);
       recordNamedNightResult(host, request, result, repairedFrom(failed, repairTerminal, active));
       await inspect();
-      const detail = settledNamedNightStatus(result, repairStatusKind(failed, repairTerminal));
+      const detail = namedNightResultStatus(result, failed, repairTerminal, terminal.unavailable);
       if (result.phase.endsWith('-failed')) status.textContent = detail;
       host.status(detail);
     } catch (error) {

@@ -20,6 +20,16 @@ function sameLeg(left: NightSendLeg | undefined, right: NightSendLeg): boolean {
   );
 }
 
+function exactPriorForRepair(
+  deposit: NightSendLeg,
+  prior: NightSendLeg | undefined,
+  kind: 'terminal' | undefined,
+): boolean {
+  return kind === 'terminal'
+    ? prior === undefined || sameLeg(deposit, prior)
+    : prior !== undefined && sameLeg(deposit, prior);
+}
+
 function sameOutput(left: NightBridgeOutput, right: NightBridgeOutput): boolean {
   return (
     left.transactionHash === right.transactionHash &&
@@ -57,8 +67,7 @@ async function verifiedPriorRepair(
   if (
     !deposit ||
     !reviewId ||
-    !prior ||
-    !sameLeg(deposit, prior) ||
+    !exactPriorForRepair(deposit, prior, kind) ||
     (await finalized(indexerUrl, nodeUrl, deposit))
   )
     throw new Error(

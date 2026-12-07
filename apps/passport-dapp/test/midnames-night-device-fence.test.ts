@@ -223,7 +223,7 @@ test('worker terminal repair requires the encrypted original and the same finali
       reviewed,
       async () => scan,
     );
-    const verify = (terminal: GuaranteedNightDepositScan) =>
+    const verify = (terminal: GuaranteedNightDepositScan, restarted = false) =>
       journaledNightBridgeOutput(
         scope,
         reviewed.target,
@@ -236,7 +236,7 @@ test('worker terminal repair requires the encrypted original and the same finali
             ? { transaction, blockHash: '9'.repeat(64), blockHeight: 8 }
             : undefined,
         async () => undefined,
-        deposit,
+        restarted ? undefined : deposit,
         reviewId,
         'terminal',
         async (height) => {
@@ -245,6 +245,9 @@ test('worker terminal repair requires the encrypted original and the same finali
         },
       );
     assert.deepEqual(await verify(scan), output);
+    // A cold wallet has no in-memory prepared transaction; durable encrypted
+    // evidence and exact unspent coin ownership must still permit recovery.
+    assert.deepEqual(await verify(scan, true), output);
     await assert.rejects(
       verify({ ...scan, finalized: { ...scan.finalized, hash: 'a'.repeat(64) } }),
       /terminal non-inclusion/,

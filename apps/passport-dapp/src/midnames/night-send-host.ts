@@ -316,7 +316,9 @@ function depositPort(
     const observed = await finalized(withdrawal);
     if (!observed) throw new Error('The original NIGHT withdrawal is not final.');
     const output = exactNightBridgeOutput(intent, withdrawal, observed.transaction);
-    if (!(await bridge.hasOutput(output)))
+    // A terminally absent attempted original may still reserve this coin in the
+    // wallet. Only the worker may release it, after its own exact scan/review check.
+    if (repairKind !== 'terminal' && !(await bridge.hasOutput(output)))
       throw new Error('The device wallet has not observed the original NIGHT output.');
     checkSelected();
     const beforeSubmit = await deps.captureAnchor?.(network.nodeUrl);
