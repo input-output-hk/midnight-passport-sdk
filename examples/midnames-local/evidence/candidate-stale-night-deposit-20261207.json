@@ -12,7 +12,7 @@
     "funded the source ACC and finalized one reviewed 4-unit NIGHT withdrawal",
     "prepared and fenced the exact 4-unit recipient deposit",
     "split a separate exact 1-unit NIGHT input, checked disjoint NIGHT and DUST resources, and finalized its competing deposit to the same ACC",
-    "submitted the fenced original deposit once; its submission returned an error",
+    "attempted submission of the fenced original deposit once; the submission API returned an error",
     "observed no exact finalized original result in the bounded window"
   ],
   "observedAccBalances": {
