@@ -73,6 +73,47 @@ export function observedNightDepositIntent(
   return depositId;
 }
 
+/** Identify only the deposit segment of a finalized partial result. Diagnostic only:
+ * the shape and segment map do not bind the input to a saved bridge output. */
+export function observedPartialNightDepositFailure(
+  transaction: NightBridgeTransaction,
+  target: string,
+  segments: unknown,
+): boolean {
+  const depositId = observedNightDepositIntent(transaction, target);
+  const [feeId] = [...(transaction.intents ?? [])]
+    .map(([id]) => id)
+    .filter((id) => id !== depositId);
+  if (
+    !Number.isSafeInteger(depositId) ||
+    depositId <= 0 ||
+    typeof feeId !== 'number' ||
+    !Number.isSafeInteger(feeId) ||
+    feeId <= 0 ||
+    !Array.isArray(segments) ||
+    segments.length !== 3
+  )
+    return false;
+  const results = new Map<number, boolean>();
+  for (const value of segments) {
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      !Number.isSafeInteger(value.id) ||
+      typeof value.success !== 'boolean' ||
+      results.has(value.id)
+    )
+      return false;
+    results.set(value.id, value.success);
+  }
+  return (
+    results.size === 3 &&
+    results.get(0) === true &&
+    results.get(feeId) === true &&
+    results.get(depositId) === false
+  );
+}
+
 /** Decode fixture bytes with the same pinned Ledger module used by the app's guard. */
 export function observedNightDepositIntentRaw(raw: Uint8Array, target: string): number {
   return observedNightDepositIntent(

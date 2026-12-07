@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ContractCall } from '@midnightntwrk/ledger-v9';
-import { observedNightDepositIntent } from '../src/midnames/night-deposit-observation.js';
+import {
+  observedNightDepositIntent,
+  observedPartialNightDepositFailure,
+} from '../src/midnames/night-deposit-observation.js';
 import type { NightBridgeTransaction } from '../src/midnames/night-bridge-output.js';
 
 const target = 'a'.repeat(64);
@@ -78,4 +81,27 @@ test('read-only deposit observation refuses extra input, output and effects', ()
   ])
     assert.throws(() => observedNightDepositIntent(changed, target));
   assert.throws(() => observedNightDepositIntent(transaction(), '2'.repeat(64)));
+});
+
+test('partial result identifies only the exact failed deposit segment with a paid fee', () => {
+  const failed = [
+    { id: 0, success: true },
+    { id: 1, success: true },
+    { id: 14969, success: false },
+  ];
+  assert.equal(observedPartialNightDepositFailure(transaction(), target, failed), true);
+  for (const changed of [
+    failed.slice(1),
+    [...failed, { id: 2, success: false }],
+    [{ id: 0, success: false }, ...failed.slice(1)],
+    [failed[0], { id: 1, success: false }, failed[2]],
+    [failed[0], failed[1], { id: 14969, success: true }],
+    [failed[0], failed[1], { id: 14969, success: 'false' }],
+    [failed[0], failed[1], { id: 1, success: false }],
+    [failed[0], failed[1], { id: 2, success: false }],
+  ])
+    assert.equal(observedPartialNightDepositFailure(transaction(), target, changed), false);
+  assert.throws(() =>
+    observedPartialNightDepositFailure(transaction({ fee: { actions: [call] } }), target, failed),
+  );
 });

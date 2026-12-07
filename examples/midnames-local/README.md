@@ -1759,8 +1759,11 @@ retry; compare the private original output and the dispatch journal separately.
 `UNRESOLVED` means no exact node-finalized indexed result was observed; it is
 **not** proof that submission did not happen or permission to release and retry
 the bridge output. `PARTIAL_SUCCESS` records indexed segment results when present
-and marks them unavailable otherwise; it never authorizes the failed-deposit
-repair path without a separate exact segment check. A diagnostic `SUCCESS` or `FAILURE` is tied only to this original
+and marks them unavailable otherwise. `depositSegmentFailed` is true only when
+the exact three-segment map shows the base segment and fee intent succeeded and
+the sole ACC deposit segment failed. This is diagnostic: it does not bind the
+NIGHT input to the saved bridge output or authorize the failed-deposit repair
+path. A diagnostic `SUCCESS` or `FAILURE` is tied only to this original
 and the selected local chain. Keep transaction bytes, wallet keys and proof
 witnesses outside the public receipt.
 
