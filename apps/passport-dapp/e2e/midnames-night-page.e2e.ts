@@ -7,6 +7,7 @@ import { chromium, webkit } from 'playwright-core';
 import { createServer } from 'vite';
 import { reveal } from './journeys/ui.js';
 import { assertNightRepairRace } from './night-repair-race.js';
+import { assertNightTerminalBrowser } from './night-terminal-browser.js';
 
 const candidate = process.env.PASSPORT_NIGHT_PAGE_CANDIDATE === '1';
 const engine = process.env.PASSPORT_NIGHT_PAGE_BROWSER ?? 'chromium';
@@ -153,6 +154,7 @@ try {
     await page.locator('#sendNamedNight').waitFor({ state: 'visible' });
   };
   await openAccount();
+  await assertNightTerminalBrowser(context, origin);
   const terminalReview = await page.evaluate(async () => {
     const reviewUrl = '/src/midnames/night-send-failed-review.ts';
     const { reviewTerminalDepositPage } = (await import(

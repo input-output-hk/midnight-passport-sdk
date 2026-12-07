@@ -39,8 +39,10 @@ separate local source transition requires fresh review, an unchanged name
 observation and original recipient binding, a durable approval, and a second
 worker-held scan pinned to the same finalized block before wallet reservation
 release. The journal fences a distinct replacement while retaining every
-original ID and its encrypted evidence. This terminal path has focused tests;
-its live Ledger 9 failure-to-success qualification is still open.
+original ID and its encrypted evidence. Focused source tests and a Chromium/WebKit
+browser check exercise the coordinator with a real IndexedDB journal across a
+reload. That browser check models its chain and wallet ports; the live Ledger 9
+failure-to-success qualification is still open.
 
 ## Required transition
 
