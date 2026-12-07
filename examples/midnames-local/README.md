@@ -1779,6 +1779,14 @@ An unresolved original remains fenced in its preserved private journal and
 wallet state; do not infer terminal rejection from the timeout or submit error.
 This lane never releases the output or prepares a replacement.
 
+The [2026-12-07 isolated candidate receipt](evidence/candidate-stale-night-deposit-20261207.json)
+records a finalized competing deposit with disjoint inputs and an exact
+original submission that returned an error. No finalized result for that
+original appeared in the bounded node/indexer observation, so its status is
+`UNRESOLVED`. Its private original, bridge output and isolated chain volumes
+remain preserved. This demonstrates the safe observation boundary; it does
+not qualify a failed-deposit replacement or recovery from a finalized failure.
+
 If the withdrawal finalized and the deposit has no dispatch fence, continuing
 the original intent can prepare its deposit. After either dispatch fence, check
 the original identifiers. A failed or uncertain original deposit stays fenced
