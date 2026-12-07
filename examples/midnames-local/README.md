@@ -1799,6 +1799,16 @@ separate node/indexer and expiry qualification before any bridge release.
 [Issue #401](https://github.com/input-output-hk/midnight-passport-sdk/issues/401)
 tracks this distinct guaranteed-original recovery.
 
+The source-only `scanGuaranteedNightDeposit` diagnostic checks a saved raw
+guaranteed deposit against a caller's **pre-submit** canonical block anchor,
+every node-canonical block body through a finalized block after the latest
+intent TTL, and Indexer API v4 rows for every original identifier. It is bounded
+to 4,096 blocks and two minutes, refuses missing or inconsistent evidence, and
+never releases a wallet reservation. `ABSENT_AFTER_TTL` describes only this
+exact original on this local chain. The caller must independently retain the
+pre-submit anchor and prove the saved wallet output and host dispatch fence;
+this diagnostic alone does not permit a new deposit, retry, or bridge release.
+
 If the withdrawal finalized and the deposit has no dispatch fence, continuing
 the original intent can prepare its deposit. After either dispatch fence, check
 the original identifiers. A failed or uncertain original deposit stays fenced
