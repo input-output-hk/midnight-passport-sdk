@@ -25,7 +25,10 @@ function transactionResources(tx) {
 export function assertIndependentResources(original, competing) {
   const a = transactionResources(original);
   const b = transactionResources(competing);
-  assert.ok(a.night.size > 0 && b.night.size > 0 && a.dust.size > 0 && b.dust.size > 0);
+  assert.ok(a.night.size > 0, 'Saved deposit has no NIGHT input.');
+  assert.ok(b.night.size > 0, 'Competing deposit has no NIGHT input.');
+  assert.ok(a.dust.size > 0, 'Saved deposit has no DUST spend.');
+  assert.ok(b.dust.size > 0, 'Competing deposit has no DUST spend.');
   assert.ok(
     [...a.night].every((id) => !b.night.has(id)),
     'Competing NIGHT input overlaps.',

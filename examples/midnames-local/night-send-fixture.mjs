@@ -554,11 +554,17 @@ export async function qualifyNightSend({
             // Wallet balancing may add change to this independent state mutation.
             // The saved bridge deposit above is the transaction that must retain
             // the strict one-input/no-change shape.
-            const actions = [...(competing.tx.intents ?? [])].flatMap(
+            const pinnedCompeting = ledger.Transaction.deserialize(
+              'signature',
+              'proof',
+              'binding',
+              competing.tx.serialize(),
+            );
+            const actions = [...(pinnedCompeting.intents ?? [])].flatMap(
               ([, intent]) => intent.actions ?? [],
             );
             assert.equal(actions.length, 1, 'Competing deposit must have one ACC action.');
-            assert.ok(actions[0] instanceof ledger.ContractCall);
+            assert.ok(actions[0] instanceof ledger.ContractCall, 'Competing action is not a call.');
             assert.equal(actions[0].address, target);
             assert.equal(
               typeof actions[0].entryPoint === 'string'
@@ -566,7 +572,7 @@ export async function qualifyNightSend({
                 : new TextDecoder().decode(actions[0].entryPoint),
               'deposit_unshielded',
             );
-            assertIndependentResources(balanced.tx, competing.tx);
+            assertIndependentResources(balanced.tx, pinnedCompeting);
             const competingOriginal = {
               hash: competing.tx.transactionHash(),
               identifiers: competing.tx.identifiers(),
